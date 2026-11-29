@@ -523,6 +523,9 @@ jobs:
         run: |
           APP_VERSION=$(sed -n 's/.*CONFIG_version_str "\(.*\)"/\1.0/p' config.h)
           echo "APP_VERSION=$APP_VERSION" >> "$GITHUB_ENV"
+          # the number Google Play goes by, as the GNUmakefile makes it
+          echo "APP_BUILD=$(echo "$APP_VERSION" | awk -F. \
+            '{print $1 * 1000000 + $2 * 10000 + $3 * 100 + $4}')" >> "$GITHUB_ENV"
           echo "{\"BUILD_DATE\":\"$(date '+%a %d %b %H:%M:%S %Z %Y')\"}" > app/dart-defines.json
 
       # Gradle fetches some packages afresh on every run, and the server
@@ -535,7 +538,7 @@ jobs:
           cd app
           for attempt in 1 2 3 4; do
             if flutter build apk \
-                --build-name="$APP_VERSION" \
+                --build-name="$APP_VERSION" --build-number="$APP_BUILD" \
                 --dart-define-from-file=dart-defines.json 2>&1 |
                 tee build-apk.log; then
               exit 0

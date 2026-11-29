@@ -98,8 +98,12 @@ docs:
 
 BUILD_DATE := $(shell date "+%a %d %b %H:%M:%S %Z %Y")
 APP_VERSION := $(shell sed -n 's/.*CONFIG_version_str "\(.*\)"/\1.0/p' config.h)
+# Google Play needs a number which goes up with each upload: 1.5.1.0 is
+# 1050100, so each release has a higher one than the one before
+APP_BUILD := $(shell echo $(APP_VERSION) | awk -F. '{print $$1 * 1000000 + $$2 * 10000 + $$3 * 100 + $$4}')
 DART_DEFINES = app/dart-defines.json
-FLUTTER_ARGS = --build-name=$(APP_VERSION) --dart-define-from-file=dart-defines.json
+FLUTTER_ARGS = --build-name=$(APP_VERSION) --build-number=$(APP_BUILD) \
+	--dart-define-from-file=dart-defines.json
 
 app: app-apk app-linux
 	rm -f $(DART_DEFINES)
