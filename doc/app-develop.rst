@@ -481,9 +481,18 @@ Either way it needs a JSON key and the right Play Console permissions:
    make app-publish
 
 This builds the AAB (``make app-aab``) then runs
-``./gradlew publishReleaseBundle``, which uploads it to the internal
-testing track.  Check the Play Console under **Internal testing** for the
-new release.
+``./gradlew publishReleaseBundle``, which uploads it as a draft to the
+closed testing track (``alpha``), where the testers are. Nothing changes
+for them until the draft is released in the Play Console, under
+**Closed testing**, which Google then reviews. To upload to another
+track, run ``./gradlew publishReleaseBundle -PplayTrack=internal`` in
+``app/android``.
+
+Each upload needs a higher version code than the last. The build works it
+out from the version in ``config.h``, the four parts of ``1.5.1.0`` making
+``1050100``, so a new release always has a higher one. The version in
+``pubspec.yaml`` is used only by builds which do not go through
+``make``, such as ``flutter run``.
 
 Quick install via Google Drive
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

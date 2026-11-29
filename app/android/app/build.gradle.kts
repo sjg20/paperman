@@ -59,7 +59,9 @@ android {
 
 play {
     serviceAccountCredentials.set(file("play-account.json"))
-    track.set("internal")
+    // closed testing, where the testers' group is; another can be named
+    // with -PplayTrack=internal, say
+    track.set(providers.gradleProperty("playTrack").orElse("alpha"))
     releaseStatus.set(com.github.triplet.gradle.androidpublisher.ReleaseStatus.DRAFT)
     defaultToAppBundles.set(true)
 }
