@@ -195,6 +195,7 @@ HEADERS += desktopwidget.h \
  pageview.h \
  pagedelegate.h \
  utils.h \
+ svgicon.h \
  appearance.h \
  iostats.h \
  updatecheck.h \
@@ -312,6 +313,7 @@ SOURCES += desktopwidget.cpp \
  pageview.cpp \
  pagedelegate.cpp \
  utils.cpp \
+ svgicon.cpp \
  appearance.cpp \
  iostats.cpp \
  updatecheck.cpp \
