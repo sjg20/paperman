@@ -23,6 +23,7 @@ The manual is also available as a `PDF
    desktop
    filing
    finding
+   viewer
    sharing
    network
    keys
