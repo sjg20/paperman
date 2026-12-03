@@ -34,6 +34,7 @@
 #include "test_ocrsearch.h"
 #include "test_screenshots.h"
 #include "test_video.h"
+#include "test_viewer.h"
 #include "test_demoserver.h"
 #include "test_updatecheck.h"
 #include "test_assistant.h"
@@ -69,6 +70,7 @@ static TestFakescan TEST_FAKESCAN("fakescan");
 static TestCamera TEST_CAMERA("camera");
 static TestScreenshots TEST_SCREENSHOTS("screenshots");
 static TestVideo TEST_VIDEO("video");
+static TestViewer TEST_VIEWER("viewer");
 
 int test_run(int, char **in_argv, QApplication *,
              const char *filter)
