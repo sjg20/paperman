@@ -20,7 +20,13 @@ License: GPL-2
 
 #include <cmath>
 
+#include <QComboBox>
 #include <QFile>
+#include <QLabel>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QPrinter>
+#include <QScrollBar>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -28,6 +34,8 @@ License: GPL-2
 #include "../filemax.h"
 #include "../ocrpage.h"
 #include "../viewerdoc.h"
+#include "../viewerpages.h"
+#include "../viewerwindow.h"
 #include "test_viewer.h"
 
 // how long to wait for the worker, in ms
@@ -311,3 +319,177 @@ void TestViewer::testSavePdf()
       }
 }
 
+
+void TestViewer::testWindow()
+{
+   Viewerwindow win;
+
+   win.resize (800, 900);
+   win.show ();
+   QVERIFY (QTest::qWaitForWindowExposed (&win));
+   QVERIFY (win.openFile (testSrc + "/testpdf.pdf"));
+   QVERIFY (win.windowTitle ().contains ("testpdf.pdf"));
+
+   QLineEdit *page = win.findChild<QLineEdit *> ("page");
+   QLabel *count = win.findChild<QLabel *> ("count");
+   QComboBox *zoom = win.findChild<QComboBox *> ("zoom");
+
+   QVERIFY (page && count && zoom);
+   QCOMPARE (win.thumbs ()->count (), 5);
+   QCOMPARE (page->text (), QString ("1"));
+   QCOMPARE (count->text (), QString ("of 5"));
+   QCOMPARE (zoom->currentText (), QString ("Fit width"));
+
+   // the page shown is drawn, and so are the pages in the list
+   QTRY_VERIFY_WITH_TIMEOUT (!win.doc ()->image (0, Viewerdoc::Kind_page)
+                             .isNull (), wait_ms);
+   QTRY_VERIFY_WITH_TIMEOUT (!win.doc ()->image (0, Viewerdoc::Kind_thumb)
+                             .isNull (), wait_ms);
+
+   // fitting the width leaves a margin either side
+   Viewerpages *pages = win.pages ();
+   QCOMPARE (pages->pageRect (0).width (),
+             pages->viewport ()->width () - 24);
+
+   pages->goToPage (3);
+   QCOMPARE (pages->currentPage (), 3);
+   QCOMPARE (page->text (), QString ("4"));
+   QCOMPARE (win.thumbs ()->currentRow (), 3);
+
+   // typing a page goes to it
+   page->setText ("2");
+   QTest::keyClick (page, Qt::Key_Return);
+   QCOMPARE (pages->currentPage (), 1);
+
+   // choosing a page in the list goes to it
+   win.thumbs ()->setCurrentRow (4);
+   QCOMPARE (pages->currentPage (), 4);
+
+   pages->setZoom (1);
+   QCOMPARE (pages->fit (), Viewerpages::Fit_none);
+   QCOMPARE (zoom->currentText (), QString ("100%"));
+   QCOMPARE (pages->pageRect (0).width (),
+             qRound (612 * pages->logicalDpiX () / 72.0));
+   pages->zoomIn ();
+   QCOMPARE (zoom->currentText (), QString ("110%"));
+   pages->zoomOut ();
+   pages->zoomOut ();
+   QCOMPARE (zoom->currentText (), QString ("90%"));
+
+   // a whole page fits
+   pages->setFit (Viewerpages::Fit_page);
+   QCOMPARE (zoom->currentText (), QString ("Fit page"));
+   QVERIFY (pages->pageRect (0).height ()
+            <= pages->viewport ()->height () - 24);
+}
+
+
+void TestViewer::testWindowFind()
+{
+   Viewerwindow win;
+
+   win.resize (800, 900);
+   win.show ();
+   QVERIFY (QTest::qWaitForWindowExposed (&win));
+   QVERIFY (win.openFile (testSrc + "/testpdf.pdf"));
+
+   Viewerdoc *doc = win.doc ();
+   Viewerpages *pages = win.pages ();
+
+   win.showFind ();
+   win.find ("found");
+   QTRY_VERIFY_WITH_TIMEOUT (!doc->finding (), wait_ms);
+
+   int count = doc->hits ().size ();
+
+   QVERIFY (count > 2);
+   QCOMPARE (pages->currentHit (), 0);
+   QCOMPARE (win.findStatus (), QString ("1 of %1").arg (count));
+
+   win.findNext ();
+   QCOMPARE (pages->currentHit (), 1);
+   QCOMPARE (win.findStatus (), QString ("2 of %1").arg (count));
+   QCOMPARE (pages->currentPage (), doc->hits () [1].page);
+
+   // back past the first is the last
+   win.findPrevious ();
+   win.findPrevious ();
+   QCOMPARE (pages->currentHit (), count - 1);
+   QCOMPARE (pages->currentPage (), doc->hits ().last ().page);
+
+   // the place being looked at can be seen
+   QRect box = pages->boxInView (doc->hits ().last ().page,
+                                 doc->hits ().last ().boxes.first ());
+   QVERIFY (pages->viewport ()->rect ().intersects (box));
+
+   // from a later page, the first place after it is shown first
+   pages->goToPage (3);
+   win.find ("found");
+   QTRY_VERIFY_WITH_TIMEOUT (!doc->finding (), wait_ms);
+   QVERIFY (doc->hits () [pages->currentHit ()].page >= 3);
+
+   win.find ("zzqqxx");
+   QTRY_VERIFY_WITH_TIMEOUT (!doc->finding (), wait_ms);
+   QCOMPARE (win.findStatus (), QString ("Not found"));
+   QCOMPARE (pages->currentHit (), -1);
+}
+
+
+void TestViewer::testRotate()
+{
+   Viewerwindow win;
+
+   win.resize (800, 900);
+   win.show ();
+   QVERIFY (QTest::qWaitForWindowExposed (&win));
+   QVERIFY (win.openFile (testSrc + "/testpdf.pdf"));
+
+   Viewerpages *pages = win.pages ();
+
+   pages->setZoom (0.5);
+   QSize upright = pages->pageRect (0).size ();
+
+   pages->rotate (1);
+   QCOMPARE (pages->rotation (), 1);
+   QCOMPARE (pages->pageRect (0).size (), upright.transposed ());
+
+   // a box at the top left of the page is now at its top right
+   QRect page = pages->pageRect (0).translated (
+      -pages->horizontalScrollBar ()->value (),
+      -pages->verticalScrollBar ()->value ());
+   QRect box = pages->boxInView (0, QRectF (0, 0, .5, .25));
+
+   QVERIFY (std::abs (box.left () - (page.left () + page.width () * 3 / 4))
+            <= 1);
+   QVERIFY (std::abs (box.top () - page.top ()) <= 1);
+   QVERIFY (std::abs (box.width () - page.width () / 4) <= 1);
+   QVERIFY (std::abs (box.height () - page.height () / 2) <= 1);
+
+   pages->rotate (-2);
+   QCOMPARE (pages->rotation (), 3);
+   pages->rotate (1);
+   QCOMPARE (pages->rotation (), 0);
+   QCOMPARE (pages->pageRect (0).size (), upright);
+}
+
+
+void TestViewer::testPrint()
+{
+   QTemporaryDir tmp;
+   Viewerwindow win;
+   QString error;
+
+   QVERIFY (win.openFile (testSrc + "/testpdf.pdf"));
+
+   QPrinter printer (QPrinter::HighResolution);
+   QString dest = tmp.path () + "/print.pdf";
+
+   printer.setOutputFormat (QPrinter::PdfFormat);
+   printer.setOutputFileName (dest);
+   QVERIFY (win.printTo (&printer, 1, 3));
+
+   Viewerdoc printed;
+
+   QVERIFY2 (printed.open (dest, error), qPrintable (error));
+   QCOMPARE (printed.pageCount (), 3);
+}

@@ -12,13 +12,16 @@
         <file>images/icons/crop-trim.svg</file>
         <file>images/icons/document-revert.svg</file>
         <file>images/icons/document-save.svg</file>
+        <file>images/icons/down.svg</file>
         <file>images/icons/hand.svg</file>
         <file>images/icons/hflip.svg</file>
         <file>images/icons/info.svg</file>
         <file>images/icons/left.svg</file>
         <file>images/icons/locate.svg</file>
+        <file>images/icons/menu.svg</file>
         <file>images/icons/next.svg</file>
         <file>images/icons/no_access.svg</file>
+        <file>images/icons/open.svg</file>
         <file>images/icons/options.svg</file>
         <file>images/icons/pageblank.svg</file>
         <file>images/icons/pagecover.svg</file>
@@ -36,8 +39,11 @@
         <file>images/icons/scan.svg</file>
         <file>images/icons/scan-go.svg</file>
         <file>images/icons/scanmode.svg</file>
+        <file>images/icons/search.svg</file>
+        <file>images/icons/sidebar.svg</file>
         <file>images/icons/swap.svg</file>
         <file>images/icons/unknown.svg</file>
+        <file>images/icons/up.svg</file>
         <file>images/icons/vflip.svg</file>
         <file>images/icons/zoom-best-fit.svg</file>
         <file>images/icons/zoom-in.svg</file>

@@ -51,6 +51,18 @@ private slots:
 
    //! a stack and an image are saved as PDFs with the same pages
    void testSavePdf();
+
+   //! the window shows the pages, goes to a page and sizes them
+   void testWindow();
+
+   //! the window moves through the places text is found
+   void testWindowFind();
+
+   //! turning the pages turns where they are and what is marked on them
+   void testRotate();
+
+   //! the pages chosen are printed, each on a sheet of its own
+   void testPrint();
 };
 
 #endif
