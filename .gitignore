@@ -20,8 +20,10 @@ moc_*.h
 /paperman
 /paperman-server
 /paperman-client
+/paperman-viewer
 /Makefile.server
 /Makefile.client
+/Makefile.viewer
 /builddate.h
 /qrc_maxview.cpp
 /qmake_image_collection.cpp
@@ -44,6 +46,10 @@ doc/_build/
 /test/files/
 install-*
 /server.mk
+/viewer.mk
+.obj-viewer/
+.moc-viewer/
+.rcc-viewer/
 .stamp
 build-coverage/
 build-appimage/
