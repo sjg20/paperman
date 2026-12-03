@@ -34,6 +34,11 @@ jobs:
           echo '#define SERVER_BUILD_DATE "CI"' > builddate.h
           make -f Makefile.server -j$(nproc)
 
+      - name: Build viewer
+        run: |
+          qmake paperman-viewer.pro -o Makefile.viewer
+          make -f Makefile.viewer -j$(nproc)
+
       - name: Generate test data
         run: python3 scripts/make_test_files.py
 
@@ -76,6 +81,11 @@ jobs:
           qmake6 paperman-server.pro -o server.mk
           echo '#define SERVER_BUILD_DATE "CI"' > builddate.h
           make -f server.mk -j$(nproc)
+
+      - name: Build viewer
+        run: |
+          qmake6 paperman-viewer.pro -o viewer.mk
+          make -f viewer.mk -j$(nproc)
 
       - name: Generate test data
         run: python3 scripts/make_test_files.py
@@ -197,6 +207,11 @@ jobs:
           qmake6 paperman-server.pro -o server.mk
           echo '#define SERVER_BUILD_DATE "CI"' > builddate.h
           make -k -f server.mk -j$(nproc)
+
+      - name: Build viewer
+        run: |
+          qmake6 paperman-viewer.pro -o viewer.mk
+          make -f viewer.mk -j$(nproc)
 
       - name: Generate test data
         run: python3 scripts/make_test_files.py

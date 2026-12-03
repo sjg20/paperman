@@ -12,7 +12,7 @@ BUILDDIR      = $(DOCDIR)/_build
 
 .DEFAULT_GOAL := all
 
-all: paperman paperman-server paperman-client app docs
+all: paperman paperman-server paperman-client paperman-viewer app docs
 
 paperman:
 	$(MAKE) -f Makefile $@
@@ -37,7 +37,7 @@ builddate.h:
 
 # Phony so the sub-make always runs: with a real file target GNU make
 # sees the up-to-date binary and never checks the sources behind it.
-.PHONY: paperman-server paperman-client
+.PHONY: paperman-server paperman-client paperman-viewer
 
 paperman-server: Makefile.server builddate.h
 	$(MAKE) -f Makefile.server
@@ -50,6 +50,12 @@ paperman-client: Makefile.client
 
 Makefile.client: paperman-client.pro
 	qmake paperman-client.pro -o Makefile.client
+
+paperman-viewer: Makefile.viewer
+	$(MAKE) -f Makefile.viewer
+
+Makefile.viewer: paperman-viewer.pro
+	qmake paperman-viewer.pro -o Makefile.viewer
 
 test-setup: paperman
 	python3 scripts/make_test_files.py
@@ -238,6 +244,7 @@ help:
 	@echo "  all              Build everything (default)"
 	@echo "  paperman         Build the Qt desktop app"
 	@echo "  paperman-server  Build the standalone server"
+	@echo "  paperman-viewer  Build the viewer, which only shows pages"
 	@echo "  app              Build the Flutter app (Android + Linux)"
 	@echo "  app-apk          Build the Flutter Android APK only"
 	@echo "  app-aab          Build the Flutter Android App Bundle only"
@@ -278,12 +285,13 @@ clean: app-clean docs-clean
 	-test -f Makefile && $(MAKE) -f Makefile clean
 	-test -f Makefile.server && $(MAKE) -f Makefile.server clean
 	-test -f Makefile.client && $(MAKE) -f Makefile.client clean
-	rm -f paperman paperman-server paperman-client builddate.h Makefile.server Makefile.client *.o moc_*.cpp moc_predefs.h
+	-test -f Makefile.viewer && $(MAKE) -f Makefile.viewer clean
+	rm -f paperman paperman-server paperman-client paperman-viewer builddate.h Makefile.server Makefile.client Makefile.viewer *.o moc_*.cpp moc_predefs.h
 
 distclean: app-clean docs-clean
-	rm -f paperman paperman-server paperman-client builddate.h *.o moc_*.cpp moc_predefs.h
-	rm -f Makefile Makefile.qt6 Makefile.server Makefile.client server.mk .qmake.stash
-	rm -rf .obj .moc .ui
+	rm -f paperman paperman-server paperman-client paperman-viewer builddate.h *.o moc_*.cpp moc_predefs.h
+	rm -f Makefile Makefile.qt6 Makefile.server Makefile.client Makefile.viewer server.mk viewer.mk .qmake.stash
+	rm -rf .obj .moc .ui .obj-viewer .moc-viewer .rcc-viewer
 
 docs-clean:
 	rm -rf $(BUILDDIR)
