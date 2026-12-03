@@ -440,6 +440,8 @@ test {
       test/test_video.cpp \
       test/test_viewer.cpp \
       viewerdoc.cpp \
+      viewerpages.cpp \
+      viewerwindow.cpp \
       desklayout.cpp \
       searchserver.cpp \
       demoserver.cpp \
@@ -483,6 +485,8 @@ test {
       test/test_video.h \
       test/test_viewer.h \
       viewerdoc.h \
+      viewerpages.h \
+      viewerwindow.h \
       test/fakescan/fakescan.h \
       test/scansettings.h \
       desklayout.h \

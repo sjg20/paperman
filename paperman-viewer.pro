@@ -1,0 +1,101 @@
+# Paperman Viewer: shows the pages of a stack, a PDF or an image, without
+# the rest of Paperman
+#
+# Build with: qmake paperman-viewer.pro -o Makefile.viewer && make -f
+# Makefile.viewer (or 'make paperman-viewer', through GNUmakefile)
+
+TEMPLATE = app
+TARGET = paperman-viewer
+LANGUAGE = C++
+QT += widgets printsupport svg concurrent
+
+CONFIG += qt warn_on
+CONFIG -= app_bundle
+
+# The files are read with the same code as the desktop's, which leaves out
+# its parts which reach into Paperman's main window when QT_NO_WIDGETS is
+# set. The viewer's own windows use Qt Widgets as any program does
+DEFINES += QT_NO_WIDGETS
+
+# kept apart from the objects of paperman itself, which are built with
+# Paperman's main window
+MOC_DIR = .moc-viewer
+OBJECTS_DIR = .obj-viewer
+RCC_DIR = .rcc-viewer
+
+equals(QT_MAJOR_VERSION, 6) {
+  LIBS += -lpoppler-qt6
+  INCLUDEPATH += /usr/include/poppler/qt6
+}
+equals(QT_MAJOR_VERSION, 5) {
+  LIBS += -lpoppler-qt5
+  INCLUDEPATH += /usr/include/poppler/qt5
+}
+
+LIBS += -lpodofo -ltiff -ljpeg -lz
+INCLUDEPATH += /usr/include/podofo
+
+HEADERS += viewerdoc.h \
+    viewerpages.h \
+    viewerwindow.h \
+    svgicon.h \
+    backgroundwork.h \
+    config.h \
+    epeglite.h \
+    err.h \
+    file.h \
+    filejpeg.h \
+    filemax.h \
+    fileother.h \
+    filepdf.h \
+    imagetrim.h \
+    iostats.h \
+    mem.h \
+    ocrpage.h \
+    op.h \
+    pagecover.h \
+    pdfio.h \
+    utils.h \
+    zip.h \
+    zip_p.h \
+    zipentry_p.h
+
+SOURCES += paperman-viewer.cpp \
+    viewerdoc.cpp \
+    viewerpages.cpp \
+    viewerwindow.cpp \
+    svgicon.cpp \
+    backgroundwork.cpp \
+    epeglite.cpp \
+    err.cpp \
+    file.cpp \
+    filejpeg.cpp \
+    filemax.cpp \
+    fileother.cpp \
+    filepdf.cpp \
+    imagetrim.cpp \
+    iostats.cpp \
+    mem.cpp \
+    ocrpage.cpp \
+    op.cpp \
+    pagecover.cpp \
+    pdfio.cpp \
+    utils.cpp \
+    zip.cpp
+
+RESOURCES += maxview.qrc
+
+unix {
+    target.path = usr/bin
+    target.files = paperman-viewer
+    INSTALLS += target
+}
+
+win32 {
+    CONFIG += link_pkgconfig
+    PKGCONFIG += libpodofo
+    equals(QT_MAJOR_VERSION, 6): PKGCONFIG += poppler-qt6
+    equals(QT_MAJOR_VERSION, 5): PKGCONFIG += poppler-qt5
+    CONFIG -= debug_and_release
+    DESTDIR = .
+}
