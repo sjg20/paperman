@@ -114,6 +114,24 @@ Keys
    * - **Ctrl+W**, **Ctrl+Q**
      - Close the window, and close every window
 
+Getting it
+----------
+
+Paperman Viewer comes with Paperman on Linux:
+
+- The ``.deb`` installs it as ``paperman-viewer``, and tells the desktop
+  what a stack is, so that opening a ``.max`` file in the file manager
+  shows it in the viewer. **Open With** in the file manager offers
+  Paperman Viewer for PDFs and images too
+- The snap installs it as ``paperman.paperman-viewer``. A snap cannot tell
+  the desktop what a stack is, so the file manager knows a ``.max`` file
+  only if something else has told it, as the ``.deb`` does
+- The AppImage runs the viewer when given ``--viewer`` first::
+
+     Paperman-1.6-x86_64.AppImage --viewer statement.max
+
+  or when run through a link to it named ``paperman-viewer``
+
 Building it
 -----------
 
