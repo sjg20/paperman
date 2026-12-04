@@ -809,6 +809,51 @@ void TestUtils::testJpegDecodeShort()
 }
 
 
+/* A colour page is decoded into an RGB32 image, whose top byte must be
+   0xff. A clear one is taken as transparent wherever the image is drawn
+   onto something which has alpha, such as a window under Wayland, so the
+   page cannot be seen there */
+void TestUtils::testJpegDecodeOpaque()
+{
+   const int w = 48, h = 32;
+   const QRgb colour = qRgb (200, 60, 30);
+   QImage im (w, h, QImage::Format_RGB888);
+
+   im.fill (colour);
+
+   QByteArray data;
+   QBuffer buf (&data);
+
+   QVERIFY (buf.open (QIODevice::WriteOnly));
+   QVERIFY (im.save (&buf, "JPEG", 90));
+   buf.close ();
+
+   QImage out (w, h, QImage::Format_RGB32);
+
+   out.fill (0);
+   jpeg_decode ((byte *)data.data (), data.size (), out.bits (),
+                out.bytesPerLine (), 32, w, h);
+
+   // pixel() cannot tell, since it takes an RGB32 pixel as opaque
+   for (int y = 0; y < h; y++)
+      {
+      const QRgb *line = (const QRgb *)out.constScanLine (y);
+
+      for (int x = 0; x < w; x++)
+         QVERIFY2 (qAlpha (line [x]) == 0xff,
+                   qPrintable (QString ("pixel %1,%2 has alpha %3")
+                               .arg (x).arg (y).arg (qAlpha (line [x]))));
+      }
+
+   // and the colour is still there, with red and blue the right way round
+   QRgb got = out.pixel (w / 2, h / 2);
+
+   QVERIFY (std::abs (qRed (got) - qRed (colour)) < 8);
+   QVERIFY (std::abs (qGreen (got) - qGreen (colour)) < 8);
+   QVERIFY (std::abs (qBlue (got) - qBlue (colour)) < 8);
+}
+
+
 /* Cutting the sides off a JPEG must leave the pixels it keeps exactly as
    they were, since the point of it is to store what the scanner sent
    rather than a second-hand copy of it */

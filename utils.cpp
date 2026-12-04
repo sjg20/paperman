@@ -532,9 +532,11 @@ void jpeg_decode (byte *data, int size, byte * volatile dest, int line_bytes,
             i = cinfo.output_width;
             if (max_width != -1 && i > max_width)
                 i = max_width;
+            // opaque, as RGB32 requires; drawn onto alpha, 0 is unseen
             for (out = (uint32_t *)dest; i != 0;
                  i--, in += 3)
-               *out++ = in [2] | (in [1] << 8) | (in [0] << 16);
+               *out++ = 0xff000000u | in [2] | (in [1] << 8)
+                        | (in [0] << 16);
             }
          else
             {
