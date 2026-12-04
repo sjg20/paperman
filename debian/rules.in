@@ -12,18 +12,45 @@ export QT_SELECT = qt5
 %:
 	dh $@
 
+QMAKE_ARGS = -makefile -nocache \
+	"QMAKE_CFLAGS_RELEASE=$(CFLAGS) $(CPPFLAGS)" \
+	"QMAKE_CXXFLAGS_RELEASE=$(CXXFLAGS) $(CPPFLAGS)" \
+	"QMAKE_LFLAGS_RELEASE=$(LDFLAGS)" "QMAKE_STRIP=:" PREFIX=/usr
+
+ID = io.github.sjg20.paperman
+LINUX = packaging/linux
+
+# Paperman, and Paperman Viewer beside it, which opens a stack from the
+# file manager
 override_dh_auto_configure:
-	$(QMAKE) -makefile -nocache paperman.pro -o Makefile \
-		"QMAKE_CFLAGS_RELEASE=$(CFLAGS) $(CPPFLAGS)" \
-		"QMAKE_CXXFLAGS_RELEASE=$(CXXFLAGS) $(CPPFLAGS)" \
-		"QMAKE_LFLAGS_RELEASE=$(LDFLAGS)" "QMAKE_STRIP=:" PREFIX=/usr
+	$(QMAKE) $(QMAKE_ARGS) paperman.pro -o Makefile
+	$(QMAKE) $(QMAKE_ARGS) paperman-viewer.pro -o Makefile.viewer
 
 override_dh_auto_clean:
 	[ -f Makefile ] && dh_auto_clean -- -f Makefile || true
+	[ -f Makefile.viewer ] && dh_auto_clean -- -f Makefile.viewer || true
 
 override_dh_auto_build:
 	pod2man --section=1 --release="$(DEB_UPSTREAM_VERSION)" --center "" debian/paperman.pod > paperman.1
 	dh_auto_build -- -f Makefile
+	dh_auto_build -- -f Makefile.viewer
+
+# with the desktop's entries for both, and the type of a stack, so that
+# the file manager knows one and opens it with the viewer
+override_dh_auto_install:
+	install -D -m 755 paperman debian/tmp/usr/bin/paperman
+	install -D -m 755 paperman-viewer debian/tmp/usr/bin/paperman-viewer
+	install -D -m 644 $(LINUX)/$(ID).desktop \
+		debian/tmp/usr/share/applications/$(ID).desktop
+	install -D -m 644 $(LINUX)/$(ID)-viewer.desktop \
+		debian/tmp/usr/share/applications/$(ID)-viewer.desktop
+	install -D -m 644 $(LINUX)/$(ID).metainfo.xml \
+		debian/tmp/usr/share/metainfo/$(ID).metainfo.xml
+	install -D -m 644 $(LINUX)/$(ID).xml \
+		debian/tmp/usr/share/mime/packages/$(ID).xml
+	install -D -m 644 \
+		app/macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_256.png \
+		debian/tmp/usr/share/icons/hicolor/256x256/apps/$(ID).png
 
 override_dh_auto_test:
 
