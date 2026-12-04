@@ -1,6 +1,6 @@
 #!/bin/bash
 # Build a Linux AppImage, dist/Paperman-VERSION-ARCH.AppImage, holding
-# paperman and the libraries it needs, Qt among them
+# paperman, paperman-viewer and the libraries they need, Qt among them
 #
 #    make appimage
 #
@@ -8,7 +8,14 @@
 # in build-appimage, without the tests which a development build has, and
 # then packs it. Set QMAKE to the qmake to build with if that is not
 # qmake6, and JOBS to how many jobs make is to run, or set PAPERMAN to a
-# paperman already built, without CONFIG+=test, to pack that instead.
+# paperman already built, without CONFIG+=test, to pack that instead,
+# with the paperman-viewer beside it.
+#
+# The AppImage runs paperman. Given --viewer first, it runs Paperman
+# Viewer instead, on the files which follow, as it does when run through
+# a link to it named paperman-viewer:
+#
+#    Paperman-1.6-x86_64.AppImage --viewer statement.max
 #
 # An AppImage runs on a Linux with the same C library as the one it was
 # built on, or a later one, so build it on the oldest Linux it is to run
@@ -37,16 +44,21 @@ export QMAKE=${QMAKE:-$(command -v qmake6 || command -v qmake)}
 if [ -n "$PAPERMAN" ]; then
    bin=$PAPERMAN
 else
-   echo "building paperman in build-appimage"
+   echo "building paperman and paperman-viewer in build-appimage"
    mkdir -p build-appimage
    (cd build-appimage && "$QMAKE" ../paperman.pro -o Makefile &&
-    make -f Makefile -j"${JOBS:-$(nproc)}")
+    make -f Makefile -j"${JOBS:-$(nproc)}" &&
+    "$QMAKE" ../paperman-viewer.pro -o Makefile.viewer &&
+    make -f Makefile.viewer -j"${JOBS:-$(nproc)}")
    bin=build-appimage/paperman
 fi
-if [ ! -x "$bin" ]; then
-   echo "no $bin" >&2
-   exit 1
-fi
+viewer=$(dirname "$bin")/paperman-viewer
+for f in "$bin" "$viewer"; do
+   if [ ! -x "$f" ]; then
+      echo "no $f" >&2
+      exit 1
+   fi
+done
 
 # the tests would be carried along, with QtTest
 if grep -q TestQscanner "$bin"; then
@@ -73,6 +85,7 @@ fetch linuxdeploy-plugin-qt
 rm -rf "$appdir"
 mkdir -p "$appdir"
 install -D -m 755 "$bin" "$appdir/usr/bin/paperman"
+install -D -m 755 "$viewer" "$appdir/usr/bin/paperman-viewer"
 install -D -m 644 packaging/linux/$id.desktop \
    "$appdir/usr/share/applications/$id.desktop"
 install -D -m 644 packaging/linux/$id.metainfo.xml \
@@ -141,8 +154,33 @@ copyrights () {
       "$(ls "$appdir/usr/share/doc" | wc -l) packages"
 }
 
+# An AppImage starts one program, so it starts this, which picks the one
+# wanted. It runs any hooks linuxdeploy's plugins leave, as linuxdeploy's
+# own would, though its Qt plugin leaves none for Qt 6
+apprun=$dist/AppRun
+cat > "$apprun" <<'END'
+#!/bin/sh
+# Paperman, or Paperman Viewer given --viewer first or run by a link
+# named paperman-viewer
+here=$(dirname "$(readlink -f "$0")")
+for hook in "$here"/apprun-hooks/*.sh; do
+   [ -f "$hook" ] && . "$hook"
+done
+if [ "$1" = --viewer ]; then
+   shift
+   exec "$here/usr/bin/paperman-viewer" "$@"
+fi
+case $(basename "${ARGV0:-$0}") in
+   paperman-viewer*) exec "$here/usr/bin/paperman-viewer" "$@" ;;
+esac
+exec "$here/usr/bin/paperman" "$@"
+END
+chmod +x "$apprun"
+
 deploy=("$tools/linuxdeploy-$arch.AppImage" --appdir "$appdir"
    --desktop-file "$appdir/usr/share/applications/$id.desktop"
+   --executable "$appdir/usr/bin/paperman-viewer"
+   --custom-apprun "$apprun"
    --exclude-library 'libsane.so*')
 log=$dist/linuxdeploy.log
 set -o pipefail
@@ -173,6 +211,15 @@ search=$(run timeout 60 "$out" -q nothing "$empty" 2>&1 || true)
 if ! grep -q "No search index" <<< "$search"; then
    echo "the AppImage does not start:" >&2
    echo "$search" >&2
+   exit 1
+fi
+
+# and the viewer
+echo "checking that the viewer starts"
+view=$(run timeout 60 "$out" --viewer --version 2>&1 || true)
+if ! grep -q "^paperman-viewer " <<< "$view"; then
+   echo "the viewer in the AppImage does not start:" >&2
+   echo "$view" >&2
    exit 1
 fi
 
