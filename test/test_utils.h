@@ -50,6 +50,9 @@ private slots:
    //! Decoding a page whose JPEG data stops short must not run off the end
    void testJpegDecodeShort();
 
+   //! A colour page decoded to 32 bits has each pixel opaque
+   void testJpegDecodeOpaque();
+
    //! Cutting the sides off a JPEG leaves the pixels it keeps untouched
    void testJpegCrop();
 
