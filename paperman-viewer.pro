@@ -98,4 +98,19 @@ win32 {
     equals(QT_MAJOR_VERSION, 5): PKGCONFIG += poppler-qt5
     CONFIG -= debug_and_release
     DESTDIR = .
+
+    # clock_gettime() is in winpthreads, which GCC links anyway but the
+    # Clang toolchain, as used for Windows on Arm, does not
+    LIBS += -lpthread
+
+    # what Windows shows of the program, as for paperman: its icon and its
+    # details, which code signing checks. The version comes from config.h
+    RC_ICONS = app/windows/runner/resources/app_icon.ico
+    CONFIG_H = $$cat($$PWD/config.h, lines)
+    VERSION_LINE = $$find(CONFIG_H, CONFIG_version_str)
+    VERSION = $$replace(VERSION_LINE, '.*"(.*)".*', \\1)
+    QMAKE_TARGET_PRODUCT = Paperman
+    QMAKE_TARGET_DESCRIPTION = Paperman Viewer
+    QMAKE_TARGET_COMPANY = Simon Glass
+    QMAKE_TARGET_COPYRIGHT = Copyright (C) Simon Glass, GPL-2
 }
