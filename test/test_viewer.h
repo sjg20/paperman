@@ -63,6 +63,10 @@ private slots:
 
    //! the pages chosen are printed, each on a sheet of its own
    void testPrint();
+
+   /** a file is shown in a window given nothing to show, else a new one,
+       as is a file macOS asks to open */
+   void testShowFile();
 };
 
 #endif

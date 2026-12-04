@@ -56,18 +56,19 @@ int main (int argc, char *argv[])
    QStringList files = parser.positionalArguments ();
    int page = parser.value (page_opt).toInt () - 1;
 
-   if (files.isEmpty ())
-      files << QString ();
+   // the files macOS asks to open, which it sends once this is running
+   app.installEventFilter (new Viewerfileopen (&app));
 
-   // a window for each file
+   // a window for each file, or an empty one, which a file macOS sends
+   // is then shown in
+   if (files.isEmpty ())
+      (new Viewerwindow)->show ();
    for (const QString &file : files)
       {
-      Viewerwindow *win = new Viewerwindow;
+      Viewerwindow *win = Viewerwindow::showFile (QFileInfo (file)
+                                                  .absoluteFilePath ());
 
-      win->show ();
-      if (!file.isEmpty () && win->openFile (QFileInfo (file)
-                                            .absoluteFilePath ())
-          && page > 0)
+      if (!win->path ().isEmpty () && page > 0)
          win->pages ()->goToPage (page);
       }
 
