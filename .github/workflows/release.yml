@@ -129,16 +129,18 @@ jobs:
         id: version
         run: echo "version=$(sed -n 's/.*CONFIG_version_str "\(.*\)".*/\1/p' config.h).0" >> $GITHUB_OUTPUT
 
-      - name: Upload the program to be signed
+      - name: Upload the programs to be signed
         if: env.SIGN == 'true'
         id: unsigned-exe
         uses: actions/upload-artifact@v7
         with:
           name: unsigned-exe-${{ matrix.arch }}
-          path: dist/paperman/bin/paperman.exe
+          path: |
+            dist/paperman/bin/paperman.exe
+            dist/paperman/bin/paperman-viewer.exe
 
       # someone has to approve each request in SignPath, so allow an hour
-      - name: Sign the program
+      - name: Sign the programs
         if: env.SIGN == 'true'
         uses: signpath/github-action-submit-signing-request@v3
         with:
@@ -153,9 +155,9 @@ jobs:
           wait-for-completion-timeout-in-seconds: 3600
           output-artifact-directory: signed-exe
 
-      - name: Put the signed program in place
+      - name: Put the signed programs in place
         if: env.SIGN == 'true'
-        run: cp signed-exe/paperman.exe dist/paperman/bin/paperman.exe
+        run: cp signed-exe/paperman.exe signed-exe/paperman-viewer.exe dist/paperman/bin/
 
       # fetch it rather than use Chocolatey, which the Arm image may lack;
       # it is an x86 program, which Windows on Arm runs under emulation

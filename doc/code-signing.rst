@@ -6,8 +6,9 @@ certificate by `SignPath Foundation <https://signpath.org>`_.
 
 The Windows releases of paperman are signed, so that Windows can tell
 that they come from this project and have not been changed since.  What
-is signed is what this project builds from its own source: the program,
-``paperman.exe``, and the installer which carries it,
+is signed is what this project builds from its own source: the programs,
+``paperman.exe`` and ``paperman-viewer.exe``, and the installer which
+carries them,
 ``paperman-setup-VERSION.exe`` (and ``paperman-setup-VERSION-arm64.exe``
 for Windows on Arm).  The libraries the installer also carries, such as
 Qt, Poppler and PoDoFo, come from other projects through MSYS2 and are
@@ -20,12 +21,13 @@ Nothing is signed by hand.  Pushing a version tag runs the release
 workflow (``.github/workflows/release.yml``) on GitHub's own runners,
 which builds paperman from the source at that tag and then:
 
-1. sends ``paperman.exe`` to SignPath to be signed
-2. builds the installer around the signed program
+1. sends ``paperman.exe`` and ``paperman-viewer.exe`` to SignPath to be
+   signed
+2. builds the installer around the signed programs
 3. sends the installer to SignPath to be signed
 4. adds the signed installer to the GitHub release
 
-SignPath signs only a program and an installer which say they are
+SignPath signs only programs and an installer which say they are
 Paperman, of the version being released, and only when one of the
 approvers below has approved that request.  A build from any other
 branch or workflow, including the one on every push, is not signed.
@@ -74,5 +76,5 @@ Until then the installer is built and released unsigned.
 
 The SignPath project needs the GitHub.com trusted build system and two
 artifact configurations, whose XML is kept in
-``packaging/windows/signpath``: ``paperman-exe`` for the program and
-``installer`` for the installer.
+``packaging/windows/signpath``: ``paperman-exe`` for the two programs
+and ``installer`` for the installer.
