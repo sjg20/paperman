@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The file types Paperman makes, for shared-mime-info, so that the
+     desktop knows a stack when it sees one and opens it with Paperman
+     Viewer -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-paperman-max">
+    <comment>Paperman stack</comment>
+    <acronym>MAX</acronym>
+    <expanded-acronym>PaperPort MAX</expanded-acronym>
+    <generic-icon name="x-office-document"/>
+    <magic priority="50">
+      <match type="little32" value="0x12345678" offset="0"/>
+    </magic>
+    <glob pattern="*.max"/>
+  </mime-type>
+</mime-info>

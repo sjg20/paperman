@@ -26,5 +26,7 @@
   <content_rating type="oars-1.1"/>
   <provides>
     <binary>paperman</binary>
+    <binary>paperman-viewer</binary>
+    <mediatype>application/x-paperman-max</mediatype>
   </provides>
 </component>

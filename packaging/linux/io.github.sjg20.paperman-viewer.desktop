@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Paperman Viewer
+GenericName=Document Viewer
+Comment=Show the pages of a stack, a PDF or an image
+Exec=paperman-viewer %F
+Icon=io.github.sjg20.paperman
+Terminal=false
+Categories=Office;Viewer;
+MimeType=application/x-paperman-max;application/pdf;image/jpeg;image/png;image/tiff;
+Keywords=stack;max;PaperPort;PDF;view;document;
