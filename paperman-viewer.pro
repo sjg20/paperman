@@ -114,3 +114,25 @@ win32 {
     QMAKE_TARGET_COMPANY = Simon Glass
     QMAKE_TARGET_COPYRIGHT = Copyright (C) Simon Glass, GPL-2
 }
+
+macx {
+    # an application bundle, which macOS sends the files to open, as when
+    # one is opened in the Finder
+    CONFIG += app_bundle
+
+    # Homebrew keeps its libraries under its own prefix, and Poppler with
+    # the Qt bindings is built separately: pkg-config finds them, as for
+    # paperman
+    CONFIG += link_pkgconfig
+    PKGCONFIG += libpodofo poppler-qt6 libtiff-4 libjpeg
+    QMAKE_RPATHDIR += $$system(pkg-config --variable=libdir poppler-qt6)
+
+    # its icon, name and version, and the files it opens, a stack among
+    # them, whose type it declares
+    ICON = packaging/macos/paperman.icns
+    QMAKE_TARGET_BUNDLE_PREFIX = io.github.sjg20
+    QMAKE_INFO_PLIST = packaging/macos/viewer-Info.plist
+    CONFIG_H = $$cat($$PWD/config.h, lines)
+    VERSION_LINE = $$find(CONFIG_H, CONFIG_version_str)
+    VERSION = $$replace(VERSION_LINE, '.*"(.*)".*', \\1)
+}
