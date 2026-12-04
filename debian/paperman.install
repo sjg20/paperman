@@ -1,1 +1,7 @@
 usr/bin/paperman
+usr/bin/paperman-viewer
+usr/share/applications/io.github.sjg20.paperman.desktop
+usr/share/applications/io.github.sjg20.paperman-viewer.desktop
+usr/share/metainfo/io.github.sjg20.paperman.metainfo.xml
+usr/share/mime/packages/io.github.sjg20.paperman.xml
+usr/share/icons/hicolor/256x256/apps/io.github.sjg20.paperman.png
