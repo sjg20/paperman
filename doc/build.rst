@@ -240,4 +240,7 @@ Scanners are reached through SANE, as on Linux, from Homebrew's
 sane-backends. A scanner too recent for that release, such as the fi-8950,
 needs a newer SANE built from source. ``scripts/mac-package.sh`` makes the
 disk image from a built ``paperman.app``, carrying its own SANE with the
-fujitsu and finet back ends from the fork which knows the fi-8950.
+fujitsu and finet back ends from the fork which knows the fi-8950. It
+carries Paperman Viewer too, from ``paperman-viewer.app``, which
+``qmake paperman-viewer.pro -o Makefile.viewer`` and
+``make -f Makefile.viewer`` build.
