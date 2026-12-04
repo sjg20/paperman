@@ -30,6 +30,7 @@ License: GPL-2
 #include <QDropEvent>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFileOpenEvent>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QIntValidator>
@@ -466,6 +467,7 @@ bool Viewerwindow::openFile (const QString &path)
    QString error;
    bool ok;
 
+   _asked = true;
    hideFind ();
    QApplication::setOverrideCursor (Qt::WaitCursor);
    ok = _doc->open (path, error);
@@ -496,6 +498,49 @@ bool Viewerwindow::openFile (const QString &path)
 QString Viewerwindow::path () const
    {
    return _doc->path ();
+   }
+
+
+Viewerwindow *Viewerwindow::showFile (const QString &path)
+   {
+   Viewerwindow *win = nullptr;
+
+   for (QWidget *widget : QApplication::topLevelWidgets ())
+      {
+      Viewerwindow *each = qobject_cast<Viewerwindow *> (widget);
+
+      // one which has shown nothing, not even why a file cannot be
+      if (each && each->isVisible () && !each->_asked)
+         {
+         win = each;
+         break;
+         }
+      }
+   if (!win)
+      {
+      win = new Viewerwindow;
+      win->show ();
+      }
+   win->openFile (path);
+   win->raise ();
+   win->activateWindow ();
+   return win;
+   }
+
+
+bool Viewerfileopen::eventFilter (QObject *watched, QEvent *event)
+   {
+   if (event->type () == QEvent::FileOpen)
+      {
+      QString path = static_cast<QFileOpenEvent *> (event)->file ();
+
+      if (!path.isEmpty ())
+         {
+         Viewerwindow::showFile (path);
+         return true;
+         }
+      }
+   return QObject::eventFilter (watched, event);
    }
 
 

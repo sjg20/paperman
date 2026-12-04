@@ -61,6 +61,13 @@ public:
    //! the file being shown, or empty
    QString path () const;
 
+   /** show a file in a window which has been given nothing to show, or else
+      in a new one, and bring it to the front
+
+      \param path   the file
+      \returns the window */
+   static Viewerwindow *showFile (const QString &path);
+
    //! the file's pages and their images
    Viewerdoc *doc () const { return _doc; }
 
@@ -138,6 +145,7 @@ private:
    QComboBox *_zoom;
 
    QWidget *_find_bar;
+   bool _asked = false;         //!< a file has been given to show
    QLineEdit *_find_edit;
    QLabel *_find_status;
    QTimer *_find_timer;
@@ -158,6 +166,20 @@ private:
    QAction *_act_sidebar;
    QAction *_act_full;
    QList<QAction *> _need_file;  //!< actions which need a file open
+   };
+
+/** Shows the files macOS asks the program to open, as when one is opened
+    in the Finder. macOS sends those as events rather than naming them on
+    the command line. Install it on the application */
+class Viewerfileopen : public QObject
+   {
+   Q_OBJECT
+
+public:
+   using QObject::QObject;
+
+protected:
+   bool eventFilter (QObject *watched, QEvent *event) override;
    };
 
 #endif

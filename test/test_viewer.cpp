@@ -20,11 +20,14 @@ License: GPL-2
 
 #include <cmath>
 
+#include <QApplication>
 #include <QComboBox>
 #include <QFile>
+#include <QFileOpenEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QPointer>
 #include <QPrinter>
 #include <QScrollBar>
 #include <QSignalSpy>
@@ -492,4 +495,73 @@ void TestViewer::testPrint()
 
    QVERIFY2 (printed.open (dest, error), qPrintable (error));
    QCOMPARE (printed.pageCount (), 3);
+}
+
+
+void TestViewer::testShowFile()
+{
+   QString max = testSrc + "/testfile.max";
+   QString pdf = testSrc + "/testpdf.pdf";
+   QList<QPointer<Viewerwindow>> made;
+   auto windows = [] () {
+      int count = 0;
+
+      for (QWidget *widget : QApplication::topLevelWidgets ())
+         count += qobject_cast<Viewerwindow *> (widget) != nullptr;
+      return count;
+   };
+   int before = windows ();
+
+   // the empty window is used
+   Viewerwindow *empty = new Viewerwindow;
+
+   made << empty;
+   empty->show ();
+   QCOMPARE (Viewerwindow::showFile (max), empty);
+   QCOMPARE (empty->path (), max);
+
+   // then another is made, since this one has a file
+   Viewerwindow *second = Viewerwindow::showFile (pdf);
+
+   made << second;
+   QVERIFY (second != empty);
+   QCOMPARE (second->path (), pdf);
+   QCOMPARE (empty->path (), max);
+
+   // a window which says why a file cannot be shown keeps saying so
+   Viewerwindow *bad = Viewerwindow::showFile (testSrc + "/nosuch.max");
+
+   made << bad;
+   QVERIFY (bad->path ().isEmpty ());
+   Viewerwindow *third = Viewerwindow::showFile (max);
+
+   made << third;
+   QVERIFY (third != bad);
+
+   // a file macOS asks to open is shown, in a window of its own
+   Viewerfileopen opener;
+   QFileOpenEvent event (pdf);
+
+   qApp->installEventFilter (&opener);
+   QVERIFY (QCoreApplication::sendEvent (qApp, &event));
+   qApp->removeEventFilter (&opener);
+   QCOMPARE (windows (), before + 5);
+
+   bool shown = false;
+
+   for (QWidget *widget : QApplication::topLevelWidgets ())
+      {
+      Viewerwindow *win = qobject_cast<Viewerwindow *> (widget);
+
+      if (win && !made.contains (win))
+         {
+         made << win;
+         shown = win->path () == pdf;
+         }
+      }
+   QVERIFY (shown);
+
+   for (QPointer<Viewerwindow> &win : made)
+      delete win.data ();
+   QCOMPARE (windows (), before);
 }
