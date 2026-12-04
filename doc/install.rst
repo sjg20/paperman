@@ -160,6 +160,10 @@ inside, including the scanner back ends for the Ricoh fi-series, so there
 is nothing else to install; other scanners SANE supports can be used by
 building from source.
 
+Drag **Paperman Viewer** to **Applications** too, to open a stack from
+the Finder: it is what a ``.max`` file opens in, and it is offered under
+**Open With** for PDFs and images. See :doc:`viewer`.
+
 If macOS says it cannot verify the developer, open it with a right-click
 and **Open** the first time, or allow it in **System Settings > Privacy &
 Security**. Releases which are signed and notarised by Apple open without

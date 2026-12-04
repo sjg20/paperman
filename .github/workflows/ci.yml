@@ -394,6 +394,8 @@ jobs:
           make -f Makefile distclean
           qmake paperman.pro -o Makefile
           make -f Makefile -j$(sysctl -n hw.ncpu)
+          qmake paperman-viewer.pro -o Makefile.viewer
+          make -f Makefile.viewer -j$(sysctl -n hw.ncpu)
           SANE_PREFIX=$HOME/sane scripts/mac-package.sh
 
       - uses: actions/upload-artifact@v4

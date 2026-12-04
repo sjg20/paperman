@@ -276,6 +276,8 @@ jobs:
           export PKG_CONFIG_PATH=$HOME/sane/lib/pkgconfig:$HOME/poppler/lib/pkgconfig:$(brew --prefix)/lib/pkgconfig
           qmake paperman.pro -o Makefile
           make -f Makefile -j$(sysctl -n hw.ncpu)
+          qmake paperman-viewer.pro -o Makefile.viewer
+          make -f Makefile.viewer -j$(sysctl -n hw.ncpu)
           SANE_PREFIX=$HOME/sane scripts/mac-package.sh
 
       # with a copy named without the version, as for Windows
