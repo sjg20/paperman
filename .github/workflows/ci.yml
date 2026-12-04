@@ -284,6 +284,11 @@ jobs:
           qmake6 PKG_CONFIG=pkgconf paperman.pro -o Makefile.win
           make -f Makefile.win -j$(nproc)
 
+      - name: Build the viewer
+        run: |
+          qmake6 PKG_CONFIG=pkgconf paperman-viewer.pro -o viewer.mk
+          make -f viewer.mk -j$(nproc)
+
       # the Arm image may not have Chocolatey, so fetch Inno Setup itself;
       # it is an x86 program, which Windows on Arm runs under emulation
       - name: Install Inno Setup

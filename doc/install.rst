@@ -136,8 +136,10 @@ Download the installer for your PC, from the latest release:
 
 The installer needs no administrator: it puts Paperman in your own
 programs folder, with a Start menu entry and, if you like, a desktop
-shortcut and ``.max`` files opening in it. It can be installed for
-everyone on the machine instead from the choice at the start.
+shortcut. It also installs :doc:`viewer`, with its own Start menu entry,
+and, if you like, has ``.max`` files open in it; it is offered under
+**Open with** for PDFs and images too. It can be installed for everyone
+on the machine instead from the choice at the start.
 
 Until the releases are signed, Windows warns that it protected the PC
 from an unrecognised app: choose **More info** and then **Run anyway**.
