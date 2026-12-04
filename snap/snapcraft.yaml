@@ -64,6 +64,10 @@ description: |
   - email stacks as PDFs, with your mail program or Gmail
   - copy them to the clipboard, to paste into a message or anywhere else
 
+  **Viewing**: Paperman Viewer, run as paperman.paperman-viewer, shows a
+  stack, a PDF or an image on its own, quickly, to read, print or save as
+  a PDF.
+
   **Across machines**: Paperman's server keeps your papers on one machine,
   and the desktop program on the others shows them beside its own. The
   app for Android and iPhone browses, searches and reads them, and scans
@@ -115,6 +119,16 @@ apps:
       - cups-control
     environment: &env
       TESSDATA_PREFIX: $SNAP/usr/share/tesseract-ocr/5/tessdata
+
+  # shows a stack, a PDF or an image, without the rest of Paperman
+  paperman-viewer:
+    command: usr/bin/paperman-viewer
+    extensions: [kde-neon-6]
+    desktop: usr/share/applications/io.github.sjg20.paperman-viewer.desktop
+    plugs:
+      - home
+      - removable-media
+      - cups-control
 
   # SANE's own tools, to see what the snap's SANE makes of the scanners
   scanimage:
@@ -239,12 +253,20 @@ parts:
          "INCLUDEPATH+=$CRAFT_STAGE/usr/include/poppler/qt6" \
          "QMAKE_LFLAGS+=-Wl,-rpath-link,$CRAFT_STAGE/usr/lib"
       make -f Makefile -j$CRAFT_PARALLEL_BUILD_COUNT paperman
+      qmake6 paperman-viewer.pro -o Makefile.viewer \
+         "INCLUDEPATH+=$CRAFT_STAGE/usr/include/poppler/qt6" \
+         "QMAKE_LFLAGS+=-Wl,-rpath-link,$CRAFT_STAGE/usr/lib"
+      make -f Makefile.viewer -j$CRAFT_PARALLEL_BUILD_COUNT
       id=io.github.sjg20.paperman
       install -D -m 755 paperman $CRAFT_PART_INSTALL/usr/bin/paperman
-      install -D -m 644 packaging/linux/$id.desktop \
-         $CRAFT_PART_INSTALL/usr/share/applications/$id.desktop
-      sed -i "s|^Icon=.*|Icon=\${SNAP}/usr/share/icons/hicolor/256x256/apps/$id.png|" \
-         $CRAFT_PART_INSTALL/usr/share/applications/$id.desktop
+      install -D -m 755 paperman-viewer \
+         $CRAFT_PART_INSTALL/usr/bin/paperman-viewer
+      for name in $id $id-viewer; do
+         install -D -m 644 packaging/linux/$name.desktop \
+            $CRAFT_PART_INSTALL/usr/share/applications/$name.desktop
+         sed -i "s|^Icon=.*|Icon=\${SNAP}/usr/share/icons/hicolor/256x256/apps/$id.png|" \
+            $CRAFT_PART_INSTALL/usr/share/applications/$name.desktop
+      done
       install -D -m 644 packaging/linux/$id.metainfo.xml \
          $CRAFT_PART_INSTALL/usr/share/metainfo/$id.metainfo.xml
       install -D -m 644 \
