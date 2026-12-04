@@ -1,8 +1,10 @@
 #!/bin/bash
-# Gather everything paperman needs to run on Windows into one directory,
-# ready to be handed to the installer or copied to a machine as it is.
+# Gather everything paperman and paperman-viewer need to run on Windows
+# into one directory, ready to be handed to the installer or copied to a
+# machine as it is.
 #
-# Run it in an MSYS2 UCRT64 shell once paperman.exe has been built:
+# Run it in an MSYS2 UCRT64 shell once paperman.exe and paperman-viewer.exe
+# have been built:
 #
 #    scripts/win-stage.sh [DIR]
 #
@@ -27,6 +29,11 @@ if [ ! -f paperman.exe ]; then
    echo "   qmake6 paperman.pro -o Makefile.win && make -f Makefile.win" >&2
    exit 1
 fi
+if [ ! -f paperman-viewer.exe ]; then
+   echo "no paperman-viewer.exe: build it first with" >&2
+   echo "   qmake6 paperman-viewer.pro -o viewer.mk && make -f viewer.mk" >&2
+   exit 1
+fi
 
 bin=$dir/bin
 
@@ -37,6 +44,7 @@ mkdir -p "$bin"
 # almost all of the program: 121MB of 124MB. Ship it without; the one
 # in the build directory keeps it
 strip -o "$bin"/paperman.exe paperman.exe
+strip -o "$bin"/paperman-viewer.exe paperman-viewer.exe
 
 # the libraries a binary asks for, by name
 dll_names () {
@@ -76,7 +84,7 @@ if [ -z "$deploy" ]; then
 fi
 "$deploy" --release --no-translations --no-system-d3d-compiler \
    --no-opengl-sw --compiler-runtime --include-plugins qoffscreen \
-   "$bin/paperman.exe"
+   "$bin/paperman.exe" "$bin/paperman-viewer.exe"
 
 # PoDoFo loads OpenSSL's legacy provider as soon as it is itself loaded,
 # and without it paperman does not start at all: Windows says that the
@@ -87,12 +95,14 @@ if [ -d "$prefix/lib/ossl-modules" ]; then
 fi
 
 # everything else, including what the plugins themselves need
-copy_deps "$bin"/paperman.exe $(find "$dir" -name '*.dll')
+copy_deps "$bin"/paperman.exe "$bin"/paperman-viewer.exe \
+   $(find "$dir" -name '*.dll')
 
 cat > "$dir"/README.txt <<'EOF'
 Paperman - an electronic filing cabinet: scan, print, stack, arrange
 
-Run bin\paperman.exe to start.
+Run bin\paperman.exe to start. bin\paperman-viewer.exe shows a stack, a
+PDF or an image on its own.
 
 Scanners are reached through their TWAIN driver, so install the driver
 which came with the scanner and paperman will offer it.
@@ -125,6 +135,17 @@ rmdir "$empty"
 if ! grep -q "No search index" <<< "$search"; then
    echo "the staged paperman.exe does not start without a window:" >&2
    echo "$search" >&2
+   exit 1
+fi
+
+# and the viewer. Asked for its version, a program without a console
+# shows it in a box and waits, unless told to write it out
+view=$(cd "$bin" && PATH="$windir/System32:$windir" \
+       QT_COMMAND_LINE_PARSER_NO_GUI_MESSAGE_BOXES=1 "$wait" 60 \
+       ./paperman-viewer.exe --version 2>&1 || true)
+if ! grep -q "^paperman-viewer " <<< "$view"; then
+   echo "the staged paperman-viewer.exe does not start:" >&2
+   echo "$view" >&2
    exit 1
 fi
 

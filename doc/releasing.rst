@@ -184,7 +184,8 @@ That leaves ``packaging/windows/paperman-setup-VERSION.exe``, or
 ``paperman-setup-VERSION-arm64.exe`` when built in a CLANGARM64 shell on
 Windows on Arm.  It must be
 a build without ``CONFIG+=test``, which makes a console program for the
-tests.  On the way it gathers the program and every library it needs in
+tests.  It builds Paperman Viewer too, as ``paperman-viewer.exe``, and
+on the way gathers both programs and every library they need in
 ``dist/paperman``, which can also be copied to another machine and run as
 it is, as ``bin\paperman.exe``; ``scripts/win-stage.sh`` does just that
 part.  It is laid out as MSYS2 is, with the program and its libraries in

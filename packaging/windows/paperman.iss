@@ -8,8 +8,8 @@
 ; separate installer. The x64 one also installs there, and runs under
 ; emulation
 ;
-; StageDir is what scripts/win-stage.sh gathered: the program and every
-; library it needs. The installer asks for no more rights than the user
+; StageDir is what scripts/win-stage.sh gathered: paperman, Paperman
+; Viewer and every library they need. The installer asks for no more rights than the user
 ; already has, so it lands in the user's own programs folder and needs no
 ; administrator; someone who wants it for everyone on the machine can say
 ; so when it starts, and it goes to Program Files instead.
@@ -67,7 +67,7 @@ LicenseFile=..\..\debian\copyright
 [Tasks]
 Name: desktopicon; Description: "Put a shortcut on the desktop"; \
    GroupDescription: "Shortcuts:"
-Name: associate; Description: "Open .max files with Paperman"; \
+Name: associate; Description: "Open .max files with Paperman Viewer"; \
    GroupDescription: "Files:"
 
 [Files]
@@ -75,11 +75,13 @@ Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdir
 
 [Icons]
 Name: "{group}\Paperman"; Filename: "{app}\bin\paperman.exe"
+Name: "{group}\Paperman Viewer"; Filename: "{app}\bin\paperman-viewer.exe"
 Name: "{group}\Uninstall Paperman"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\Paperman"; Filename: "{app}\bin\paperman.exe"; Tasks: desktopicon
 
 [Registry]
-; a stack of scanned pages, which is what paperman keeps its pages in
+; a stack of scanned pages, which is what paperman keeps its pages in,
+; opened with Paperman Viewer, since paperman itself opens folders
 Root: HKA; Subkey: "Software\Classes\.max"; ValueType: string; \
    ValueName: ""; ValueData: "Paperman.Stack"; \
    Flags: uninsdeletevalue; Tasks: associate
@@ -87,11 +89,34 @@ Root: HKA; Subkey: "Software\Classes\Paperman.Stack"; ValueType: string; \
    ValueName: ""; ValueData: "Paperman stack"; \
    Flags: uninsdeletekey; Tasks: associate
 Root: HKA; Subkey: "Software\Classes\Paperman.Stack\DefaultIcon"; \
-   ValueType: string; ValueName: ""; ValueData: "{app}\bin\paperman.exe,0"; \
-   Tasks: associate
+   ValueType: string; ValueName: ""; \
+   ValueData: "{app}\bin\paperman-viewer.exe,0"; Tasks: associate
 Root: HKA; Subkey: "Software\Classes\Paperman.Stack\shell\open\command"; \
    ValueType: string; ValueName: ""; \
-   ValueData: """{app}\bin\paperman.exe"" ""%1"""; Tasks: associate
+   ValueData: """{app}\bin\paperman-viewer.exe"" ""%1"""; Tasks: associate
+
+; the viewer, offered under Open with for the other files it shows,
+; whichever program opens them now
+Root: HKA; Subkey: "Software\Classes\Applications\paperman-viewer.exe"; \
+   ValueType: string; ValueName: "FriendlyAppName"; \
+   ValueData: "Paperman Viewer"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\Applications\paperman-viewer.exe\shell\open\command"; \
+   ValueType: string; ValueName: ""; \
+   ValueData: """{app}\bin\paperman-viewer.exe"" ""%1"""
+Root: HKA; Subkey: "Software\Classes\Applications\paperman-viewer.exe\SupportedTypes"; \
+   ValueType: string; ValueName: ".max"; ValueData: ""
+Root: HKA; Subkey: "Software\Classes\Applications\paperman-viewer.exe\SupportedTypes"; \
+   ValueType: string; ValueName: ".pdf"; ValueData: ""
+Root: HKA; Subkey: "Software\Classes\Applications\paperman-viewer.exe\SupportedTypes"; \
+   ValueType: string; ValueName: ".jpg"; ValueData: ""
+Root: HKA; Subkey: "Software\Classes\Applications\paperman-viewer.exe\SupportedTypes"; \
+   ValueType: string; ValueName: ".jpeg"; ValueData: ""
+Root: HKA; Subkey: "Software\Classes\Applications\paperman-viewer.exe\SupportedTypes"; \
+   ValueType: string; ValueName: ".png"; ValueData: ""
+Root: HKA; Subkey: "Software\Classes\Applications\paperman-viewer.exe\SupportedTypes"; \
+   ValueType: string; ValueName: ".tif"; ValueData: ""
+Root: HKA; Subkey: "Software\Classes\Applications\paperman-viewer.exe\SupportedTypes"; \
+   ValueType: string; ValueName: ".tiff"; ValueData: ""
 
 [Run]
 Filename: "{app}\bin\paperman.exe"; Description: "Start Paperman"; \

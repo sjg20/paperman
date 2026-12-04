@@ -574,8 +574,11 @@ win32 {
     QMAKE_TARGET_COMPANY = Simon Glass
     QMAKE_TARGET_COPYRIGHT = Copyright (C) Simon Glass, GPL-2
 
-    # 'make installer' builds the installer for what was just built
-    installer.commands = cd $$PWD && scripts/win-installer.sh
+    # 'make installer' builds the installer for what was just built, with
+    # Paperman Viewer, which it carries too
+    installer.commands = cd $$PWD && \
+        $$QMAKE_QMAKE paperman-viewer.pro -o viewer.mk && \
+        $(MAKE) -f viewer.mk && scripts/win-installer.sh
     installer.depends = $(DESTDIR_TARGET)
     QMAKE_EXTRA_TARGETS += installer
 }
