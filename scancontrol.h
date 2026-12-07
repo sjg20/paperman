@@ -23,6 +23,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 
 #pragma once
 
+#include <QMap>
 #include <QPointer>
 #include <QString>
 
@@ -101,6 +102,18 @@ public:
    //! show all of the scanner's options
    virtual void showOptions() = 0;
 
+   /* All of the scanner's settings, which a preset may keep. They are
+      only of use to the same model, so they go with its name */
+
+   //! the vendor and model, or empty if there is no scanner
+   virtual QString deviceName() = 0;
+
+   //! each setting by name, as QScanner::settings() gives them
+   virtual QMap<QString, QString> settings() = 0;
+
+   //! put back settings from settings()
+   virtual void setSettings(const QMap<QString, QString> &settings) = 0;
+
    /* The paper sizes, numbered from 0. The list is rebuilt, and so
       renumbered, as the size changes, so look a size up just before use */
 
@@ -155,6 +168,9 @@ public:
    bool deskewCrop() override;
    void setDeskewCrop(bool on) override;
    void showOptions() override;
+   QString deviceName() override;
+   QMap<QString, QString> settings() override;
+   void setSettings(const QMap<QString, QString> &settings) override;
    QString sizeName(int id) override;
    void setSize(int id) override;
    int sizeA4() override;

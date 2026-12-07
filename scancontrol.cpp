@@ -204,6 +204,23 @@ void QScanControl::setDeskewCrop(bool on)
    refreshDialog();
 }
 
+QString QScanControl::deviceName()
+{
+   return _scanner ? _scanner->deviceSettingsName() : QString();
+}
+
+QMap<QString, QString> QScanControl::settings()
+{
+   return _scanner ? _scanner->settings() : QMap<QString, QString>();
+}
+
+void QScanControl::setSettings(const QMap<QString, QString> &settings)
+{
+   if (_scanner)
+      _scanner->setOptionsByName(settings);
+   refreshDialog();
+}
+
 void QScanControl::showOptions()
 {
    if (_dialog)

@@ -122,6 +122,9 @@ private slots:
 
    //! A scanner's settings are kept under a name, in place of the last
    void testDeviceSettingsSave();
+
+   //! A preset can keep and put back a setting the panel does not show
+   void testPresetKeepsScannerSettings();
 };
 
 #endif // TEST_QSCANNER_H

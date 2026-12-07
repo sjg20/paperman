@@ -49,6 +49,9 @@ private slots:
 
    //! a preset chosen before there is a scanner is given to it once opened
    void testPresetBeforeScanner();
+
+   //! A preset can keep the scanner's other settings, for its model
+   void testPresetKeepsSettings();
 };
 
 #endif // TEST_PSCAN_H

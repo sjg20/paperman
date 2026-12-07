@@ -35,6 +35,8 @@ public:
    bool _deskew = false;
    int _size = 2;
    bool _options_shown = false;
+   QString _device = "FakeModel";
+   QMap<QString, QString> _settings = {{"buffermode", "On"}};
 
    std::function<void()> changed;
 
@@ -88,6 +90,15 @@ public:
    bool deskewCrop() override { return _has_deskew && _deskew; }
    void setDeskewCrop(bool on) override { _deskew = on; tell(); }
    void showOptions() override { _options_shown = true; }
+
+   QString deviceName() override { return _present ? _device : QString(); }
+   QMap<QString, QString> settings() override { return _settings; }
+   void setSettings(const QMap<QString, QString> &settings) override
+   {
+      for (auto it = settings.begin(); it != settings.end(); ++it)
+         _settings[it.key()] = it.value();
+      tell();
+   }
 
    QString sizeName(int id) override { return _sizes.value(id); }
    void setSize(int id) override
