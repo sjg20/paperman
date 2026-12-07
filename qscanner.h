@@ -1,4 +1,6 @@
 #include <QPixmap>
+
+#include <functional>
 /***************************************************************************
                           qscanner.h  -  description
                              -------------------
@@ -410,7 +412,17 @@ is able to choose an option value automatically. */
   /** format of scan */
   format_t format (void);
 
-  /** set format of scan */
+  /** set format of scan
+
+      Lineart is called Binary by some back ends, which is tried when
+      the scanner has no Lineart. Grey and colour pages can come
+      compressed, as JPEG; signalWarning() says when that was asked for
+      but the scanner cannot, and is emitted with an empty message
+      otherwise, to clear an earlier one
+
+      \param f                   the format
+      \param select_compression  true to have grey and colour pages sent
+                                 as JPEG */
   void setFormat (format_t f, bool select_compression = false);
 
   /** true if using JPEG compression */
@@ -436,6 +448,34 @@ is able to choose an option value automatically. */
 
   /** set the contrast */
   void setContrast (int value);
+
+  /** true if the scanner can find the length of each sheet itself */
+  bool hasAutoSize (void);
+
+  /** true if the scanner's auto-size finds the width as well as the
+      length, so the paper size no longer decides where a page is cut */
+  bool autoSizeTrimsWidth (void);
+
+  //! the current state of the scanner's auto-size
+  bool autoSize (void);
+
+  /** turn the scanner's auto-size on or off
+
+      \returns false if the scanner has none */
+  bool setAutoSize (bool on);
+
+  //! true if the scanner can straighten and crop a page itself
+  bool hasDeskewCrop (void);
+
+  //! the current state of the scanner's straighten-and-crop
+  bool deskewCrop (void);
+
+  /** ask the scanner to straighten and crop each page, or stop asking.
+      It reads each page in full before passing it on, so the sheets go
+      through more slowly
+
+      \returns false if the scanner cannot */
+  bool setDeskewCrop (bool on);
 
   /** get the 'exposure' */
   int getExposure (void);
@@ -694,6 +734,49 @@ private://methods
   // set a single option
   void set256 (int opt, int value);
 
+  /** find an option of a given type, as a back end may use a name for
+      something else than expected: some have a boolean 'duplex'
+
+      \returns the option's number, or -1 if there is none of that type */
+  int findOptionOfType (const char *name, SANE_Value_Type type);
+
+  /** the option behind auto-size, or -1 if there is none
+
+      The finet back end has an auto-size option, which crops the image
+      to the paper. The fujitsu back end's nearest thing that costs
+      nothing is ald, automatic lower-edge detection, where the scanner
+      ends each image at the foot of the sheet instead of the window: the
+      width stays the page-width setting. Its hwdeskewcrop would trim the
+      width too, but makes the back end read every page in full before it
+      can start the next, which loses the buffered feeding and halves the
+      speed */
+  int autoSizeOption (void);
+
+  /** set a string option, after the scan if one is going */
+  void setString (int opt, const QString &value);
+
+  /** set an integer or fixed-point option, after the scan if one is
+      going */
+  void setWord (int opt, SANE_Word value);
+
+  /** turn a boolean option on or off, after the scan if one is going
+
+      \returns false if there is no such option */
+  bool setBool (int opt, bool on);
+
+  /** hold a change of setting until the scan is over, since a back end
+      may not be told anything while it is scanning
+
+      \param set   the change, to make once the scan is over
+      \returns true if it was held, false if it can be made now */
+  bool deferWhileScanning (std::function<void()> set);
+
+  //! make the changes held during a scan, now that it is over
+  void applyPending (void);
+
+  //! changes held until the scan is over, in the order they were asked for
+  QList<std::function<void()>> mPending;
+
   //! get a single option
   int get256 (int opt);
 
@@ -739,6 +822,15 @@ signals: // Signals
 
   /** signal that a scan is complete */
   void signalScanDone();
+
+  /** something the user should know about the settings, such as JPEG
+      being asked for but not on offer, or an empty message once there
+      is nothing to say */
+  void signalWarning(const QString &msg);
+
+  /** the settings changed during a scan have now been given to the
+      scanner */
+  void signalPendingDone();
 };
 
 #endif

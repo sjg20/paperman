@@ -340,6 +340,81 @@ void TestQscanner::testScanDialogSetDpi()
 }
 
 
+void TestQscanner::testSetFormat()
+{
+   ensureXmlConfig ();
+   QScanner scanner;
+   const char *dev = testDevice ();
+
+   if (!dev)
+      QSKIP (NO_SCANNER);
+   scanner.setDeviceName (dev);
+   QVERIFY (scanner.openDevice ());
+
+   QSignalSpy warn (&scanner, &QScanner::signalWarning);
+
+   scanner.setFormat (QScanner::grey, true);
+   QCOMPARE (scanner.format (), QScanner::grey);
+   QCOMPARE (warn.size (), 1);
+   bool jpeg = warn.last ().at (0).toString ().isEmpty ();
+   QCOMPARE (scanner.compression (), jpeg);
+
+   // JPEG is only for grey and colour
+   scanner.setFormat (QScanner::mono, true);
+   QCOMPARE (scanner.format (), QScanner::mono);
+   QVERIFY (!scanner.compression ());
+   QVERIFY (warn.last ().at (0).toString ().isEmpty ());
+
+   scanner.setFormat (QScanner::colour, false);
+   QCOMPARE (scanner.format (), QScanner::colour);
+   QVERIFY (!scanner.compression ());
+   QVERIFY (warn.last ().at (0).toString ().isEmpty ());
+}
+
+
+void TestQscanner::testHoldWhileScanning()
+{
+   ensureXmlConfig ();
+   QScanner scanner;
+   const char *dev = testDevice ();
+
+   if (!dev)
+      QSKIP (NO_SCANNER);
+   if (!Fakescan::available ())
+      QSKIP ("needs the fake scanner, to start a scan without paper");
+   loadLetter ();
+   scanner.setDeviceName (dev);
+   QVERIFY (scanner.openDevice ());
+   scanner.setDpi (300);
+   scanner.setFormat (QScanner::colour);
+
+   QSignalSpy done (&scanner, &QScanner::signalPendingDone);
+
+   QCOMPARE (scanner.start (), SANE_STATUS_GOOD);
+   QVERIFY (scanner.isScanning ());
+
+   // the back end is not told anything while it scans
+   scanner.setDpi (200);
+   scanner.setFormat (QScanner::grey);
+   scanner.setDpi (400);
+   QCOMPARE (scanner.xResolutionDpi (), 300);
+   QCOMPARE (scanner.format (), QScanner::colour);
+   QCOMPARE (done.size (), 0);
+
+   // but is once the scan is over, the last change winning
+   scanner.cancel ();
+   QCOMPARE (scanner.xResolutionDpi (), 400);
+   QCOMPARE (scanner.format (), QScanner::grey);
+   QCOMPARE (done.size (), 1);
+
+   // with nothing held, nothing more is said
+   loadLetter ();
+   QCOMPARE (scanner.start (), SANE_STATUS_GOOD);
+   scanner.cancel ();
+   QCOMPARE (done.size (), 1);
+}
+
+
 void TestQscanner::testScanDialogRebuildAfterReconnect()
 {
    ensureXmlConfig ();
