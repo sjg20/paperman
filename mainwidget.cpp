@@ -1321,13 +1321,10 @@ void Mainwidget::progressSize (int size)
    }
 
 
-void Mainwidget::updateScanDialog (void)
+void Mainwidget::updateCompression (void)
    {
-   QScanner::format_t format;
-
-   // set up JPEG parameter
-   format = _scanDialog->getFormat ();
-   _scanDialog->setFormat (format, xmlConfig->boolValue ("SCAN_USE_JPEG"));
+   _scanner->setFormat (_scanner->format (),
+                        xmlConfig->boolValue ("SCAN_USE_JPEG"));
    }
 
 
@@ -1584,9 +1581,9 @@ void Mainwidget::options (void)
       }
    _options->exec ();
 
-   // tell the scan dialog about it, if open
-   if (_scanDialog)
-      updateScanDialog ();
+   // tell the scanner about it, if open
+   if (_scanner)
+      updateCompression ();
    }
 
 
@@ -1597,7 +1594,6 @@ void Mainwidget::setupScanDialog (void)
    connect (_scanDialog, SIGNAL (signalPendingDone ()), this, SLOT (slotPendingDone ()));
    connect (_scanner, SIGNAL (signalScanDone()),
                   _scanDialog, SLOT (slotDoPendingChanges()));
-   connect (_scanDialog, SIGNAL (warning (QString&)), this, SLOT (slotWarning (QString &)));
    _preview = _scanDialog->getPreview ();
    /* there is no scan window without a GUI, as in --scan mode */
    if (_pscan)
@@ -1612,7 +1608,7 @@ void Mainwidget::setupScanDialog (void)
          scan would undo a size set by hand in the options dialog */
       _pscan->applyPageSize ();
       }
-   updateScanDialog ();
+   updateCompression ();
    }
 
 void Mainwidget::setMainwindow(Mainwindow *mainwindow)
@@ -1620,7 +1616,7 @@ void Mainwidget::setMainwindow(Mainwindow *mainwindow)
    _mainwindow = mainwindow;
 }
 
-void Mainwidget::slotWarning (QString &str)
+void Mainwidget::slotWarning (const QString &str)
    {
    if (_pscan)
        _pscan->warning (str);
@@ -1629,7 +1625,8 @@ void Mainwidget::slotWarning (QString &str)
 
 void Mainwidget::slotPendingDone(void)
    {
-//   printf ("reload\n");
+   if (_scanDialog && _scanDialog->isVisible ())
+      _scanDialog->refresh ();
    if (_pscan)
       _pscan->pendingDone ();
    }
@@ -1657,6 +1654,10 @@ void Mainwidget::connectScanner (void)
             this, SLOT (slotReloadOptions()));
    connect (_scanner, SIGNAL (signalSetOption(int)),
             this, SLOT (slotSetOption(int)));
+   connect (_scanner, SIGNAL (signalWarning(QString)),
+            this, SLOT (slotWarning(QString)));
+   connect (_scanner, SIGNAL (signalPendingDone()),
+            this, SLOT (slotPendingDone()));
    }
 
 

@@ -163,6 +163,8 @@ public:
    int sizeLong() override;
 
 private:
+   void refreshDialog();
+
    QScanner *_scanner;
    QScanDialog *_dialog;
    /* the scan dialog owns this and deletes it, so the pointer must drop

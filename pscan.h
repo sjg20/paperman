@@ -165,7 +165,7 @@ public slots:
     virtual void reset_clicked();
     virtual void scan_clicked();
     virtual void cancel_clicked();
-    void warning (QString &warning);
+    void warning (const QString &warning);
     virtual void progress( const char * str );
     virtual void progress( int percent );
     virtual void size_activated( int id );

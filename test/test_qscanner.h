@@ -26,8 +26,8 @@ private slots:
    //! (This is what reapplyCurrentPreset() ultimately relies on.)
    void testReapplyDpiAfterReconnect();
 
-   //! Setting DPI via QScanDialog widgets reaches the scanner.
-   void testScanDialogSetDpi();
+   //! The option dialog shows a setting the scan panel changes
+   void testDialogFollowsPanel();
 
    //! Setting the format picks the mode and asks for JPEG for grey and
    //! colour only, saying when JPEG is asked for but not on offer
@@ -36,14 +36,13 @@ private slots:
    //! Settings changed during a scan reach the scanner once it is over
    void testHoldWhileScanning();
 
-   //! After QScanner::reconnect(), a freshly rebuilt QScanDialog can push
-   //! settings to the new SANE handle (the mainwidget rebuild-on-reconnect
+   //! After QScanner::reconnect(), a freshly rebuilt QScanDialog can be
+   //! made against the new SANE handle (the mainwidget rebuild-on-reconnect
    //! contract).
    void testScanDialogRebuildAfterReconnect();
 
-   //! Demonstrates the bug: a STALE QScanDialog (i.e. one not rebuilt after
-   //! reconnect) may fail to push values to the new SANE handle. This is
-   //! why mainwidget rebuilds the dialog on reconnect.
+   //! A QScanDialog not rebuilt after reconnect does no harm, now that
+   //! QScanner keeps its own settings across the reconnect
    void testStaleScanDialogAfterReconnect();
 
    //! reconnect() snapshots and restores scanner state so the user's

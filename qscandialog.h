@@ -92,57 +92,9 @@ public:
 
   PreviewWidget *getPreview () { return mpPreviewWidget; }
 
-  /** get the current selected format */
-  QScanner::format_t getFormat ();
-
-  void setFormat (QScanner::format_t f, bool select_compression);
-
-  /** set adf */
-  bool setAdf (bool adf);
-
-  /** set duplex */
-  bool setDuplex (bool duplex);
-
-  /** True if the scanner offers automatic paper-size detection */
-  //! the option behind the auto-size checkbox, or NULL if the backend has none
-  QSaneOption *autoSizeOption (void);
-  bool hasAutoSize (void);
-
-  /** true if the back end's auto-size trims the width as well as the
-      length, so the paper size no longer decides where a page is cut */
-  bool autoSizeTrimsWidth (void);
-
-  /** The current state of the automatic-size option */
-  bool autoSize (void);
-
-  /** Turn automatic paper-size detection on or off */
-  bool setAutoSize (bool on);
-
-  //! the option behind the straighten-and-crop box, or NULL if there is none
-  QSaneOption *deskewCropOption (void);
-
-  /** true if the scanner can straighten and crop a page itself */
-  bool hasDeskewCrop (void);
-
-  /** the current state of the scanner's straighten-and-crop */
-  bool deskewCrop (void);
-
-  /** Ask the scanner to straighten and crop each page, or stop asking.
-      It reads each page in full before passing it on, so the sheets go
-      through more slowly */
-  bool setDeskewCrop (bool on);
-
-  /** set DPI */
-  void setDpi (int dpi);
-
-  /** set the 'exposure'. This is the threshold for monochrome scans */
-  void setExposure (int exposure);
-
-  /** set the brightness */
-  void setBrightness (int value);
-
-  /** set the contrast */
-  void setContrast (int value);
+  /** look at the scanner's options again, for a change made to them
+      from elsewhere */
+  void refresh() { slotReloadOptions(); }
 
 protected:
   /**  */
@@ -248,17 +200,6 @@ private:
   /** ignore an inexact signal (used to avoid recusion) */
   int mIgnoreInexact;
 
-  /** Sane options for common options */
-  QSaneOption *mOptionSource;   // option number of 'source'
-  QSaneOption *mOptionDuplex;   // option number of 'duplex'
-  QSaneOption *mOptionXRes;     // option number of DPI x
-  QSaneOption *mOptionYRes;     // option number of DPI y
-  QSaneOption *mOptionFormat;   // option number of format
-  QSaneOption *mOptionCompression; // option number of compression (for JPEG)
-  QSaneOption *mOptionThreshold;
-  QSaneOption *mOptionBrightness;
-  QSaneOption *mOptionContrast;
-
 private: //methods
   bool mMultiSelectionMode;
 	QIN::Status initDialog();
@@ -284,28 +225,6 @@ private: //methods
 
   /** set the page size (used for ADF) */
   void setPageSize (double dwidth, double dheight);
-
-  /** find a widget based on name and return a pointer to it
-
-   \param name  name of option
-   \param option_type   SANE_Value_Type to expect, else -1 for any
-   \returns pointer to QSaneOption, or 0 if none */
-  QSaneOption *findOption (QString name, int option_type = -1);
-
-  /**
-   * set the value of an option as a string
-   *
-   * \param opt     Option to set
-   * \param str     Value for that option
-   * \return true if ok, false if option not found
-   */
-  bool setOption (QSaneOption *opt, QString str);
-
-  /** set the value of an option as an integer */
-  void setOption (QSaneOption *opt, int value);
-
-  // set a single option
-  void set256 (QSaneOption *opt, int value);
 
 public slots:
   /**  */
@@ -374,8 +293,6 @@ signals:
   /**  */
   void signalMetricSystem(QIN::MetricSystem ms);
   void closed ();
-
-  void warning (QString &);
   /** emitted when pending dialogue changes have been completed */
   void signalPendingDone();
 
