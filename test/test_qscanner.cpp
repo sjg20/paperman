@@ -24,6 +24,8 @@
 
 #include "qi/previewwidget.h"
 #include "qi/qsaneoption.h"
+#include "qi/qscrollbaroption.h"
+#include "scancontrol.h"
 #include <QScrollArea>
 #include <QGroupBox>
 #include <QCheckBox>
@@ -42,6 +44,34 @@ static const char *testDevice (void)
 }
 
 #define NO_SCANNER "no scanner to test with: set PAPERMAN_TEST_DEVICE"
+
+/* Turn the scanner's auto-size on or off as the scan panel does, which
+   has the option dialog look at the scan area again */
+static bool setAutoSize (QScanner &scanner, QScanDialog &dialog, bool on)
+{
+   bool ok = scanner.setAutoSize (on);
+
+   dialog.refresh ();
+   return ok;
+}
+
+// the same for straightening and cropping
+static bool setDeskewCrop (QScanner &scanner, QScanDialog &dialog, bool on)
+{
+   bool ok = scanner.setDeskewCrop (on);
+
+   dialog.refresh ();
+   return ok;
+}
+
+// the option dialog's widget for an option, or null if it has none
+static QSaneOption *dialogOption (QScanDialog &dialog, const QString &name)
+{
+   for (QSaneOption *opt : dialog.findChildren<QSaneOption *> ())
+      if (opt->optionName () == name)
+         return opt;
+   return nullptr;
+}
 
 /* Give the fake scanner a sheet of US letter to scan, unless a real
    scanner is being tested, which has what the person running the test
@@ -196,7 +226,7 @@ void TestQscanner::testAutoSizePanel()
    scanner->setDeviceName (dev);
    QVERIFY (scanner->openDevice ());
    QScanDialog *dlg = new QScanDialog (scanner, 0);
-   if (!dlg->hasAutoSize ())
+   if (!scanner->hasAutoSize ())
       QSKIP ("scanner has no auto-size option");
    Pscan panel (0);
    QCheckBox *box = panel.findChild<QCheckBox *> ("autosize");
@@ -221,11 +251,11 @@ void TestQscanner::testAutoSize()
    scanner->setDeviceName (dev);
    QVERIFY (scanner->openDevice ());
    QScanDialog dlg (scanner, 0);
-   if (!dlg.hasAutoSize ())
+   if (!scanner->hasAutoSize ())
       QSKIP ("scanner has no auto-size option");
-   QVERIFY (!dlg.autoSize ());
-   QVERIFY (dlg.setAutoSize (true));
-   QVERIFY (dlg.autoSize ());
+   QVERIFY (!scanner->autoSize ());
+   QVERIFY (scanner->setAutoSize (true));
+   QVERIFY (scanner->autoSize ());
    if (getenv ("DUMP_PNG"))
       {
       dlg.show ();
@@ -242,8 +272,8 @@ void TestQscanner::testAutoSize()
       }
    QVERIFY (tlx > 0);
    QVERIFY (!scanner->isOptionActive (tlx));
-   QVERIFY (dlg.setAutoSize (false));
-   QVERIFY (!dlg.autoSize ());
+   QVERIFY (scanner->setAutoSize (false));
+   QVERIFY (!scanner->autoSize ());
    QVERIFY (scanner->isOptionActive (tlx));
 }
 
@@ -323,7 +353,7 @@ void TestQscanner::testReapplyDpiAfterReconnect()
 }
 
 
-void TestQscanner::testScanDialogSetDpi()
+void TestQscanner::testDialogFollowsPanel()
 {
    ensureXmlConfig ();
    QScanner scanner;
@@ -333,10 +363,32 @@ void TestQscanner::testScanDialogSetDpi()
       QSKIP (NO_SCANNER);
    scanner.setDeviceName (dev);
    QVERIFY (scanner.openDevice ());
+   scanner.setDpi (300);
 
    QScanDialog dialog (&scanner, 0);
-   dialog.setDpi (400);
+   QScrollBarOption *res = qobject_cast<QScrollBarOption *> (
+      dialogOption (dialog, SANE_NAME_SCAN_RESOLUTION));
+
+   if (!res)
+      QSKIP ("the scanner's resolution is not a range");
+
+   QScanControl ctl;
+
+   ctl.setScanner (&scanner);
+   ctl.setDialog (&dialog);
+   QVERIFY (ctl.settable ());
+
+   // hidden, it catches up when shown
+   ctl.setDpi (400);
    QCOMPARE (scanner.xResolutionDpi (), 400);
+   dialog.show ();
+   QCOMPARE (res->getValue (), 400);
+
+   // showing, it follows straight away
+   ctl.setDpi (200);
+   QCOMPARE (scanner.xResolutionDpi (), 200);
+   QCOMPARE (res->getValue (), 200);
+   dialog.hide ();
 }
 
 
@@ -429,7 +481,7 @@ void TestQscanner::testScanDialogRebuildAfterReconnect()
    // Make a dialog and prove it can push settings.
    {
       QScanDialog dialog (&scanner, 0);
-      dialog.setDpi (400);
+      scanner.setDpi (400);
       QCOMPARE (scanner.xResolutionDpi (), 400);
    }
 
@@ -456,7 +508,7 @@ void TestQscanner::testStaleScanDialogAfterReconnect()
    QVERIFY (scanner.openDevice ());
 
    QScanDialog dialog (&scanner, 0);
-   dialog.setDpi (400);
+   scanner.setDpi (400);
    QCOMPARE (scanner.xResolutionDpi (), 400);
 
    // Reconnect preserves the setting via the QScanner snapshot, so we no
@@ -487,7 +539,7 @@ void TestQscanner::testPscanControls()
    /* setting a lower resolution must not snap to the maximum; this
       used to fail because changing a slider's range pushed the clamped
       slider position to the scanner */
-   dialog.setDpi (200);
+   scanner.setDpi (200);
    QCOMPARE (scanner.xResolutionDpi (), 200);
    QCOMPARE (scanner.yResolutionDpi (), 200);
 
@@ -1088,7 +1140,7 @@ void TestQscanner::testPscanMaxSize()
    pscan.setScanDialog (&dialog);
    pscan.scannerChanged (&scanner);
 
-   if (!dialog.hasAutoSize ())
+   if (!scanner.hasAutoSize ())
       {
       // nothing crops the page, so the size is the size
       pscan.updateAutoSize ();
@@ -1096,18 +1148,18 @@ void TestQscanner::testPscanMaxSize()
       QSKIP ("scanner cannot find the size of a sheet itself");
       }
 
-   QVERIFY (dialog.setAutoSize (false));
+   QVERIFY (setAutoSize (scanner, dialog, false));
    pscan.updateAutoSize ();
    QCOMPARE (pscan.sizeLabel->text (), QString ("Size"));
 
-   QVERIFY (dialog.setAutoSize (true));
+   QVERIFY (setAutoSize (scanner, dialog, true));
    pscan.updateAutoSize ();
    QCOMPARE (pscan.sizeLabel->text (), QString ("Max size"));
 
    // and the label is greyed along with the box it belongs to
    QCOMPARE (pscan.sizeLabel->isEnabled (), pscan.pageSize->isEnabled ());
 
-   QVERIFY (dialog.setAutoSize (false));
+   QVERIFY (setAutoSize (scanner, dialog, false));
    pscan.updateAutoSize ();
    QCOMPARE (pscan.sizeLabel->text (), QString ("Size"));
    QVERIFY (pscan.pageSize->isEnabled ());
@@ -1353,7 +1405,7 @@ void TestQscanner::testPscanPresetSettings()
       pscan.setScanDialog(&dialog);
       pscan.scannerChanged(&scanner);
       pscan.setPreviewWidget(dialog.getPreview());
-      bool has_auto = dialog.hasAutoSize();
+      bool has_auto = scanner.hasAutoSize();
 
       /* the standard presets have none of these, so choosing one gives
          the usual ones */
@@ -1454,17 +1506,17 @@ void TestQscanner::testPscanLong()
 
    PreviewWidget *pv = dialog.getPreview ();
 
-   if (!dialog.hasAutoSize () || pv->getPreDefLong () == -1)
+   if (!scanner.hasAutoSize () || pv->getPreDefLong () == -1)
       QSKIP ("scanner cannot find the foot of a sheet, or take a long one");
 
    QString longName = pv->getSizeName (pv->getPreDefLong ());
 
    // not while every page would be the whole window
-   QVERIFY (dialog.setAutoSize (false));
+   QVERIFY (setAutoSize (scanner, dialog, false));
    pscan.updateAutoSize ();
    QCOMPARE (pscan.pageSize->findText (longName), -1);
 
-   QVERIFY (dialog.setAutoSize (true));
+   QVERIFY (setAutoSize (scanner, dialog, true));
    pscan.updateAutoSize ();
    int row = pscan.pageSize->findText (longName);
 
@@ -1517,7 +1569,7 @@ void TestQscanner::testPscanLong()
       }
 
    // and with the scanner no longer finding the foot, it goes again
-   QVERIFY (dialog.setAutoSize (false));
+   QVERIFY (setAutoSize (scanner, dialog, false));
    pscan.updateAutoSize ();
    QCOMPARE (pscan.pageSize->findText (longName), -1);
    QVERIFY (pscan.pageSize->currentText () != longName);
@@ -1554,12 +1606,12 @@ void TestQscanner::testPscanLongSideways()
 
    PreviewWidget *pv = dialog.getPreview ();
 
-   if (!dialog.hasAutoSize () || pv->getPreDefLong () == -1)
+   if (!scanner.hasAutoSize () || pv->getPreDefLong () == -1)
       QSKIP ("scanner cannot find the foot of a sheet, or take a long one");
 
    QString longName = pv->getSizeName (pv->getPreDefLong ());
 
-   QVERIFY (dialog.setAutoSize (true));
+   QVERIFY (setAutoSize (scanner, dialog, true));
    pscan.sideways_activated (2);
    pscan.updateAutoSize ();
    int row = pscan.pageSize->findText (longName);
@@ -1616,7 +1668,7 @@ void TestQscanner::testPscanLongSideways()
       }
 
    // it goes with the cutting, as it does upright
-   QVERIFY (dialog.setAutoSize (false));
+   QVERIFY (setAutoSize (scanner, dialog, false));
    pscan.updateAutoSize ();
    QCOMPARE (pscan.pageSize->findText (longName), -1);
    pscan.sideways_activated (0);
@@ -1826,15 +1878,15 @@ void TestQscanner::testPscanDeskew()
    pscan.setScanDialog (&dialog);
    pscan.scannerChanged (&scanner);
 
-   if (!dialog.hasDeskewCrop ())
+   if (!scanner.hasDeskewCrop ())
       {
       // nothing to offer, so nothing is shown
       QVERIFY (!pscan.deskew->isVisible ());
       QSKIP ("scanner cannot straighten and crop pages itself");
       }
 
-   QVERIFY (dialog.setDeskewCrop (true));
-   QVERIFY (dialog.deskewCrop ());
+   QVERIFY (setDeskewCrop (scanner, dialog, true));
+   QVERIFY (scanner.deskewCrop ());
    pscan.updateDeskew ();
    pscan.updateAutoSize ();
    QVERIFY (pscan.deskew->isChecked ());
@@ -1844,8 +1896,8 @@ void TestQscanner::testPscanDeskew()
    QVERIFY (pscan.pageSize->isEnabled ());
    QCOMPARE (pscan.sizeLabel->text (), QString ("Max size"));
 
-   QVERIFY (dialog.setDeskewCrop (false));
-   QVERIFY (!dialog.deskewCrop ());
+   QVERIFY (setDeskewCrop (scanner, dialog, false));
+   QVERIFY (!scanner.deskewCrop ());
    pscan.updateDeskew ();
    pscan.updateAutoSize ();
    QVERIFY (!pscan.deskew->isChecked ());

@@ -489,7 +489,7 @@ private slots:
       \param waiting   true while the scan is waiting */
    void slotScanWaiting (bool waiting);
 
-   void slotWarning (QString &str);
+   void slotWarning (const QString &str);
 
 private:
    /** put a stack which has just been scanned, or photographed, in the
@@ -513,8 +513,8 @@ private:
    //! setup the scan dialog and our _preview pointer
    void setupScanDialog (void);
 
-   /** update any fields required in the scan dialog, based on config changes */
-   void updateScanDialog (void);
+   /** ask the scanner for JPEG pages, or not, as the options now say */
+   void updateCompression (void);
 
    /** add a new image to the current stack */
    void newImage (char *buf, int size);

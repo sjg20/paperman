@@ -657,7 +657,7 @@ void Pscan::on_stop_clicked()
 }
 
 
-void Pscan::warning (QString &warning)
+void Pscan::warning (const QString &warning)
 {
     progressStr->setText (warning);
 }

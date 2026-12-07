@@ -35,11 +35,20 @@ bool QScanControl::present()
    return _scanner != nullptr;
 }
 
-/* the scanner is opened before its option dialog is made, which is what
-   changes the settings */
+/* A preset sets the paper size too, and the sizes are in the preview
+   which the option dialog makes, so wait for that */
 bool QScanControl::settable()
 {
    return _scanner && _dialog;
+}
+
+/* The option dialog shows the scanner's settings as they were when it
+   last looked, so a change made from the panel while it is open has to be
+   shown there too */
+void QScanControl::refreshDialog()
+{
+   if (_dialog && _dialog->isVisible())
+      _dialog->refresh();
 }
 
 QString QScanControl::title()
@@ -60,8 +69,9 @@ bool QScanControl::useAdf()
 
 void QScanControl::setAdf(bool adf)
 {
-   if (_dialog)
-      _dialog->setAdf(adf);
+   if (_scanner)
+      _scanner->setAdf(adf);
+   refreshDialog();
 }
 
 bool QScanControl::duplex()
@@ -71,8 +81,9 @@ bool QScanControl::duplex()
 
 void QScanControl::setDuplex(bool duplex)
 {
-   if (_dialog)
-      _dialog->setDuplex(duplex);
+   if (_scanner)
+      _scanner->setDuplex(duplex);
+   refreshDialog();
 }
 
 int QScanControl::xDpi()
@@ -87,8 +98,9 @@ int QScanControl::yDpi()
 
 void QScanControl::setDpi(int dpi)
 {
-   if (_dialog)
-      _dialog->setDpi(dpi);
+   if (_scanner)
+      _scanner->setDpi(dpi);
+   refreshDialog();
 }
 
 QScanner::format_t QScanControl::format()
@@ -98,8 +110,9 @@ QScanner::format_t QScanControl::format()
 
 void QScanControl::setFormat(QScanner::format_t format, bool jpeg)
 {
-   if (_dialog)
-      _dialog->setFormat(format, jpeg);
+   if (_scanner)
+      _scanner->setFormat(format, jpeg);
+   refreshDialog();
 }
 
 int QScanControl::exposure()
@@ -134,57 +147,68 @@ bool QScanControl::contrastRange(int *minp, int *maxp)
 
 void QScanControl::setExposure(int value)
 {
-   if (_dialog)
-      _dialog->setExposure(value);
+   if (_scanner)
+      _scanner->setExposure(value);
+   refreshDialog();
 }
 
 void QScanControl::setBrightness(int value)
 {
-   if (_dialog)
-      _dialog->setBrightness(value);
+   if (_scanner)
+      _scanner->setBrightness(value);
+   refreshDialog();
 }
 
 void QScanControl::setContrast(int value)
 {
-   if (_dialog)
-      _dialog->setContrast(value);
+   if (_scanner)
+      _scanner->setContrast(value);
+   refreshDialog();
 }
 
 bool QScanControl::hasAutoSize()
 {
-   return _dialog && _dialog->hasAutoSize();
+   return _scanner && _scanner->hasAutoSize();
 }
 
 bool QScanControl::autoSize()
 {
-   return _dialog && _dialog->autoSize();
+   return _scanner && _scanner->autoSize();
 }
 
+/* the scanner marks the scan-area options inactive, or active again,
+   which the dialog keeps track of for the paper sizes, so it looks again
+   whether or not it is showing */
 void QScanControl::setAutoSize(bool on)
 {
+   if (_scanner)
+      _scanner->setAutoSize(on);
    if (_dialog)
-      _dialog->setAutoSize(on);
+      _dialog->refresh();
 }
 
 bool QScanControl::autoSizeTrimsWidth()
 {
-   return _dialog && _dialog->autoSizeTrimsWidth();
+   return _scanner && _scanner->autoSizeTrimsWidth();
 }
 
 bool QScanControl::hasDeskewCrop()
 {
-   return _dialog && _dialog->hasDeskewCrop();
+   return _scanner && _scanner->hasDeskewCrop();
 }
 
 bool QScanControl::deskewCrop()
 {
-   return _dialog && _dialog->deskewCrop();
+   return _scanner && _scanner->deskewCrop();
 }
 
+// as with auto-size, the scanner now decides the scan area
 void QScanControl::setDeskewCrop(bool on)
 {
+   if (_scanner)
+      _scanner->setDeskewCrop(on);
    if (_dialog)
-      _dialog->setDeskewCrop(on);
+      _dialog->refresh();
 }
 
 void QScanControl::showOptions()
