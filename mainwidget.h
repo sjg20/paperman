@@ -41,7 +41,7 @@ class PPage;
 class Pagewidget;
 class Paperscan;
 class Paperstack;
-class PreviewWidget;
+class PaperSizes;
 class Printopt;
 class Pscan;
 class Camerapanel;
@@ -510,8 +510,11 @@ private:
        accepts the print dialogue */
    void printPages (QModelIndexList &list);
 
-   //! setup the scan dialog and our _preview pointer
+   //! set up the scan dialog and the paper sizes
    void setupScanDialog (void);
+
+   //! drop the scan dialog and the paper sizes, if there are any
+   void dropScanDialog (void);
 
    /** ask the scanner for JPEG pages, or not, as the options now say */
    void updateCompression (void);
@@ -641,7 +644,7 @@ private:
    //! reads the text of stacks' pages in the background
    OcrReader *_ocr_reader;
 
-   PreviewWidget *_preview;
+   PaperSizes *_sizes;     //!< the paper sizes of the scanner, if open
 
    /** number of bytes we expect to receive for the page being scanned */
    int _progressTotal;

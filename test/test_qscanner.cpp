@@ -200,19 +200,20 @@ void TestQscanner::testPscanDialogGone()
    QVERIFY (scanner.openDevice ());
 
    QScanDialog *dialog = new QScanDialog (&scanner, 0);
-   QPointer<PreviewWidget> preview = dialog->getPreview ();
+   QPointer<PaperSizes> sizes = new PaperSizes (&scanner);
    Pscan pscan;
 
-   QVERIFY (preview);
-   pscan.setPreviewWidget (preview);
+   pscan.setSizes (sizes);
    pscan.setScanDialog (dialog);
    pscan.scannerChanged (&scanner);
    QVERIFY (pscan.pageSize->count ());
 
-   /* the dialog takes its preview with it; the panel then asks for the
-      sizes again, and must not ask the preview which has gone */
+   /* the sizes go with the dialog, as when another scanner is chosen; the
+      panel then asks for the sizes again, and must not ask the ones which
+      have gone */
    delete dialog;
-   QVERIFY (!preview);
+   delete sizes;
+   QVERIFY (!sizes);
    pscan.setScanDialog (nullptr);
 }
 
@@ -374,9 +375,12 @@ void TestQscanner::testDialogFollowsPanel()
       QSKIP ("the scanner's resolution is not a range");
 
    QScanControl ctl;
+   PaperSizes sizes (&scanner);
 
    ctl.setScanner (&scanner);
    ctl.setDialog (&dialog);
+   QVERIFY (!ctl.settable ());
+   ctl.setSizes (&sizes);
    QVERIFY (ctl.settable ());
 
    // hidden, it catches up when shown
@@ -589,14 +593,15 @@ void TestQscanner::testPscanPaperToggle()
    Pscan pscan;
    pscan.setScanDialog (&dialog);
    pscan.scannerChanged (&scanner);
-   pscan.setPreviewWidget (dialog.getPreview ());
+   PaperSizes sizes (&scanner);
+   pscan.setSizes (&sizes);
 
-   PreviewWidget *pv = dialog.getPreview ();
-   if (pv->getPreDefLetter () == -1 || pv->getPreDefLegal () == -1)
+   PaperSizes *pv = &sizes;
+   if (pv->letter () == -1 || pv->legal () == -1)
       QSKIP ("scanner does not offer both Letter and Legal sizes");
 
-   QString legalName = pv->getSizeName (pv->getPreDefLegal ());
-   QString letterName = pv->getSizeName (pv->getPreDefLetter ());
+   QString legalName = pv->name (pv->legal ());
+   QString letterName = pv->name (pv->letter ());
 
    /* Toggle repeatedly and check the scan area the scanner actually ends up
       with. This used to get stuck on the first size chosen: the combo changed
@@ -650,22 +655,23 @@ void TestQscanner::testPscanPaperSideways()
    Pscan pscan;
    pscan.setScanDialog (&dialog);
    pscan.scannerChanged (&scanner);
-   pscan.setPreviewWidget (dialog.getPreview ());
+   PaperSizes sizes (&scanner);
+   pscan.setSizes (&sizes);
 
-   PreviewWidget *pv = dialog.getPreview ();
-   if (pv->getPreDefLetter () == -1)
+   PaperSizes *pv = &sizes;
+   if (pv->letter () == -1)
       QSKIP ("scanner does not offer a Letter size");
 
-   int letter = pv->getPreDefLetter ();
+   int letter = pv->letter ();
    double upright_x, upright_y, sideways_x, sideways_y;
 
    xmlConfig->setIntValue ("SCAN_SIDEWAYS", 0);
-   pscan.selectPreviewSize (letter);
+   pscan.selectSize (letter);
    upright_x = SANE_UNFIX (scanner.saneWordValue (scanner.getBrxOption ()));
    upright_y = SANE_UNFIX (scanner.saneWordValue (scanner.getBryOption ()));
 
    xmlConfig->setIntValue ("SCAN_SIDEWAYS", 2);
-   pscan.selectPreviewSize (letter);
+   pscan.selectSize (letter);
    sideways_x = SANE_UNFIX (scanner.saneWordValue (scanner.getBrxOption ()));
    sideways_y = SANE_UNFIX (scanner.saneWordValue (scanner.getBryOption ()));
    xmlConfig->setIntValue ("SCAN_SIDEWAYS", 0);
@@ -689,12 +695,12 @@ void TestQscanner::testPscanPaperSideways()
       cut the foot off every page */
    int a5 = -1;
 
-   for (int i = 0; !pv->getSizeName (i).isEmpty (); i++)
-      if (pv->getSizeName (i).startsWith ("A5"))
+   for (int i = 0; !pv->name (i).isEmpty (); i++)
+      if (pv->name (i).startsWith ("A5"))
          a5 = i;
    QVERIFY (a5 != -1);
    xmlConfig->setIntValue ("SCAN_SIDEWAYS", 2);
-   pscan.selectPreviewSize (a5);
+   pscan.selectSize (a5);
    sideways_x = SANE_UNFIX (scanner.saneWordValue (scanner.getBrxOption ()));
    sideways_y = SANE_UNFIX (scanner.saneWordValue (scanner.getBryOption ()));
    xmlConfig->setIntValue ("SCAN_SIDEWAYS", 0);
@@ -973,7 +979,7 @@ void TestQscanner::testPanelPageSizeApplied()
 
    // opens the scan panel, as the user would
    main->pscan ();
-   QVERIFY (main->_pscan && main->_preview);
+   QVERIFY (main->_pscan && main->_sizes);
 
    // the size the panel shows has reached the scanner
    bry = scanner->getBryOption ();
@@ -1405,7 +1411,8 @@ void TestQscanner::testPscanPresetSettings()
 
       pscan.setScanDialog(&dialog);
       pscan.scannerChanged(&scanner);
-      pscan.setPreviewWidget(dialog.getPreview());
+      PaperSizes sizes (&scanner);
+      pscan.setSizes (&sizes);
       bool has_auto = scanner.hasAutoSize();
 
       /* the standard presets have none of these, so choosing one gives
@@ -1414,7 +1421,7 @@ void TestQscanner::testPscanPresetSettings()
       QCOMPARE(pscan._chosen, 0);
       QVERIFY(pscan._presets[0]._size.isEmpty());
       usual = pscan.pageSize->currentText();
-      QCOMPARE(usual, dialog.getPreview()->getSizeName(
+      QCOMPARE(usual, sizes.name(
                          pscan._default_papersize_id));
       QVERIFY(scanner.getRangeExposure(&min, &max));
       QCOMPARE(pscan.bright->value(), (min + max + 1) / 2);
@@ -1503,14 +1510,15 @@ void TestQscanner::testPscanLong()
 
    pscan.setScanDialog (&dialog);
    pscan.scannerChanged (&scanner);
-   pscan.setPreviewWidget (dialog.getPreview ());
+   PaperSizes sizes (&scanner);
+   pscan.setSizes (&sizes);
 
-   PreviewWidget *pv = dialog.getPreview ();
+   PaperSizes *pv = &sizes;
 
-   if (!scanner.hasAutoSize () || pv->getPreDefLong () == -1)
+   if (!scanner.hasAutoSize () || pv->longSize () == -1)
       QSKIP ("scanner cannot find the foot of a sheet, or take a long one");
 
-   QString longName = pv->getSizeName (pv->getPreDefLong ());
+   QString longName = pv->name (pv->longSize ());
 
    // not while every page would be the whole window
    QVERIFY (setAutoSize (scanner, dialog, false));
@@ -1603,14 +1611,15 @@ void TestQscanner::testPscanLongSideways()
 
    pscan.setScanDialog (&dialog);
    pscan.scannerChanged (&scanner);
-   pscan.setPreviewWidget (dialog.getPreview ());
+   PaperSizes sizes (&scanner);
+   pscan.setSizes (&sizes);
 
-   PreviewWidget *pv = dialog.getPreview ();
+   PaperSizes *pv = &sizes;
 
-   if (!scanner.hasAutoSize () || pv->getPreDefLong () == -1)
+   if (!scanner.hasAutoSize () || pv->longSize () == -1)
       QSKIP ("scanner cannot find the foot of a sheet, or take a long one");
 
-   QString longName = pv->getSizeName (pv->getPreDefLong ());
+   QString longName = pv->name (pv->longSize ());
 
    QVERIFY (setAutoSize (scanner, dialog, true));
    pscan.sideways_activated (2);
@@ -1698,7 +1707,8 @@ void TestQscanner::testPscanFullSize()
 
    pscan.setScanDialog (&dialog);
    pscan.scannerChanged (&scanner);
-   pscan.setPreviewWidget (dialog.getPreview ());
+   PaperSizes sizes (&scanner);
+   pscan.setSizes (&sizes);
 
    int row = pscan.pageSize->findText ("Full size");
 
@@ -1752,23 +1762,24 @@ void TestQscanner::testPscanFullSizeLength()
 
    pscan.setScanDialog (&dialog);
    pscan.scannerChanged (&scanner);
-   pscan.setPreviewWidget (dialog.getPreview ());
+   PaperSizes sizes (&scanner);
+   pscan.setSizes (&sizes);
 
-   PreviewWidget *pv = dialog.getPreview ();
+   PaperSizes *pv = &sizes;
    int hnum = scanner.findOption ("page-height");
 
-   if (hnum == -1 || pv->getPreDefLong () == -1)
+   if (hnum == -1 || pv->longSize () == -1)
       QSKIP ("scanner takes no sheet longer than US legal");
 
    // the longest of the paper sizes on offer
    double longest = 0;
 
-   for (int i = 0; !pv->getSizeName (i).isEmpty (); i++)
+   for (int i = 0; !pv->name (i).isEmpty (); i++)
       {
-      ScanArea *sca = pv->getSize (i);
+      PaperSize sca = pv->size (i);
 
-      if (!sca->scannerSized () && sca->width () > 0)
-         longest = qMax (longest, sca->height ());
+      if (!sca.scannerSized && sca.width > 0)
+         longest = qMax (longest, sca.height);
       }
    QVERIFY (longest > 0);
 
@@ -1791,11 +1802,11 @@ void TestQscanner::testPscanFullSizeLength()
                          .arg (longest)));
 
    // the whole length is still there, as the long size
-   ScanArea *lng = pv->getSize (pv->getPreDefLong ());
+   PaperSize lng = pv->size (pv->longSize ());
 
-   QVERIFY2 (lng->height () > length + 100,
+   QVERIFY2 (lng.height > length + 100,
              qPrintable (QString ("the long size is %1mm")
-                         .arg (lng->height ())));
+                         .arg (lng.height)));
 }
 
 
@@ -1822,7 +1833,8 @@ void TestQscanner::testPscanFullSizeSideways()
 
    pscan.setScanDialog (&dialog);
    pscan.scannerChanged (&scanner);
-   pscan.setPreviewWidget (dialog.getPreview ());
+   PaperSizes sizes (&scanner);
+   pscan.setSizes (&sizes);
 
    int row = pscan.pageSize->findText ("Full size");
 
@@ -1844,7 +1856,7 @@ void TestQscanner::testPscanFullSizeSideways()
                          .arg (up_width).arg (up_length)));
 
    // choose a paper size between, so that Full size is set afresh
-   pscan.selectPreviewSize (dialog.getPreview ()->getPreDefA4 ());
+   pscan.selectSize (sizes.a4 ());
 
    xmlConfig->setIntValue ("SCAN_SIDEWAYS", 2);
    row = pscan.pageSize->findText ("Full size");

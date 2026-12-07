@@ -23,10 +23,10 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 
 #include "scancontrol.h"
 #include "qscandialog.h"
-#include "previewwidget.h"
+#include "papersizes.h"
 
 QScanControl::QScanControl()
-   : _scanner(nullptr), _dialog(nullptr), _preview(nullptr)
+   : _scanner(nullptr), _dialog(nullptr), _sizes(nullptr)
 {
 }
 
@@ -35,11 +35,10 @@ bool QScanControl::present()
    return _scanner != nullptr;
 }
 
-/* A preset sets the paper size too, and the sizes are in the preview
-   which the option dialog makes, so wait for that */
+// a preset sets the paper size too, so wait for the sizes as well
 bool QScanControl::settable()
 {
-   return _scanner && _dialog;
+   return _scanner && _sizes;
 }
 
 /* The option dialog shows the scanner's settings as they were when it
@@ -176,15 +175,11 @@ bool QScanControl::autoSize()
    return _scanner && _scanner->autoSize();
 }
 
-/* the scanner marks the scan-area options inactive, or active again,
-   which the dialog keeps track of for the paper sizes, so it looks again
-   whether or not it is showing */
 void QScanControl::setAutoSize(bool on)
 {
    if (_scanner)
       _scanner->setAutoSize(on);
-   if (_dialog)
-      _dialog->refresh();
+   refreshDialog();
 }
 
 bool QScanControl::autoSizeTrimsWidth()
@@ -202,13 +197,11 @@ bool QScanControl::deskewCrop()
    return _scanner && _scanner->deskewCrop();
 }
 
-// as with auto-size, the scanner now decides the scan area
 void QScanControl::setDeskewCrop(bool on)
 {
    if (_scanner)
       _scanner->setDeskewCrop(on);
-   if (_dialog)
-      _dialog->refresh();
+   refreshDialog();
 }
 
 void QScanControl::showOptions()
@@ -217,38 +210,33 @@ void QScanControl::showOptions()
       _dialog->slotShowOptionsWidget();
 }
 
-void QScanControl::setPreview(PreviewWidget *preview)
-{
-   _preview = preview;
-}
-
 QString QScanControl::sizeName(int id)
 {
-   return _preview && id >= 0 ? _preview->getSizeName(id) : QString();
+   return _sizes ? _sizes->name(id) : QString();
 }
 
 void QScanControl::setSize(int id)
 {
-   if (_preview && id >= 0)
-      _preview->setSize(id);
+   if (_sizes)
+      _sizes->select(id);
 }
 
 int QScanControl::sizeA4()
 {
-   return _preview ? _preview->getPreDefA4() : -1;
+   return _sizes ? _sizes->a4() : -1;
 }
 
 int QScanControl::sizeLetter()
 {
-   return _preview ? _preview->getPreDefLetter() : -1;
+   return _sizes ? _sizes->letter() : -1;
 }
 
 int QScanControl::sizeLegal()
 {
-   return _preview ? _preview->getPreDefLegal() : -1;
+   return _sizes ? _sizes->legal() : -1;
 }
 
 int QScanControl::sizeLong()
 {
-   return _preview ? _preview->getPreDefLong() : -1;
+   return _sizes ? _sizes->longSize() : -1;
 }

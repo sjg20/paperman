@@ -54,11 +54,11 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include "qpainter.h"
 #include "qsanestatusmessage.h"
 #include "qscandialog.h"
+#include "papersizes.h"
 #include "qscanner.h"
 #include "qscannersetupdlg.h"
 #include "qtimer.h"
 #include "qxmlconfig.h"
-#include "previewwidget.h"
 
 #include "desktopmodel.h"
 #include "desktopview.h"
@@ -120,6 +120,7 @@ Mainwidget::Mainwidget (QWidget *parent, const char *name)
    _page->setSmoothing (false);
    _scanner = 0;
    _scanDialog = 0;
+   _sizes = nullptr;
    _pscan = 0;
    _options = 0;
    _ocr_reader = new OcrReader (this);
@@ -630,10 +631,7 @@ void Mainwidget::scanInto(QModelIndex target)
          {
          if (_scanDialog)
             {
-            delete _scanDialog;
-            _scanDialog = 0;
-            if (_pscan)
-               _pscan->setScanDialog (_scanDialog);
+            dropScanDialog ();
             setupScanDialog ();
             }
          if (_pscan)
@@ -1587,6 +1585,20 @@ void Mainwidget::options (void)
    }
 
 
+/* The dialog and the sizes belong to the scanner as it was opened, so
+   they go when it is closed or reopened. The panel keeps its list of
+   sizes until it is given new ones */
+void Mainwidget::dropScanDialog (void)
+   {
+   delete _scanDialog;
+   _scanDialog = 0;
+   delete _sizes;
+   _sizes = nullptr;
+   if (_pscan)
+      _pscan->setScanDialog (nullptr);
+   }
+
+
 void Mainwidget::setupScanDialog (void)
    {
    _scanDialog = new QScanDialog (_scanner, 0);
@@ -1594,11 +1606,11 @@ void Mainwidget::setupScanDialog (void)
    connect (_scanDialog, SIGNAL (signalPendingDone ()), this, SLOT (slotPendingDone ()));
    connect (_scanner, SIGNAL (signalScanDone()),
                   _scanDialog, SLOT (slotDoPendingChanges()));
-   _preview = _scanDialog->getPreview ();
+   _sizes = new PaperSizes (_scanner, this);
    /* there is no scan window without a GUI, as in --scan mode */
    if (_pscan)
       {
-      _pscan->setPreviewWidget (_preview);
+      _pscan->setSizes (_sizes);
       _pscan->setScanDialog (_scanDialog);
 
       /* the panel shows a paper size from the moment it is built, and
@@ -1666,12 +1678,7 @@ void Mainwidget::selectScanner (void)
    bool ok;
 
    _watchButtons = false;
-   if (_scanDialog)
-      {
-      delete _scanDialog;
-      _scanDialog = 0;
-      _pscan->setScanDialog (_scanDialog);
-      }
+   dropScanDialog ();
 /*
    if (_pscan)
       {
@@ -1733,13 +1740,7 @@ void Mainwidget::reconnectScanner (void)
       // QScanDialog's QSaneOption widgets are bound to the old SANE handle;
       // tear it down and rebuild against the new handle, then push the
       // active preset so the scanner does not revert to defaults.
-      if (_scanDialog)
-         {
-         delete _scanDialog;
-         _scanDialog = 0;
-         if (_pscan)
-            _pscan->setScanDialog (_scanDialog);
-         }
+      dropScanDialog ();
       setupScanDialog ();
       if (_pscan)
          _pscan->reapplyCurrentPreset ();

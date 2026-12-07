@@ -26,16 +26,16 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include <QPointer>
 #include <QString>
 
+#include "papersizes.h"
 #include "qscanner.h"
 
-class PreviewWidget;
 class QScanDialog;
 
 /** What the scan panel asks of the scanner: the settings it shows and
     sets, and the paper sizes on offer.
 
     The program's is QScanControl, over the scanner, its option dialog and
-    its preview, which may each be missing. A test can give the panel its
+    its paper sizes, which may each be missing. A test can give the panel its
     own, so as to try the panel with no scanner at all.
 
     A setting the scanner does not have reads as -1 or false, and setting
@@ -123,7 +123,7 @@ public:
 
    void setScanner(QScanner *scanner) { _scanner = scanner; }
    void setDialog(QScanDialog *dialog) { _dialog = dialog; }
-   void setPreview(PreviewWidget *preview);
+   void setSizes(PaperSizes *sizes) { _sizes = sizes; }
 
    bool present() override;
    bool settable() override;
@@ -167,7 +167,7 @@ private:
 
    QScanner *_scanner;
    QScanDialog *_dialog;
-   /* the scan dialog owns this and deletes it, so the pointer must drop
-      to null when that happens */
-   QPointer<PreviewWidget> _preview;
+   /* the main window owns these and drops them with the scanner, so the
+      pointer must drop to null when that happens */
+   QPointer<PaperSizes> _sizes;
 };
