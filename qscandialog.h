@@ -107,7 +107,6 @@ protected:
 private:
   QReadOnlyOption* mpButtonOption;
   QPushButton* mpBrowserButton;
-  QPushButton* mpDeviceButton;
   QPushButton* mpQuitButton;
   QPushButton* mpAboutButton;
   QPushButton* mpScanButton;
@@ -263,8 +262,6 @@ the backend  is different from the requested value. */
   void slotAutoMode(int num,bool b);
   /**  */
   void slotShowHelp();
-  /**  */
-  void slotDeviceSettings();
   /**  */
   void slotRaiseOptionWidget(QListWidgetItem* lvi);
   /**  */
