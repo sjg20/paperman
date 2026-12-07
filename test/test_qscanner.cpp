@@ -26,6 +26,7 @@
 #include "qi/qsaneoption.h"
 #include "qi/qscrollbaroption.h"
 #include "scancontrol.h"
+#include "papersizes.h"
 #include <QScrollArea>
 #include <QGroupBox>
 #include <QCheckBox>
@@ -1901,4 +1902,161 @@ void TestQscanner::testPscanDeskew()
    pscan.updateDeskew ();
    pscan.updateAutoSize ();
    QVERIFY (!pscan.deskew->isChecked ());
+}
+
+
+// the page size the scanner holds, in mm
+static void pageSize (QScanner &scanner, double *w, double *h)
+{
+   int wnum = scanner.findOption (SANE_NAME_PAGE_WIDTH);
+   int hnum = scanner.findOption (SANE_NAME_PAGE_HEIGHT);
+
+   *w = SANE_UNFIX (scanner.saneWordValue (wnum));
+   *h = SANE_UNFIX (scanner.saneWordValue (hnum));
+}
+
+// and the bottom-right corner of the window
+static void windowCorner (QScanner &scanner, double *x, double *y)
+{
+   *x = SANE_UNFIX (scanner.saneWordValue (
+           scanner.findOption (SANE_NAME_SCAN_BR_X)));
+   *y = SANE_UNFIX (scanner.saneWordValue (
+           scanner.findOption (SANE_NAME_SCAN_BR_Y)));
+}
+
+
+/* The sizes are those the option dialog's preview has always offered,
+   with the same windows */
+void TestQscanner::testPaperSizes()
+{
+   ensureXmlConfig ();
+   QScanner scanner;
+   const char *dev = testDevice ();
+
+   if (!dev)
+      QSKIP (NO_SCANNER);
+   scanner.setDeviceName (dev);
+   QVERIFY (scanner.openDevice ());
+
+   QScanDialog dialog (&scanner, 0);
+   PreviewWidget *pv = dialog.getPreview ();
+   PaperSizes sizes (&scanner);
+
+   QVERIFY (sizes.count () > 2);
+   QCOMPARE (sizes.name (0), QString ("Full size"));
+   QCOMPARE (sizes.name (1), QString ("User size"));
+   QVERIFY (sizes.name (sizes.count ()).isEmpty ());
+   QVERIFY (sizes.name (-1).isEmpty ());
+   QVERIFY (sizes.a4 () != -1);
+   QVERIFY (sizes.name (sizes.a4 ()).startsWith ("A4"));
+   if (sizes.letter () != -1)
+      QVERIFY (sizes.name (sizes.letter ()).startsWith ("Letter"));
+   if (sizes.legal () != -1)
+      QVERIFY (sizes.name (sizes.legal ()).startsWith ("Legal"));
+
+   // at each of a few page sizes, as the window follows the page
+   for (const char *pick : { "A4", "A5", "Legal", "Full size" })
+   {
+      int id = -1;
+
+      for (int i = 0; !pv->getSizeName (i).isEmpty (); i++)
+         if (pv->getSizeName (i).startsWith (pick))
+            id = i;
+      if (id == -1)
+         continue;
+      pv->setSize (id);
+
+      QCOMPARE (sizes.a4 (), pv->getPreDefA4 ());
+      QCOMPARE (sizes.letter (), pv->getPreDefLetter ());
+      QCOMPARE (sizes.legal (), pv->getPreDefLegal ());
+      QCOMPARE (sizes.longSize (), pv->getPreDefLong ());
+
+      int i;
+
+      for (i = 0; !pv->getSizeName (i).isEmpty (); i++)
+      {
+         ScanArea *sca = pv->getSize (i);
+         PaperSize size = sizes.size (i);
+         QString where = QString ("%1, size %2").arg (pick).arg (size.name);
+
+         QCOMPARE (size.name, sca->getName ());
+         QVERIFY2 (qAbs (size.tlx - sca->tlx ()) < 1e-3, qPrintable (where));
+         QVERIFY2 (qAbs (size.tly - sca->tly ()) < 1e-3, qPrintable (where));
+         QVERIFY2 (qAbs (size.brx - sca->brx ()) < 1e-3, qPrintable (where));
+         QVERIFY2 (qAbs (size.bry - sca->bry ()) < 1e-3, qPrintable (where));
+         QVERIFY2 (qAbs (size.width - sca->width ()) < 0.05,
+                   qPrintable (where));
+         QVERIFY2 (qAbs (size.height - sca->height ()) < 0.05,
+                   qPrintable (where));
+         QCOMPARE (size.scannerSized, sca->scannerSized ());
+      }
+      QCOMPARE (sizes.count (), i);
+   }
+}
+
+
+/* Choosing a size sets the page and the window, the other way round for
+   sheets fed sideways, except for a size the scanner takes */
+void TestQscanner::testPaperSizeSelect()
+{
+   ensureXmlConfig ();
+   QScanner scanner;
+   const char *dev = testDevice ();
+
+   if (!dev)
+      QSKIP (NO_SCANNER);
+   scanner.setDeviceName (dev);
+   QVERIFY (scanner.openDevice ());
+   if (scanner.findOption (SANE_NAME_PAGE_WIDTH) == -1)
+      QSKIP ("the scanner has no page size to set");
+
+   int old_sideways = xmlConfig->intValue ("SCAN_SIDEWAYS");
+   PaperSizes sizes (&scanner);
+   double w, h, x, y;
+
+   xmlConfig->setIntValue ("SCAN_SIDEWAYS", 0);
+   QVERIFY (sizes.select (sizes.a4 ()));
+   pageSize (scanner, &w, &h);
+   QVERIFY2 (qAbs (w - 210) < 0.1 && qAbs (h - 297) < 0.1,
+             qPrintable (QString ("page %1 x %2").arg (w).arg (h)));
+   windowCorner (scanner, &x, &y);
+   QVERIFY2 (qAbs (x - 210) < 0.1 && qAbs (y - 297) < 0.1,
+             qPrintable (QString ("window to %1, %2").arg (x).arg (y)));
+
+   // the user's own size leaves the page as it is
+   QVERIFY (sizes.select (1));
+   pageSize (scanner, &w, &h);
+   QVERIFY (qAbs (w - 210) < 0.1 && qAbs (h - 297) < 0.1);
+
+   QVERIFY (!sizes.select (sizes.count ()));
+   QVERIFY (!sizes.select (-1));
+
+   /* fed sideways, the page goes through the other way round: A5, since
+      A4 is wider across than a feeder takes */
+   int a5 = -1;
+
+   for (int i = 0; i < sizes.count (); i++)
+      if (sizes.name (i).startsWith ("A5"))
+         a5 = i;
+   QVERIFY (a5 != -1);
+   xmlConfig->setIntValue ("SCAN_SIDEWAYS", 2);
+   QVERIFY (sizes.select (a5));
+   pageSize (scanner, &w, &h);
+   QVERIFY2 (qAbs (w - 210) < 0.1 && qAbs (h - 148.5) < 0.1,
+             qPrintable (QString ("page %1 x %2").arg (w).arg (h)));
+   windowCorner (scanner, &x, &y);
+   QVERIFY2 (qAbs (x - 210) < 0.1 && qAbs (y - 148.5) < 0.1,
+             qPrintable (QString ("window to %1, %2").arg (x).arg (y)));
+
+   // but the scanner's full size is not turned
+   PaperSize full = sizes.size (0);
+
+   QVERIFY (full.scannerSized);
+   QVERIFY (sizes.select (0));
+   pageSize (scanner, &w, &h);
+   QVERIFY2 (qAbs (w - full.width) < 0.1 && qAbs (h - full.height) < 0.1,
+             qPrintable (QString ("page %1 x %2, not %3 x %4").arg (w)
+                         .arg (h).arg (full.width).arg (full.height)));
+
+   xmlConfig->setIntValue ("SCAN_SIDEWAYS", old_sideways);
 }

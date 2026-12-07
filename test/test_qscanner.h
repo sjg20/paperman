@@ -113,6 +113,12 @@ private slots:
 
    //! The size the user chose is called a maximum while the scanner crops
    void testPscanMaxSize();
+
+   //! The paper sizes are those the option dialog's preview offers
+   void testPaperSizes();
+
+   //! Choosing a paper size sets the page and the window
+   void testPaperSizeSelect();
 };
 
 #endif // TEST_QSCANNER_H
