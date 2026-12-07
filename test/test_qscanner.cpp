@@ -2172,3 +2172,51 @@ void TestQscanner::testDeviceSettingsSave()
 
    xmlConfig->setFilePath (old_path);
 }
+
+
+/* A preset which keeps the scanner's other settings puts back one the
+   panel does not show, through the scanner itself */
+void TestQscanner::testPresetKeepsScannerSettings()
+{
+   ensureXmlConfig ();
+   QScanner scanner;
+   const char *dev = testDevice ();
+
+   if (!dev)
+      QSKIP (NO_SCANNER);
+   scanner.setDeviceName (dev);
+   QVERIFY (scanner.openDevice ());
+
+   int bm = scanner.findOption ("buffermode");
+
+   if (bm == -1)
+      QSKIP ("the scanner has no buffer mode to keep");
+
+   QSettings ().remove ("preset");
+
+   QScanDialog dialog (&scanner, 0);
+   PaperSizes sizes (&scanner);
+   Pscan pscan;
+
+   pscan.setSizes (&sizes);
+   pscan.setScanDialog (&dialog);
+   pscan.scannerChanged (&scanner);
+
+   QByteArray on ("On"), off ("Off");
+
+   scanner.setOption (bm, on.data ());
+   QCOMPARE (pscan.presetAddNamed ("Kept", true), QString ());
+
+   int item = pscan._presets.size () - 1;
+
+   QCOMPARE (pscan._presets[item]._device, scanner.deviceSettingsName ());
+   QCOMPARE (pscan._presets[item]._options.value ("buffermode"),
+             QString ("On"));
+
+   scanner.setOption (bm, off.data ());
+   QCOMPARE (scanner.saneStringValue (bm), QString ("Off"));
+   pscan.presetSelect (item);
+   QCOMPARE (scanner.saneStringValue (bm), QString ("On"));
+
+   QSettings ().remove ("preset");
+}

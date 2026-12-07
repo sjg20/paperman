@@ -364,6 +364,11 @@ is able to choose an option value automatically. */
   void setOptionsByName(QMap <QString,QString> omap,
                         bool allowTransport = false);
 
+  /** the scanner's settings by name, as setOptionsByName() takes them:
+      each active and settable option with a single value, apart from the
+      transport options. Vectors, such as gamma tables, are left out */
+  QMap<QString, QString> settings();
+
   /** Is this option a transport knob, which QScanner sets for itself
       (the read chunk size) rather than a scan setting? Such options are
       not saved with a device's settings nor restored from them: a saved

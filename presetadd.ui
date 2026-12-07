@@ -29,6 +29,16 @@
     </layout>
    </item>
    <item>
+    <widget class="QCheckBox" name="keep">
+     <property name="toolTip">
+      <string>Keep every setting the scanner has, as set under Advanced..., and put them back when this preset is chosen, on this model of scanner</string>
+     </property>
+     <property name="text">
+      <string>Also keep the scanner's other settings</string>
+     </property>
+    </widget>
+   </item>
+   <item>
     <widget class="QLabel" name="msg">
      <property name="text">
       <string>The preset will be available on Ctrl-1</string>

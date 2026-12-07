@@ -139,6 +139,18 @@ void Pscan::presetAdd(const Preset& pre)
 {
     _presets.push_back(pre);
     preset->addItem(pre._name);
+    presetTip(_presets.size() - 1);
+}
+
+void Pscan::presetTip(int item)
+{
+   const Preset &pre = _presets[item];
+   QString tip;
+
+   if (!pre._options.isEmpty())
+      tip = QString("Also puts back %1 other settings of the %2")
+            .arg(pre._options.size()).arg(pre._device);
+   preset->setItemData(item, tip, Qt::ToolTipRole);
 }
 
 void Pscan::readSettings()
@@ -181,6 +193,12 @@ void Pscan::readSettings()
       preset._deskew = opt("deskew");
       preset._bright = opt("bright");
       preset._contrast = opt("contrast");
+
+      preset._device = qs.value("device").toString();
+      qs.beginGroup("options");
+      for (const QString &key : qs.childKeys())
+         preset._options[key] = qs.value(key).toString();
+      qs.endGroup();
       presetAdd(preset);
       }
    qs.endArray();
@@ -282,6 +300,10 @@ void Pscan::saveSettings()
    formats[QScanner::colour] = "colour";
 
    qs.setValue("pscan/geometry", saveGeometry());
+
+   /* start the list afresh, since a preset only writes the settings it
+      has, and the one before it in the same place may have had others */
+   qs.remove("preset");
    qs.beginWriteArray("preset");
    for (uint i = 0; i < _presets.size(); i++)
       {
@@ -305,6 +327,12 @@ void Pscan::saveSettings()
       opt("deskew", preset._deskew);
       opt("bright", preset._bright);
       opt("contrast", preset._contrast);
+      if (!preset._options.isEmpty()) {
+         qs.setValue("device", preset._device);
+         for (auto it = preset._options.begin();
+              it != preset._options.end(); ++it)
+            qs.setValue("options/" + it.key(), it.value());
+      }
       }
    qs.endArray();
    }
@@ -923,6 +951,11 @@ void Pscan::presetSelect(int item)
    _pending = _ctl->settable() ? -1 : item;
    _do_preset_check = false;
 
+   /* the scanner's other settings first, if the preset kept them, so that
+      its own settings go on top of them */
+   if (!pre._options.isEmpty() && pre._device == _ctl->deviceName())
+      _ctl->setSettings(pre._options);
+
    duplex->setChecked(pre._duplex);
    _ctl->setDuplex (pre._duplex);
 
@@ -1008,7 +1041,7 @@ void Pscan::presetSetEnabled(enum Preset::preset_item_t index, bool enabled)
                             item->flags() & ~Qt::ItemIsEnabled);
 }
 
-Preset Pscan::presetCreate(QString name)
+Preset Pscan::presetCreate(QString name, bool keep)
 {
    int dpix = _ctl->xDpi ();
    int dpiy = _ctl->yDpi ();
@@ -1031,6 +1064,10 @@ Preset Pscan::presetCreate(QString name)
       preset._contrast = contrast->value();
 
    preset._valid = !dpiy || dpix == dpiy;
+   if (keep) {
+      preset._device = _ctl->deviceName();
+      preset._options = _ctl->settings();
+   }
 
    return preset;
 }
@@ -1126,7 +1163,9 @@ void Pscan::presetUpdateUser()
    if (!_ctl->present() || _chosen < 0 || _chosen >= (int)_presets.size())
       return;
 
-   Preset now = presetCreate(_presets[_chosen]._name);
+   // kept up to date with all of the scanner's settings, if it keeps them
+   Preset now = presetCreate(_presets[_chosen]._name,
+                             !_presets[_chosen]._options.isEmpty());
 
    if (!now._valid) {
       QMessageBox msg;
@@ -1137,6 +1176,7 @@ void Pscan::presetUpdateUser()
       return;
    }
    _presets[_chosen] = now;
+   presetTip(_chosen);
    saveSettings();
    presetCheck();
 }
@@ -1182,7 +1222,7 @@ void Pscan::presetAddUser()
    if (!add.exec())
       return;
 
-   QString error = presetAddNamed(add.name->text());
+   QString error = presetAddNamed(add.name->text(), add.keep->isChecked());
 
    if (!error.isEmpty()) {
       QMessageBox msg;
@@ -1192,24 +1232,25 @@ void Pscan::presetAddUser()
 }
 
 
-QString Pscan::presetAddNamed(const QString &name)
+QString Pscan::presetAddNamed(const QString &name, bool keep)
 {
    if (!_ctl->present())
       return "There is no scanner to take the settings from";
    if (name.isEmpty())
       return "The name cannot be empty";
 
-   int existing = presetLocate();
+   int existing = keep ? -1 : presetLocate();
 
    if (existing != -1)
       return QString("An existing preset has the same settings (%1)")
             .arg(_presets[existing]._name);
 
-   Preset to_create = presetCreate(name);
+   Preset to_create = presetCreate(name, keep);
 
    preset->insertItem(_presets.size(), to_create._name);
    _chosen = _presets.size();
    _presets.push_back(to_create);
+   presetTip(_chosen);
    saveSettings();
    presetCheck();
 

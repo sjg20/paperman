@@ -67,6 +67,13 @@ Presets
    the rest they give the usual paper size, fed upright, with Auto size
    and Straighten off and the brightness and contrast in the middle.
 
+   To keep the settings set under **Advanced...** too, such as the
+   scanner's buffering or background, tick **Also keep the scanner's
+   other settings** when adding the preset. Choosing it then puts all of
+   them back before the panel's own, on the same model of scanner, and
+   **Update** takes them again. Such a preset says so when the pointer
+   rests on it.
+
 Mono, Dither, Grey, Colour and Auto
    The kind of image to scan. **Auto** scans in colour and stores each
    page with no colour on it as grey, and one with no shading either as

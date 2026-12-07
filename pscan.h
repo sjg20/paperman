@@ -73,6 +73,12 @@ public:
     int _bright;     // brightness, or exposure in mono
     int _contrast;
 
+    /* All of the scanner's other settings, when the preset was asked to
+       keep them, and the model of scanner they are for, since they mean
+       nothing to another: both empty when not kept */
+    QString _device;
+    QMap<QString, QString> _options;
+
     bool _valid;  // preset is valid
 };
 
@@ -270,8 +276,10 @@ private:
         the usual one */
     Preset presetResolve(const Preset &pre);
 
-    /** Fill in a Preset object with the current settings, returns true if OK */
-    Preset presetCreate(QString name);
+    /** Fill in a Preset object with the current settings
+
+       \param keep   true to keep all of the scanner's other settings too */
+    Preset presetCreate(QString name, bool keep = false);
 
     /** check if the preset combobox needs updating */
     void presetCheck();
@@ -281,8 +289,14 @@ private:
 
     /** add a preset with the panel's settings
 
+       \param keep   true to keep all of the scanner's other settings too,
+                     which another preset with the same panel settings
+                     may not have, so that is allowed
        \returns an empty string if done, else why not */
-    QString presetAddNamed(const QString &name);
+    QString presetAddNamed(const QString &name, bool keep = false);
+
+    //! say in a preset's tooltip whether it keeps the scanner's settings
+    void presetTip(int item);
 
     /** allow the user to delete a preset */
     void presetDeleteUser();

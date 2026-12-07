@@ -456,3 +456,69 @@ void TestPscan::testPresetBeforeScanner()
    pscan.refresh();
    QCOMPARE(fake._dpi, 300);
 }
+
+
+/* A preset can keep all of the scanner's other settings, and puts them
+   back when chosen, but only on the model it kept them from */
+void TestPscan::testPresetKeepsSettings()
+{
+   FakeControl fake;
+   Pscan pscan;
+
+   attach(pscan, fake);
+   choose(pscan, 0);
+
+   int count = pscan._presets.size();
+
+   // kept, though the panel matches another preset, which has none
+   QCOMPARE(pscan.presetAddNamed("Kept", true), QString());
+   QCOMPARE((int)pscan._presets.size(), count + 1);
+   QCOMPARE(pscan._presets[count]._device, QString("FakeModel"));
+   QCOMPARE(pscan._presets[count]._options.value("buffermode"),
+            QString("On"));
+   QVERIFY(pscan.preset->itemData(count, Qt::ToolTipRole).toString()
+           .contains("FakeModel"));
+   QVERIFY(pscan.preset->itemData(0, Qt::ToolTipRole).toString().isEmpty());
+
+   // choosing it puts them back
+   fake._settings["buffermode"] = "Off";
+   choose(pscan, count);
+   QCOMPARE(fake._settings.value("buffermode"), QString("On"));
+
+   // but not on another model, which they mean nothing to
+   fake._settings["buffermode"] = "Off";
+   fake._device = "OtherModel";
+   choose(pscan, 0);
+   choose(pscan, count);
+   QCOMPARE(fake._settings.value("buffermode"), QString("Off"));
+   fake._device = "FakeModel";
+
+   // Update takes them again
+   fake._settings["buffermode"] = "Default";
+   pscan.presetUpdateUser();
+   QCOMPARE(pscan._presets[count]._options.value("buffermode"),
+            QString("Default"));
+
+   // they are kept with the preset, and a preset without them has none
+   pscan.saveSettings();
+
+   Pscan again;
+
+   QCOMPARE((int)again._presets.size(), count + 1);
+   QCOMPARE(again._presets[count]._device, QString("FakeModel"));
+   QCOMPARE(again._presets[count]._options.value("buffermode"),
+            QString("Default"));
+   QVERIFY(again._presets[0]._options.isEmpty());
+   QVERIFY(again._presets[0]._device.isEmpty());
+
+   // once it goes, nothing of it is left to find in a preset after
+   pscan.presetDelete(count);
+   QCOMPARE(pscan.presetAddNamed("Plain"), QString("An existing preset has "
+            "the same settings (Monochrome 300dpi duplex)"));
+   pscan.grey->click();
+   QCOMPARE(pscan.presetAddNamed("Plain"), QString());
+
+   Pscan third;
+
+   QVERIFY(third._presets[count]._options.isEmpty());
+}

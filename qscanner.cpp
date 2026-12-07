@@ -3257,6 +3257,35 @@ void QScanner::setOptionsByName(QMap <QString,QString> omap,
 }
 
 
+QMap<QString, QString> QScanner::settings()
+{
+  QMap<QString, QString> opts;
+
+  for (int i = 1; i < mOptionNumber; i++)
+  {
+    const char *name = getOptionName (i);
+
+    if (!name || !*name || !isOptionActive (i) || !isOptionSettable (i)
+        || isTransportOption (name))
+      continue;
+    switch (getOptionType (i))
+    {
+      case SANE_TYPE_INT:
+      case SANE_TYPE_FIXED:
+      case SANE_TYPE_BOOL:
+        if (optionValueSize (i) == sizeof (SANE_Word))
+          opts[name] = QString::number (saneWordValue (i));
+        break;
+      case SANE_TYPE_STRING:
+        opts[name] = saneStringValue (i);
+        break;
+      default:;
+    }
+  }
+  return opts;
+}
+
+
 void QScanner::reloadOptions (void)
 {
   emit signalReloadOptions();
