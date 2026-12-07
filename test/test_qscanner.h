@@ -29,6 +29,13 @@ private slots:
    //! Setting DPI via QScanDialog widgets reaches the scanner.
    void testScanDialogSetDpi();
 
+   //! Setting the format picks the mode and asks for JPEG for grey and
+   //! colour only, saying when JPEG is asked for but not on offer
+   void testSetFormat();
+
+   //! Settings changed during a scan reach the scanner once it is over
+   void testHoldWhileScanning();
+
    //! After QScanner::reconnect(), a freshly rebuilt QScanDialog can push
    //! settings to the new SANE handle (the mainwidget rebuild-on-reconnect
    //! contract).

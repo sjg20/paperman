@@ -229,23 +229,34 @@ bool QScanner::getDeviceList(bool local_only)
 }
 
 
-/**  */
 void QScanner::setFormat (format_t f, bool select_compression)
    {
-   (void)select_compression;
-   if (mOptionFormat == -1 || f == other)
-      return;
-   QString fred = QString ("Lineart,Halftone,Gray,Color").section (',', f, f);
-   QByteArray ba = fred.toLatin1 ();
-   if (setOption (mOptionFormat, (void *)ba.constData ()) != SANE_STATUS_GOOD)
+   if (mOptionFormat != -1 && f != other)
       {
-      // Some backends spell Lineart as Binary
-      if (fred == "Lineart")
-         {
-         QByteArray b = QByteArray ("Binary");
-         setOption (mOptionFormat, (void *)b.constData ());
-         }
+      QString mode = QString ("Lineart,Halftone,Gray,Color").section (',', f,
+                                                                       f);
+      QStringList modes = getStringList (mOptionFormat);
+
+      // some back ends spell Lineart as Binary
+      if (f == mono && !modes.contains (mode) && modes.contains ("Binary"))
+         mode = "Binary";
+      if (modes.contains (mode))
+         setString (mOptionFormat, mode);
       }
+
+   bool want_jpeg = select_compression && (f == grey || f == colour);
+
+   if (mOptionCompression != -1)
+      setString (mOptionCompression, want_jpeg ? "JPEG" : "None");
+
+   /* either SANE does not have it, CONFIG_sane_jpeg is 0 in config.h, or
+      the scanner does not offer it */
+   QString msg;
+
+   if (want_jpeg && (mOptionCompression == -1
+       || !getStringList (mOptionCompression).contains ("JPEG")))
+      msg = "JPEG mode not available in SANE or scanner";
+   emit signalWarning (msg);
    }
 
 
@@ -1223,6 +1234,7 @@ void QScanner::cancel()
    mScanning = false;
 
    emit signalScanDone ();
+   applyPending ();
    }
 
 
@@ -3631,7 +3643,9 @@ QScanner::format_t QScanner::format (void)
    if (mOptionFormat == -1)
       return other;
    QString str = saneStringValue (mOptionFormat).toLower ();
-   if (str == "lineart")
+
+   // some back ends spell Lineart as Binary, see setFormat()
+   if (str == "lineart" || str == "binary")
       return mono;
 
    // I wish Americans could spell :-)
@@ -3645,32 +3659,11 @@ QScanner::format_t QScanner::format (void)
 }
 
 
-#if 0
-void QScanner::setFormat (format_t f, bool select_compression)
-{
-//   SANE_Word word = f;
-
-//   if (mOptionFormat != -1)
-//      setOption(mOptionFormat, &word);
-    bool want_jpeg = select_compression && (f != mono && f != dither);
-
-   QString fred = QString ("lineart,halftone,gray,color").section (',', f, f);
-// find combo box, set option to given string
-//!!! up to here
-   if (mOptionFormat != -1)
-       setOption(mOptionFormat, (SANE_String*)fred.latin1 ());
-   if (mOptionCompression != -1)
-      // set compression to JPEG if enabled and we are doing grey/colour scanning
-       setOption(mOptionCompression, want_jpeg ? (SANE_String*)"JPEG" : (SANE_String*)"None");
-}
-                                   
-
 bool QScanner::compression (void)
 {
    return mOptionCompression != -1
       && saneStringValue (mOptionCompression) == "JPEG";
 }
-#endif
 
 
 int QScanner::adfType(void)
@@ -3722,7 +3715,7 @@ bool QScanner::setAdf (bool adf)
       }
 //   printf ("option = %d", option);
    if (option != -1)
-      setOption(mOptionSource, (void *)name [option].toLatin1 ().constData());
+      setString (mOptionSource, name [option]);
    return option != -1;
 }
 
@@ -3754,7 +3747,7 @@ bool QScanner::setDuplex (bool duplex)
          option = i;
       }
    if (option != -1)
-      setOption(which, (void *)name [option].toLatin1 ().constData());
+      setString (which, name [option]);
    return option != -1;
 }
 
@@ -3762,26 +3755,140 @@ bool QScanner::setDuplex (bool duplex)
   /** set DPI */
 void QScanner::setDpi (int dpi)
 {
-   SANE_Word word = dpi;
-
    if (mOptionXRes != -1)
-      setOption (mOptionXRes, &word);
+      setWord (mOptionXRes, dpi);
    if (mOptionYRes != -1)
-      setOption (mOptionYRes, &word);
+      setWord (mOptionYRes, dpi);
 }
 
 
+/* the value is in the option's own units, as get256() gives it, so a
+   fixed-point option needs it turned into one */
 void QScanner::set256 (int opt, int value)
 {
-   SANE_Word word;
-
    if (opt != -1)
-   {
-      //max = getRangeMax (opt);
-      //word = (int)(((double)exposure * max + 0.5) / 100);
-      word = value;
-      setOption (opt, &word);
-   }
+      setWord (opt, getOptionType (opt) == SANE_TYPE_FIXED
+                    ? SANE_FIX (value) : value);
+}
+
+
+void QScanner::setString (int opt, const QString &value)
+{
+   if (deferWhileScanning ([this, opt, value] { setString (opt, value); }))
+      return;
+
+   QByteArray ba = value.toLatin1 ();
+
+   setOption (opt, (void *)ba.constData ());
+}
+
+
+void QScanner::setWord (int opt, SANE_Word value)
+{
+   if (deferWhileScanning ([this, opt, value] { setWord (opt, value); }))
+      return;
+   setOption (opt, &value);
+}
+
+
+bool QScanner::setBool (int opt, bool on)
+{
+   if (opt == -1 || getOptionType (opt) != SANE_TYPE_BOOL)
+      return false;
+   setWord (opt, on ? SANE_TRUE : SANE_FALSE);
+   return true;
+}
+
+
+bool QScanner::deferWhileScanning (std::function<void()> set)
+{
+   if (!mScanning)
+      return false;
+   mPending.append (set);
+   return true;
+}
+
+
+void QScanner::applyPending (void)
+{
+   if (mPending.isEmpty ())
+      return;
+
+   const QList<std::function<void()>> pending = mPending;
+
+   mPending.clear ();
+   for (const std::function<void()> &set : pending)
+      set ();
+   emit signalPendingDone ();
+}
+
+
+int QScanner::findOptionOfType (const char *name, SANE_Value_Type type)
+{
+   int opt = findOption (name);
+
+   return opt != -1 && getOptionType (opt) == type ? opt : -1;
+}
+
+
+int QScanner::autoSizeOption (void)
+{
+   int opt = findOptionOfType ("auto-size", SANE_TYPE_BOOL);
+
+   if (opt == -1)
+      opt = findOptionOfType ("ald", SANE_TYPE_BOOL);
+   return opt;
+}
+
+
+bool QScanner::hasAutoSize (void)
+{
+   return autoSizeOption () != -1;
+}
+
+
+bool QScanner::autoSizeTrimsWidth (void)
+{
+   return findOptionOfType ("auto-size", SANE_TYPE_BOOL) != -1;
+}
+
+
+bool QScanner::autoSize (void)
+{
+   int opt = autoSizeOption ();
+
+   return opt != -1 && saneWordValue (opt) != 0;
+}
+
+
+bool QScanner::setAutoSize (bool on)
+{
+   return setBool (autoSizeOption (), on);
+}
+
+
+/* The scanner can straighten a page which went through askew and cut it
+   down to the sheet, both of which it does better than anything which can
+   be done to the page afterwards. It reads the whole page before passing
+   any of it on to do so, which costs about half the speed, so it is
+   offered rather than assumed */
+bool QScanner::hasDeskewCrop (void)
+{
+   return findOptionOfType ("hwdeskewcrop", SANE_TYPE_BOOL) != -1;
+}
+
+
+bool QScanner::deskewCrop (void)
+{
+   int opt = findOptionOfType ("hwdeskewcrop", SANE_TYPE_BOOL);
+
+   return opt != -1 && saneWordValue (opt) != 0;
+}
+
+
+bool QScanner::setDeskewCrop (bool on)
+{
+   return setBool (findOptionOfType ("hwdeskewcrop", SANE_TYPE_BOOL), on);
 }
 
 
@@ -3919,7 +4026,7 @@ void QScanner::findOptions (void)
     }
 */
   mOptionSource = findOption (SANE_NAME_SCAN_SOURCE);
-  mOptionDuplex = findOption ("duplex");
+  mOptionDuplex = findOptionOfType ("duplex", SANE_TYPE_STRING);
   mOptionXRes = findOption (SANE_NAME_SCAN_X_RESOLUTION);
   if (mOptionXRes == -1)
       mOptionXRes = findOption (SANE_NAME_SCAN_RESOLUTION);
