@@ -144,7 +144,6 @@ HEADERS += desktopwidget.h \
    qi/previewwidget.h \
    qi/qbooloption.h \
    qi/qbuttonoption.h \
-   qi/qdevicesettings.h \
    qi/qextensionwidget.h \
    qi/qlistviewitemext.h \
    qi/qoptionscrollview.h \
@@ -264,7 +263,6 @@ SOURCES += desktopwidget.cpp \
    qi/previewwidget.cpp \
    qi/qbooloption.cpp \
    qi/qbuttonoption.cpp \
-   qi/qdevicesettings.cpp \
    qi/qextensionwidget.cpp \
    qi/qlistviewitemext.cpp \
    qi/qoptionscrollview.cpp \

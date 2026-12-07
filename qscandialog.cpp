@@ -33,7 +33,6 @@
 #include "qbooloption.h"
 #include "qbuttonoption.h"
 #include "qcombooption.h"
-#include "qdevicesettings.h"
 #include "devicesettings.h"
 #include "qlistviewitemext.h"
 #include "qextensionwidget.h"
@@ -231,9 +230,6 @@ QIN::Status QScanDialog::initDialog()
 //second button row
   mpButtonHBox2 = new QHBoxLayout();
   mpButtonHBox2->setSpacing(2);
-  mpDeviceButton = new QPushButton(tr("&Device settings..."));
-  mpButtonHBox2->addWidget(mpDeviceButton);
-  connect(mpDeviceButton,SIGNAL(clicked()),this,SLOT(slotDeviceSettings()));
     mpQuitButton = new QPushButton(tr("&Close"));
     mpButtonHBox2->addWidget(mpQuitButton);
   connect(mpQuitButton,SIGNAL(clicked()),this,SLOT(close()));
@@ -2377,12 +2373,6 @@ void QScanDialog::slotShowHelp()
   mpHelpViewer->show();
   mpHelpViewer->raise();
 #endif //s
-}
-/**  */
-void QScanDialog::slotDeviceSettings()
-{
-  QDeviceSettings devset(mpScanner,this);
-  devset.exec();
 }
 /**  */
 void QScanDialog::slotRaiseOptionWidget(QListWidgetItem* lvi)
