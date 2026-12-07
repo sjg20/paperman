@@ -29,6 +29,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 
 class QStandardItemModel;
 class Folderlist;
+class PaperSizes;
 
 class Preset
 {
@@ -169,7 +170,8 @@ public slots:
     virtual void progress( const char * str );
     virtual void progress( int percent );
     virtual void size_activated( int id );
-    virtual void setPreviewWidget( PreviewWidget * widget );
+    //! the paper sizes to offer, as the scanner has them
+    virtual void setSizes( PaperSizes * sizes );
     virtual void setScanDialog( QScanDialog * dialog );
     virtual void progressSize( const char * str );
     //! show the rate pages are arriving at, or clear it with an empty string
@@ -203,14 +205,14 @@ protected:
 protected:
     Mainwidget *_main;
 
-    //! the scanner, its option dialog and its preview, as far as we have them
+    //! the scanner, its option dialog and its sizes, as far as we have them
     QScanControl _real;
 
     //! what the panel works through: _real, unless a test gives its own
     ScanControl *_ctl;
 
-    // selected papersize element from PreviewWidget::predefs[], either
-    // A4 or US letter, depending on what paperconf' says
+    // the usual paper size, A4 or US letter, depending on what paperconf
+    // says, numbered as the scanner's sizes are
     int _default_papersize_id;
 
     std::vector<Preset> _presets;
@@ -238,7 +240,7 @@ protected:
 
     virtual void languageChange();
 
-    // papersize elements from PreviewWidget::predefs[]
+    // these sizes, numbered as the scanner's sizes are
     int _papersize_a4;
     int _papersize_letter;
     int _papersize_legal;
@@ -307,16 +309,15 @@ private:
     /** Select a preset using a shortcut; item is numbered from 1 */
     void presetShortcut(uint item);
 
-    /** Select a predefined paper size in the preview and mirror it in our
-        own page-size combo.
+    /** Select one of the scanner's paper sizes and mirror it in our own
+        page-size combo.
 
-        The index is looked up fresh from the preview widget each time,
-        since the preview rebuilds its size list (and shifts the indices)
-        whenever the page size changes.
+        The scanner's list changes, and its numbers with it, whenever the
+        page size changes, so look the size up just before calling this.
 
-       \param previewId   index into the preview's current size list, or -1
-                          to do nothing */
-    void selectPreviewSize(int previewId);
+       \param id   the size, numbered as the scanner's sizes are, or -1 to
+                   do nothing */
+    void selectSize(int id);
 
     /** Move the focus to the folder 'find' field */
     void focusFind();

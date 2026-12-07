@@ -39,7 +39,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include <qvariant.h>
 #include "qxmlconfig.h"
 #include "sliderspin.h"
-#include "qi/previewwidget.h"
+#include "papersizes.h"
 
 Preset::Preset(QString name, QScanner::format_t format, int dpi, bool duplex,
                bool auto_colour)
@@ -329,7 +329,7 @@ void Pscan::scanStarting()
    panel says: most often it is cut off at the foot. Send the size shown
    before each scan so that the two agree.
 
-   A window the user drew by hand on the preview shows as "User size" and
+   A window the user set by hand in the options shows as "User size" and
    is left alone, since there is no size to send for it */
 void Pscan::applyPageSize (void)
 {
@@ -341,7 +341,7 @@ void Pscan::applyPageSize (void)
       if (_ctl->sizeName (i) == name)
       {
          if (i != 1)
-            selectPreviewSize (i);
+            selectSize (i);
          return;
       }
 }
@@ -692,7 +692,7 @@ QString Pscan::getPageName (void)
 }
 
 
-/* The preview's list of sizes is rebuilt as the page size changes and
+/* The scanner's list of sizes changes as the page size changes and
    holds the long size whether or not it is offered here, so a row of
    ours is found in it by name */
 void Pscan::size_activated( int id)
@@ -742,14 +742,14 @@ void Pscan::updateLongSize (bool cutting)
 
       pageSize->removeItem (row);
       if (chosen)
-         selectPreviewSize (_default_papersize_id);
+         selectSize (_default_papersize_id);
       }
 }
 
 
-void Pscan::setPreviewWidget( PreviewWidget *widget )
+void Pscan::setSizes( PaperSizes *sizes )
 {
-   _real.setPreview (widget);
+   _real.setSizes (sizes);
    loadSizes ();
 }
 
@@ -1278,18 +1278,18 @@ void Pscan::presetShortcut5()
    presetShortcut(5);
 }
 
-void Pscan::selectPreviewSize(int previewId)
+void Pscan::selectSize(int id)
 {
-   if (previewId == -1)
+   if (id == -1)
       return;
 
-   // Capture the name before setSize(), which may rebuild the preview's
-   // size list and shift the indices out from under us
-   QString name = _ctl->sizeName(previewId);
-   _ctl->setSize(previewId);
+   // Capture the name before setSize(), which changes the scanner's list
+   // of sizes and may shift the numbers out from under us
+   QString name = _ctl->sizeName(id);
+   _ctl->setSize(id);
 
    // Mirror the choice in our own combo by name, since its index does not
-   // line up with the preview's rebuilt list
+   // line up with the scanner's list
    int row = pageSize->findText(name);
    if (row != -1)
       pageSize->setCurrentIndex(row);
@@ -1297,13 +1297,13 @@ void Pscan::selectPreviewSize(int previewId)
 
 void Pscan::selectA4()
 {
-   selectPreviewSize(_ctl->sizeA4());
+   selectSize(_ctl->sizeA4());
 }
 
 void Pscan::toggleLetter()
 {
    // Fetch the current indices rather than the values cached when the
-   // dialog was built: applying a size rebuilds the preview's size list, so
+   // sizes were loaded: applying a size changes the scanner's list, so
    // the cached indices go stale after the first toggle and a later toggle
    // would otherwise send the wrong size to the scanner
    int letter = _ctl->sizeLetter();
@@ -1313,7 +1313,7 @@ void Pscan::toggleLetter()
 
    // Decide the target from what the user currently sees, comparing by name
    bool on_legal = pageSize->currentText() == _ctl->sizeName(legal);
-   selectPreviewSize(on_legal ? letter : legal);
+   selectSize(on_legal ? letter : legal);
 }
 
 Presetadd::Presetadd(QWidget* parent, Qt::WindowFlags fl)
