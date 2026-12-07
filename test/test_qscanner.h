@@ -119,6 +119,9 @@ private slots:
 
    //! Choosing a paper size sets the page and the window
    void testPaperSizeSelect();
+
+   //! A scanner's settings are kept under a name, in place of the last
+   void testDeviceSettingsSave();
 };
 
 #endif // TEST_QSCANNER_H
