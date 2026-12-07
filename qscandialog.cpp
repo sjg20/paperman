@@ -34,6 +34,7 @@
 #include "qbuttonoption.h"
 #include "qcombooption.h"
 #include "qdevicesettings.h"
+#include "devicesettings.h"
 #include "qlistviewitemext.h"
 #include "qextensionwidget.h"
 #include "qoptionscrollview.h"
@@ -2174,8 +2175,7 @@ void QScanDialog::closeEvent(QCloseEvent* e)
 {
   UNUSED(e);
   xmlConfig->writeConfigFile();
-  QDeviceSettings ds(mpScanner);
-  ds.saveDeviceSettings("Last settings");
+  DeviceSettings::save(mpScanner, DeviceSettings::last);
   if(xmlConfig->boolValue("HISTORY_DELETE_EXIT"))
   {
     QFile::remove(xmlConfig->absConfDirPath()+"history.xml");

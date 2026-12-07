@@ -184,6 +184,7 @@ HEADERS += desktopwidget.h \
         pscan.h \
         scancontrol.h \
         papersizes.h \
+        devicesettings.h \
         mainwindow.h \
  pagetools.h \
  dirmodel.h \
@@ -303,6 +304,7 @@ SOURCES += desktopwidget.cpp \
         pscan.cpp \
         scancontrol.cpp \
         papersizes.cpp \
+        devicesettings.cpp \
         mainwindow.cpp \
  pagetools.cpp \
  dirmodel.cpp \

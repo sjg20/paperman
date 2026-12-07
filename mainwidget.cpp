@@ -48,7 +48,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 
 #include "qapplication.h"
 #include "qdatetime.h"
-#include "qdevicesettings.h"
+#include "devicesettings.h"
 #include "qdir.h"
 #include "qmessagebox.h"
 #include "qpainter.h"
@@ -361,11 +361,7 @@ void Mainwidget::checkButtons (void)
 void Mainwidget::saveSettings (void)
    {
    if (_scanner)
-      {
-      QDeviceSettings ds(_scanner);
-
-      ds.saveDeviceSettings("Last settings");
-      }
+      DeviceSettings::save (_scanner, DeviceSettings::last);
    }
 
 bool Mainwidget::complain(err_info *err)

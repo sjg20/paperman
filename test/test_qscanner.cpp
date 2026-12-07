@@ -27,6 +27,8 @@
 #include "qi/qscrollbaroption.h"
 #include "scancontrol.h"
 #include "papersizes.h"
+#include "devicesettings.h"
+#include <QDomDocument>
 #include <QScrollArea>
 #include <QGroupBox>
 #include <QCheckBox>
@@ -2071,4 +2073,102 @@ void TestQscanner::testPaperSizeSelect()
                          .arg (h).arg (full.width).arg (full.height)));
 
    xmlConfig->setIntValue ("SCAN_SIDEWAYS", old_sideways);
+}
+
+
+// the settings kept for a scanner under a name, as name and value
+static QMap<QString, QString> keptSettings (const QString &device,
+                                            const QString &name, int *count)
+{
+   QMap<QString, QString> opts;
+   QDomDocument doc;
+   QFile f (DeviceSettings::path ());
+
+   *count = 0;
+   if (!f.open (QIODevice::ReadOnly) || !doc.setContent (&f))
+      return opts;
+
+   QDomNodeList devices = doc.documentElement ().elementsByTagName (
+      "sane_device");
+
+   for (int i = 0; i < devices.count (); i++)
+   {
+      QDomElement ele = devices.item (i).toElement ();
+
+      if (ele.attribute ("name") != device || ele.attribute ("username") != name)
+         continue;
+      ++*count;
+
+      QDomNodeList list = ele.elementsByTagName ("sane_option");
+
+      for (int j = 0; j < list.count (); j++)
+      {
+         QDomElement opt = list.item (j).toElement ();
+
+         opts[opt.attribute ("name")] = opt.attribute ("value");
+      }
+   }
+   return opts;
+}
+
+
+/* The settings kept for a scanner replace those kept under the same name,
+   beside any kept under another, in the file older versions kept */
+void TestQscanner::testDeviceSettingsSave()
+{
+   ensureXmlConfig ();
+   QScanner scanner;
+   const char *dev = testDevice ();
+
+   if (!dev)
+      QSKIP (NO_SCANNER);
+   scanner.setDeviceName (dev);
+   QVERIFY (scanner.openDevice ());
+
+   QTemporaryDir tmp;
+   QString old_path = xmlConfig->filepath ();
+
+   QVERIFY (tmp.isValid ());
+   xmlConfig->setFilePath (tmp.path () + "/maxview.xml");
+   QCOMPARE (DeviceSettings::path (), tmp.path () + "/devicesettings.xml");
+
+   QString device = scanner.deviceSettingsName ();
+   int count;
+
+   scanner.setDpi (400);
+   QVERIFY (DeviceSettings::save (&scanner, DeviceSettings::last));
+   QMap<QString, QString> kept = keptSettings (device, "Last settings",
+                                               &count);
+
+   QCOMPARE (count, 1);
+   QCOMPARE (kept.value (SANE_NAME_SCAN_RESOLUTION), QString ("400"));
+
+   // the next save takes the place of that one
+   scanner.setDpi (200);
+   QVERIFY (DeviceSettings::save (&scanner, DeviceSettings::last));
+   kept = keptSettings (device, "Last settings", &count);
+   QCOMPARE (count, 1);
+   QCOMPARE (kept.value (SANE_NAME_SCAN_RESOLUTION), QString ("200"));
+
+   // and those under another name are kept beside it
+   scanner.setDpi (300);
+   QVERIFY (DeviceSettings::save (&scanner, "Other"));
+   QCOMPARE (keptSettings (device, "Other", &count)
+             .value (SANE_NAME_SCAN_RESOLUTION), QString ("300"));
+   QCOMPARE (count, 1);
+   QCOMPARE (keptSettings (device, "Last settings", &count)
+             .value (SANE_NAME_SCAN_RESOLUTION), QString ("200"));
+
+   // a file which is something else is left alone
+   QFile f (DeviceSettings::path ());
+
+   QVERIFY (f.open (QIODevice::WriteOnly));
+   f.write ("<!DOCTYPE other>\n<other/>\n");
+   f.close ();
+   QVERIFY (!DeviceSettings::save (&scanner, DeviceSettings::last));
+   QVERIFY (f.open (QIODevice::ReadOnly));
+   QCOMPARE (f.readAll (), QByteArray ("<!DOCTYPE other>\n<other/>\n"));
+   f.close ();
+
+   xmlConfig->setFilePath (old_path);
 }
