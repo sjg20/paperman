@@ -699,8 +699,6 @@ Use Alt-L to toggle US letter/legal</string>
  <includes>
   <include location="local">mainwidget.h</include>
   <include location="local">qscanner.h</include>
-  <include location="local">qscandialog.h</include>
-  <include location="local">sliderspin.h</include>
   <include location="local">sliderspin.h</include>
  </includes>
  <resources/>

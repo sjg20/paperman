@@ -16,9 +16,7 @@
 
 #include "err.h"
 #include "resource.h"
-#include "motranslator.h"
 //s #include "qsanestatusmessage.h"
-//s #include "qscandialog.h"
 #include "qscannersetupdlg.h"
 #include "utils.h"
 #include "qscanner.h"
@@ -69,7 +67,6 @@ QScannerSetupDlg::QScannerSetupDlg(QScanner *sc, QWidget *parent,
     setObjectName(name);
   mStyle = 0;
   mpScanner = sc;
-  mpScanDialog = 0;
   mQueryType = -1;
   setWindowTitle(QString(tr("Welcome to Paperman ")));
   mpLastItem = 0L;
@@ -383,24 +380,6 @@ void QScannerSetupDlg::slotDeviceSelected()
   {
      qDebug("option-map IS empty");
   }
-  //Create a QScanDialog with the selected scanner
-  setCursor(Qt::WaitCursor);
-/*s
-  mpScanDialog = new QScanDialog(mpScanner,0,0,WType_TopLevel | WStyle_Title | WStyle_ContextHelp |
-                                 WStyle_NormalBorder | WStyle_SysMenu |
-                                 WStyle_MinMax | WStyle_Customize);
-  if(mpScanDialog)
-  {
-    hide();
-    connect(mpScanDialog,SIGNAL(signalQuit()),this,SLOT(slotQuit()));
-#ifndef QIS_NO_STYLES
-    connect(mpScanDialog,SIGNAL(signalChangeStyle(int)),
-            this,SLOT(slotChangeStyle(int)));
-#endif
-    mpScanDialog->show();
-    setCursor(Qt::ArrowCursor);
-  }
-*/
   setCursor(Qt::ArrowCursor);
   setEnabled(true);
   close();

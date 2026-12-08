@@ -66,7 +66,7 @@ documented in `doc/api.rst`. The new work is:
   `QFileSystemWatcher`. It links `file.cpp`, `filemax.cpp`, `filepdf.cpp`,
   `filejpeg.cpp` (see `paperman-server.pro`), so it can call into them
   server-side.
-- Scanning (`qscanner.cpp`, `qscandialog.cpp`, `qi/`) is SANE-based and
+- Scanning (`qscanner.cpp`, `scanneroptions.cpp`) is SANE-based and
   lives entirely in the client. Server has no SANE link.
 - OCR (`ocr.cpp`, `ocrtess.cpp`) runs in the client today; results stored
   as annotations on the file. Will move to server (decision 7).
