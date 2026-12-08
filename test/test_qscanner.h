@@ -36,12 +36,12 @@ private slots:
    //! Settings changed during a scan reach the scanner once it is over
    void testHoldWhileScanning();
 
-   //! After QScanner::reconnect(), a freshly rebuilt QScanDialog can be
+   //! After QScanner::reconnect(), a freshly built options window can be
    //! made against the new SANE handle (the mainwidget rebuild-on-reconnect
    //! contract).
    void testScanDialogRebuildAfterReconnect();
 
-   //! A QScanDialog not rebuilt after reconnect does no harm, now that
+   //! An options window not rebuilt after reconnect does no harm, now that
    //! QScanner keeps its own settings across the reconnect
    void testStaleScanDialogAfterReconnect();
 
@@ -114,7 +114,8 @@ private slots:
    //! The size the user chose is called a maximum while the scanner crops
    void testPscanMaxSize();
 
-   //! The paper sizes are those the option dialog's preview offers
+   //! The paper sizes cover the scanner's reach, the user's own size and
+   //! the usual sheets, each with a window in proportion to the sheet
    void testPaperSizes();
 
    //! Choosing a paper size sets the page and the window
