@@ -117,4 +117,37 @@ bool save(QScanner *scanner, const QString &name)
    return f.error() == QFile::NoError;
 }
 
+QMap<QString, QString> load(const QString &device, const QString &name)
+{
+   QMap<QString, QString> opts;
+   QDomDocument doc;
+   QFile f(path());
+
+   if (!f.open(QIODevice::ReadOnly) || !doc.setContent(&f)
+       || doc.documentElement().tagName() != docType)
+      return opts;
+
+   QDomNodeList devices = doc.documentElement().elementsByTagName(
+      "sane_device");
+
+   for (int i = 0; i < devices.count(); i++)
+   {
+      QDomElement ele = devices.item(i).toElement();
+
+      if (ele.attribute("name") != device || ele.attribute("username") != name)
+         continue;
+
+      QDomNodeList list = ele.elementsByTagName("sane_option");
+
+      for (int j = 0; j < list.count(); j++)
+      {
+         QDomElement opt = list.item(j).toElement();
+
+         opts.insert(opt.attribute("name"), opt.attribute("value"));
+      }
+      break;
+   }
+   return opts;
+}
+
 }  // namespace DeviceSettings
