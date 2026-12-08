@@ -238,6 +238,13 @@ parts:
       - libtiff-dev
       - libjpeg-dev
       - zlib1g-dev
+      # Qt Gui's headers include GL/gl.h and it asks for -lGLX and
+      # -lOpenGL by name, which the system's compiler and linker (see
+      # system-tools.sh) look for only in the system's own folders
+      - libgl-dev
+      - libglx-dev
+      - libopengl-dev
+      - libegl-dev
     stage-packages:
       - libpodofo0.9.8t64
       - tesseract-ocr
