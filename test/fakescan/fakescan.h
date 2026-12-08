@@ -144,6 +144,14 @@ enum fakescan_stall_flags
     \returns 0 if OK, -1 if that call cannot be stalled */
 int fakescan_stall (const char *call, int ms, int flags);
 
+/** Have sane_get_devices() take a while, as a back end which looks on
+    the network does, and say whether the scanner is in the list it
+    gives. It goes on until fakescan_reset()
+
+    \param ms      how long each one takes
+    \param listed  0 to give an empty list */
+void fakescan_listing (int ms, int listed);
+
 /** Press a button on the scanner. It stays pressed until the front end
     has seen it, so a front end which looks from time to time does not
     miss it
