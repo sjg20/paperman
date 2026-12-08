@@ -30,7 +30,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include "papersizes.h"
 #include "qscanner.h"
 
-class QScanDialog;
+class ScannerOptions;
 
 /** What the scan panel asks of the scanner: the settings it shows and
     sets, and the paper sizes on offer.
@@ -135,7 +135,7 @@ public:
    QScanControl();
 
    void setScanner(QScanner *scanner) { _scanner = scanner; }
-   void setDialog(QScanDialog *dialog) { _dialog = dialog; }
+   void setDialog(ScannerOptions *dialog) { _dialog = dialog; }
    void setSizes(PaperSizes *sizes) { _sizes = sizes; }
 
    bool present() override;
@@ -182,7 +182,7 @@ private:
    void refreshDialog();
 
    QScanner *_scanner;
-   QScanDialog *_dialog;
+   ScannerOptions *_dialog;
    /* the main window owns these and drops them with the scanner, so the
       pointer must drop to null when that happens */
    QPointer<PaperSizes> _sizes;

@@ -26,7 +26,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 class QTimer;
 class QPrinter;
 class QPrintDialog;
-class QScanDialog;
+class ScannerOptions;
 class QScanner;
 
 class Desktopmodel;
@@ -419,8 +419,6 @@ public slots:
    void checkButtons (void);
 
 private slots:
-   void scanDialogClosed (void);
-
    /** redisplay a page if its image has changed and it is shown */
    void slotPageContentChanged (const QModelIndex &index, int pagenum);
 
@@ -602,7 +600,7 @@ private:
    QScanner *_scanner;
 
    /** the current scan dialogue */
-   QScanDialog *_scanDialog;
+   ScannerOptions *_scanDialog;
 
    /** the current pscan dialogue */
    Pscan *_pscan;

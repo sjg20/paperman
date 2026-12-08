@@ -53,7 +53,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include "qmessagebox.h"
 #include "qpainter.h"
 #include "qsanestatusmessage.h"
-#include "qscandialog.h"
+#include "scanneroptions.h"
 #include "papersizes.h"
 #include "qscanner.h"
 #include "qscannersetupdlg.h"
@@ -1597,11 +1597,7 @@ void Mainwidget::dropScanDialog (void)
 
 void Mainwidget::setupScanDialog (void)
    {
-   _scanDialog = new QScanDialog (_scanner, 0);
-   connect (_scanDialog, SIGNAL (closed ()), this, SLOT (scanDialogClosed ()));
-   connect (_scanDialog, SIGNAL (signalPendingDone ()), this, SLOT (slotPendingDone ()));
-   connect (_scanner, SIGNAL (signalScanDone()),
-                  _scanDialog, SLOT (slotDoPendingChanges()));
+   _scanDialog = new ScannerOptions (_scanner);
    _sizes = new PaperSizes (_scanner, this);
    /* there is no scan window without a GUI, as in --scan mode */
    if (_pscan)
@@ -1633,8 +1629,6 @@ void Mainwidget::slotWarning (const QString &str)
 
 void Mainwidget::slotPendingDone(void)
    {
-   if (_scanDialog && _scanDialog->isVisible ())
-      _scanDialog->refresh ();
    if (_pscan)
       _pscan->pendingDone ();
    }
@@ -1733,7 +1727,7 @@ void Mainwidget::reconnectScanner (void)
 
    if (_scanner->reconnect ())
       {
-      // QScanDialog's QSaneOption widgets are bound to the old SANE handle;
+      // the option window is built from the old SANE handle's options;
       // tear it down and rebuild against the new handle, then push the
       // active preset so the scanner does not revert to defaults.
       dropScanDialog ();
@@ -1748,15 +1742,6 @@ void Mainwidget::reconnectScanner (void)
       QMessageBox::warning (this, "Scanner",
          "Could not reconnect to the scanner. Check that it is on and reachable.");
       }
-   }
-
-
-void Mainwidget::scanDialogClosed (void)
-   {
-     //   delete _scanDialog;
-     //   _scanDialog = 0;
-   _scanDialog->hide ();
-//   printf ("closed\n");
    }
 
 

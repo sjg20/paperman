@@ -22,7 +22,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 */
 
 #include "scancontrol.h"
-#include "qscandialog.h"
+#include "scanneroptions.h"
 #include "papersizes.h"
 
 QScanControl::QScanControl()
@@ -224,7 +224,11 @@ void QScanControl::setSettings(const QMap<QString, QString> &settings)
 void QScanControl::showOptions()
 {
    if (_dialog)
-      _dialog->slotShowOptionsWidget();
+   {
+      _dialog->show();
+      _dialog->raise();
+      _dialog->activateWindow();
+   }
 }
 
 QString QScanControl::sizeName(int id)
