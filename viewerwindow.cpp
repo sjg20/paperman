@@ -924,6 +924,14 @@ void Viewerwindow::findFound ()
       while (pick < hits.size () && hits [pick].page < page)
          pick++;
 
+      /* the pages are not looked at in order, so a place is the first
+         only once every page from here up to it has been looked at */
+      int upto = pick < hits.size () ? hits [pick].page : _doc->pageCount ();
+
+      for (int pg = page; pick != -1 && pg < upto; pg++)
+         if (!_doc->searched (pg))
+            pick = -1;
+
       // only once every page before the end is looked at is it the first
       if (pick == hits.size ())
          pick = _doc->finding () ? -1 : 0;

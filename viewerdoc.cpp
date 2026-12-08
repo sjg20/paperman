@@ -914,6 +914,7 @@ void Viewerdoc::find (const QString &text)
 
    _finding = true;
    _find_left = pageCount ();
+   _searched.fill (false, pageCount ());
 
    // the newest job goes first, so the last page is added first
    for (int page = pageCount () - 1; page >= 0; page--)
@@ -940,6 +941,7 @@ void Viewerdoc::clearFind ()
    _hits.clear ();
    _finding = false;
    _find_left = 0;
+   _searched.clear ();
    }
 
 
@@ -948,6 +950,8 @@ void Viewerdoc::pageSearched (int page, const QList<Viewerhit> &hits,
    {
    if (generation != _find_generation)
       return;
+   if (page >= 0 && page < _searched.size ())
+      _searched.setBit (page);
    if (!hits.isEmpty ())
       {
       // keep them in page order, whichever page is looked at first

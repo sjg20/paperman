@@ -23,6 +23,7 @@ License: GPL-2
 
 #include <functional>
 
+#include <QBitArray>
 #include <QHash>
 #include <QImage>
 #include <QList>
@@ -166,6 +167,7 @@ private:
 class Viewerdoc : public QObject
    {
    Q_OBJECT
+   friend class TestViewer;
 
 public:
    //! what an image of a page is for
@@ -252,6 +254,11 @@ public:
    //! true while still looking
    bool finding () const { return _finding; }
 
+   /** true if a page has been looked at for the text, as the pages are
+       not necessarily looked at in order */
+   bool searched (int page) const
+      { return page >= 0 && page < _searched.size () && _searched [page]; }
+
    //! what can be said about the file: a name and value for each
    QList<QPair<QString, QString>> properties ();
 
@@ -318,6 +325,9 @@ private:
    bool _finding = false;
    int _find_generation = 0;
    int _find_left = 0;
+
+   //! the pages looked at so far
+   QBitArray _searched;
    };
 
 #endif

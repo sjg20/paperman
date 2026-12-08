@@ -438,6 +438,60 @@ void TestViewer::testWindowFind()
 }
 
 
+void TestViewer::testWindowFindOrder()
+{
+   Viewerwindow win;
+
+   win.resize (800, 900);
+   win.show ();
+   QVERIFY (QTest::qWaitForWindowExposed (&win));
+   QVERIFY (win.openFile (testSrc + "/testpdf.pdf"));
+
+   Viewerdoc *doc = win.doc ();
+   Viewerpages *pages = win.pages ();
+
+   // where the text is, page by page
+   win.showFind ();
+   win.find ("found");
+   QTRY_VERIFY_WITH_TIMEOUT (!doc->finding (), wait_ms);
+
+   QList<Viewerhit> all = doc->hits ();
+   int count = doc->pageCount ();
+
+   QVERIFY (all.size () > 2);
+   QVERIFY (all.last ().page > all.first ().page);
+   pages->goToPage (0);
+
+   /* look again, then take over from the worker, so that the pages
+      come in from the last to the first */
+   win.find ("found");
+   doc->_worker->drop ("f:");
+   int generation = ++doc->_find_generation;
+
+   for (int page = count - 1; page >= 0; page--)
+      {
+      QList<Viewerhit> hits;
+
+      for (const Viewerhit &hit : all)
+         if (hit.page == page)
+            hits << hit;
+      doc->pageSearched (page, hits, generation);
+
+      // nothing is chosen, nor the view moved, until the first page
+      if (page)
+         {
+         QCOMPARE (pages->currentHit (), -1);
+         QCOMPARE (pages->currentPage (), 0);
+         }
+      }
+   QVERIFY (!doc->finding ());
+   QCOMPARE (doc->hits ().size (), all.size ());
+   QCOMPARE (pages->currentHit (), 0);
+   QCOMPARE (pages->currentPage (), all.first ().page);
+   QCOMPARE (win.findStatus (), QString ("1 of %1").arg (all.size ()));
+}
+
+
 void TestViewer::testRotate()
 {
    Viewerwindow win;

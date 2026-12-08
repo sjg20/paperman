@@ -58,6 +58,10 @@ private slots:
    //! the window moves through the places text is found
    void testWindowFind();
 
+   //! the first place is not chosen until the pages before it are looked
+   //! at, whatever order they come in
+   void testWindowFindOrder();
+
    //! turning the pages turns where they are and what is marked on them
    void testRotate();
 
