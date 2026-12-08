@@ -4,6 +4,11 @@
 
 #include "pscan.h"
 #include "qscandialog.h"
+#include "scanneroptions.h"
+#include <QComboBox>
+#include <QLabel>
+#include <QLineEdit>
+#include <QSpinBox>
 #include "utils.h"
 #include "mainwindow.h"
 #include "desktopwidget.h"
@@ -2225,4 +2230,200 @@ void TestQscanner::testPresetKeepsScannerSettings()
    QCOMPARE (scanner.saneStringValue (bm), QString ("On"));
 
    QSettings ().remove ("preset");
+}
+
+
+/* Open the scanner a test of the option window uses, with colour at 300dpi
+   so that each test starts the same
+
+   \returns false if there is no scanner */
+static bool openForOptions (QScanner &scanner)
+{
+   const char *dev = testDevice ();
+
+   if (!dev)
+      return false;
+   ensureXmlConfig ();
+   scanner.setDeviceName (dev);
+   if (!scanner.openDevice ())
+      return false;
+   scanner.setFormat (QScanner::colour);
+   scanner.setDpi (300);
+   return true;
+}
+
+
+void TestQscanner::testOptionsSet()
+{
+   QScanner scanner;
+
+   if (!openForOptions (scanner))
+      QSKIP (NO_SCANNER);
+
+   ScannerOptions dlg (&scanner, 0);
+   dlg.show ();
+
+   QSpinBox *res = qobject_cast<QSpinBox *> (
+      dlg.editorFor (SANE_NAME_SCAN_RESOLUTION));
+   if (!res)
+      QSKIP ("the scanner's resolution is not a whole number");
+   QCOMPARE (res->value (), 300);
+   res->setValue (200);
+   QCOMPARE (scanner.xResolutionDpi (), 200);
+
+   // a threshold is only for black and white, so only shown for it
+   QComboBox *mode = qobject_cast<QComboBox *> (
+      dlg.editorFor (SANE_NAME_SCAN_MODE));
+   QWidget *threshold = dlg.rowFor (SANE_NAME_THRESHOLD);
+
+   QVERIFY (mode);
+   if (!threshold)
+      QSKIP ("the scanner has no threshold");
+   QVERIFY (!threshold->isVisible ());
+   mode->setCurrentIndex (mode->findData (SANE_VALUE_SCAN_MODE_LINEART));
+   QCOMPARE (scanner.format (), QScanner::mono);
+   QVERIFY (threshold->isVisible ());
+
+   // and the window follows a change made elsewhere
+   scanner.setFormat (QScanner::colour);
+   scanner.reloadOptions ();
+   QCOMPARE (mode->currentData ().toString (),
+             QString (SANE_VALUE_SCAN_MODE_COLOR));
+   QVERIFY (!threshold->isVisible ());
+}
+
+
+void TestQscanner::testOptionsFind()
+{
+   QScanner scanner;
+
+   if (!openForOptions (scanner))
+      QSKIP (NO_SCANNER);
+
+   QSettings ().remove ("scanneroptions");
+   ScannerOptions dlg (&scanner, 0);
+   dlg.show ();
+
+   int bm = scanner.findOption ("buffermode");
+
+   if (bm == -1)
+      QSKIP ("the scanner has no buffer mode to find");
+
+   QString group;
+
+   for (int opt = bm; opt > 0 && group.isEmpty (); opt--)
+      if (scanner.getOptionType (opt) == SANE_TYPE_GROUP)
+         group = scanner.getOptionTitle (opt);
+   QVERIFY (!dlg.groupOpen (group));
+   QVERIFY (!dlg.rowFor ("buffermode")->isVisible ());
+
+   // by part of its description, which opens its group while finding
+   QLineEdit *find = dlg.findChild<QLineEdit *> ();
+   QVERIFY (find);
+   find->setText ("INTERNAL MEMORY");
+   QVERIFY (dlg.groupOpen (group));
+   QVERIFY (dlg.rowFor ("buffermode")->isVisible ());
+   QVERIFY (!dlg.rowFor (SANE_NAME_SCAN_MODE)->isVisible ());
+
+   // and the group folds again once nothing is being found
+   find->clear ();
+   QVERIFY (!dlg.groupOpen (group));
+   QVERIFY (dlg.rowFor (SANE_NAME_SCAN_MODE)->isVisible ());
+   QSettings ().remove ("scanneroptions");
+}
+
+
+void TestQscanner::testOptionsRevert()
+{
+   QScanner scanner;
+
+   if (!openForOptions (scanner))
+      QSKIP (NO_SCANNER);
+
+   int bm = scanner.findOption ("buffermode");
+
+   if (bm == -1)
+      QSKIP ("the scanner has no buffer mode to change");
+
+   QString def = scanner.defaults ().value ("buffermode");
+   QString other = def == "On" ? "Off" : "On";
+
+   QVERIFY (!def.isEmpty ());
+   ScannerOptions dlg (&scanner, 0);
+   dlg.show ();
+
+   QPushButton *revert = nullptr, *defaults = nullptr;
+
+   for (QPushButton *but : dlg.findChildren<QPushButton *> ())
+      {
+      if (but->text () == "&Revert")
+         revert = but;
+      else if (but->text () == "Scanner &defaults")
+         defaults = but;
+      }
+   QVERIFY (revert && defaults);
+   QVERIFY (!revert->isEnabled ());
+
+   QLabel *label = dlg.rowFor ("buffermode")->findChild<QLabel *> ();
+   QComboBox *combo = qobject_cast<QComboBox *> (dlg.editorFor ("buffermode"));
+
+   QVERIFY (label && combo);
+   QVERIFY (!label->font ().bold ());
+
+   // a changed setting is marked, with what it was
+   combo->setCurrentIndex (combo->findData (other));
+   QCOMPARE (scanner.saneStringValue (bm), other);
+   QVERIFY (label->font ().bold ());
+   QVERIFY (label->toolTip ().contains (def));
+   QVERIFY (revert->isEnabled ());
+   QVERIFY (defaults->isEnabled ());
+
+   // Revert puts back the settings the window was opened with
+   revert->click ();
+   QCOMPARE (scanner.saneStringValue (bm), def);
+   QVERIFY (!label->font ().bold ());
+   QVERIFY (!revert->isEnabled ());
+
+   // the scanner's defaults are those it was opened with
+   dlg.hide ();
+   scanner.setOption (bm, other.toLatin1 ().data ());
+   dlg.show ();
+   QVERIFY (label->font ().bold ());
+   QVERIFY (!revert->isEnabled ());
+   defaults->click ();
+   QCOMPARE (scanner.saneStringValue (bm), def);
+   QCOMPARE (combo->currentData ().toString (), def);
+   QVERIFY (revert->isEnabled ());
+}
+
+
+void TestQscanner::testOptionsWhileScanning()
+{
+   QScanner scanner;
+
+   if (!Fakescan::available ())
+      QSKIP ("needs the fake scanner, to start a scan without paper");
+   if (!openForOptions (scanner))
+      QSKIP (NO_SCANNER);
+
+   ScannerOptions dlg (&scanner, 0);
+   dlg.show ();
+
+   QSpinBox *res = qobject_cast<QSpinBox *> (
+      dlg.editorFor (SANE_NAME_SCAN_RESOLUTION));
+   QVERIFY (res);
+
+   loadLetter ();
+   QCOMPARE (scanner.start (), SANE_STATUS_GOOD);
+
+   // the window keeps the change until the scanner can take it
+   res->setValue (200);
+   QCOMPARE (scanner.xResolutionDpi (), 300);
+   QCOMPARE (res->value (), 200);
+   scanner.reloadOptions ();
+   QCOMPARE (res->value (), 200);
+
+   scanner.cancel ();
+   QCOMPARE (scanner.xResolutionDpi (), 200);
+   QCOMPARE (res->value (), 200);
 }
