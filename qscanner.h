@@ -42,7 +42,6 @@ class QImage;
 class QPixmap;
 class QProgressDialog;
 class QString;
-class PreviewWidget;
 /** The QScanner class is mainly designed to access the SANE API
   * from within a Qt C++ program.
   * @author mh
@@ -272,37 +271,16 @@ public:
   /**This method initiates aquisition of an image from the device.
     */
   SANE_Status start();
-  /**Returns the number of the preview option or 0 if
-	 there is no preview option. */
-  int previewOption();
   /**  */
   int resolutionOption();
   /**  */
   void enablePreviewOption(bool b);
-  /**  */
-  void setPreviewResolution(int res);
-  /**Sets the preview scan area.*/
-  void setPreviewScanArea(double tlx,double tly,double brx,double bry);
   /** Return the description for option number num.*/
   QString getOptionDescription(int num);
-  /**Scans the image with the currently specified options,
-    * and save it in PNM format under the filename given by file  */
-  SANE_Status scanImage(QString file,QWidget* parent=0,PreviewWidget* preview_widget=0);
   /**Set the io mode to non blocking io if b is true and if non
     * blocking io is supported by the device. Otherwise blocking
     * io is used. */
   void setIOMode(bool b);
-  /**Returns the number of options that are not placed
-    * inside groups.
-    */
-  int nonGroupOptionCount();
-  /**Scans an image preview.
-    * The scan area is set to the maximum values and a
-    * resolution around 50 dpi is chosen. The preview image is saved
-    * in PNM format under the filename given by argument path.
-    */
-//   SANE_Status scanPreview(QString path,QWidget* parent=0,double tlx=0.0,
-//                           double tly=0.0,double brx=1.0,double bry=1.0,int res=50);
   /**  */
   SANE_Status getParameters(SANE_Parameters* par);
   /** Creates an QImage from the file specified by
@@ -327,17 +305,9 @@ current settings. */
   /**  */
   int optionValueSize(int num);
   /**  */
-  int yResolution();
-  /**  */
-  int xResolution();
-  /**  */
   int yResolutionDpi();
   /**  */
   int xResolutionDpi();
-  /**  */
-  int pixelHeight();
-  /**  */
-  int pixelWidth();
   /**  */
   void close();
   /**  */
@@ -346,12 +316,6 @@ current settings. */
   void setAppCancel(bool app);
   /**  */
   bool cancelled();
-  /** Returns true, if SANE_CAP_AUTOMATIC is
-set for option num. This means, that the backend
-is able to choose an option value automatically. */
-  bool automaticOption(int num);
-  /**  */
-  QString saneReadOnly(int num);
   /**  */
   bool isReadOnly(int num);
   /**  */
@@ -414,10 +378,6 @@ is able to choose an option value automatically. */
   /**Appends the currently active and settable options to a QDomElement
   */
   void settingsDomElement(QDomDocument doc,QDomElement domel);
-  /** No descriptions */
-  int optionSize(int num);
-  /** No descriptions */
-  double imageInfoMB();
   /** No descriptions */
   QString deviceSettingsName();
   /** No descriptions */
@@ -750,9 +710,6 @@ successfull */
   QMap<QString, QString> mDefaults;
 
 private://methods
-  /**  */
-  QString createPNMHeader(SANE_Frame format,int lines,int ppl,int depth,
-                          int resx,int resy);
   /**  */
   int optionNumberByName(QString name);
  /**  */
