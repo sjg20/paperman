@@ -178,7 +178,7 @@ public slots:
     virtual void size_activated( int id );
     //! the paper sizes to offer, as the scanner has them
     virtual void setSizes( PaperSizes * sizes );
-    virtual void setScanDialog( QScanDialog * dialog );
+    virtual void setScanDialog( ScannerOptions * dialog );
     virtual void progressSize( const char * str );
     //! show the rate pages are arriving at, or clear it with an empty string
     void progressRate( const QString & str );

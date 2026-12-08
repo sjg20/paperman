@@ -828,7 +828,7 @@ void Pscan::loadSizes (void)
 }
 
 
-void Pscan::setScanDialog( QScanDialog *dialog )
+void Pscan::setScanDialog( ScannerOptions *dialog )
 {
    _real.setDialog (dialog);
    updateDeskew ();

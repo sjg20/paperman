@@ -28,14 +28,12 @@
 #include "fakescan/fakescan.h"
 
 #include "qi/previewwidget.h"
-#include "qi/qsaneoption.h"
 #include "qi/qscrollbaroption.h"
 #include "scancontrol.h"
 #include "papersizes.h"
 #include "devicesettings.h"
 #include <QDomDocument>
 #include <QScrollArea>
-#include <QGroupBox>
 #include <QCheckBox>
 #include "qi/scanarea.h"
 
@@ -55,7 +53,7 @@ static const char *testDevice (void)
 
 /* Turn the scanner's auto-size on or off as the scan panel does, which
    has the option dialog look at the scan area again */
-static bool setAutoSize (QScanner &scanner, QScanDialog &dialog, bool on)
+static bool setAutoSize (QScanner &scanner, ScannerOptions &dialog, bool on)
 {
    bool ok = scanner.setAutoSize (on);
 
@@ -64,21 +62,12 @@ static bool setAutoSize (QScanner &scanner, QScanDialog &dialog, bool on)
 }
 
 // the same for straightening and cropping
-static bool setDeskewCrop (QScanner &scanner, QScanDialog &dialog, bool on)
+static bool setDeskewCrop (QScanner &scanner, ScannerOptions &dialog, bool on)
 {
    bool ok = scanner.setDeskewCrop (on);
 
    dialog.refresh ();
    return ok;
-}
-
-// the option dialog's widget for an option, or null if it has none
-static QSaneOption *dialogOption (QScanDialog &dialog, const QString &name)
-{
-   for (QSaneOption *opt : dialog.findChildren<QSaneOption *> ())
-      if (opt->optionName () == name)
-         return opt;
-   return nullptr;
 }
 
 /* Give the fake scanner a sheet of US letter to scan, unless a real
@@ -206,7 +195,7 @@ void TestQscanner::testPscanDialogGone()
    scanner.setDeviceName (dev);
    QVERIFY (scanner.openDevice ());
 
-   QScanDialog *dialog = new QScanDialog (&scanner, 0);
+   ScannerOptions *dialog = new ScannerOptions (&scanner, 0);
    QPointer<PaperSizes> sizes = new PaperSizes (&scanner);
    Pscan pscan;
 
@@ -234,7 +223,7 @@ void TestQscanner::testAutoSizePanel()
    QScanner *scanner = new QScanner;
    scanner->setDeviceName (dev);
    QVERIFY (scanner->openDevice ());
-   QScanDialog *dlg = new QScanDialog (scanner, 0);
+   ScannerOptions *dlg = new ScannerOptions (scanner, 0);
    if (!scanner->hasAutoSize ())
       QSKIP ("scanner has no auto-size option");
    Pscan panel (0);
@@ -259,7 +248,7 @@ void TestQscanner::testAutoSize()
    QScanner *scanner = new QScanner;
    scanner->setDeviceName (dev);
    QVERIFY (scanner->openDevice ());
-   QScanDialog dlg (scanner, 0);
+   ScannerOptions dlg (scanner, 0);
    if (!scanner->hasAutoSize ())
       QSKIP ("scanner has no auto-size option");
    QVERIFY (!scanner->autoSize ());
@@ -287,8 +276,8 @@ void TestQscanner::testAutoSize()
 }
 
 
-/* The scan dialog's option list must lay out its groups: the scroll
-   view once left them at zero height for some back ends */
+/* The option window shows the panel's settings first, then the rest in
+   the scanner's groups, folded, without a setting shown twice */
 void TestQscanner::testOptionDialogLayout()
 {
    ensureXmlConfig ();
@@ -296,29 +285,61 @@ void TestQscanner::testOptionDialogLayout()
 
    if (!dev)
       QSKIP (NO_SCANNER);
-   QScanner *scanner = new QScanner;
-   scanner->setDeviceName (dev);
-   QVERIFY (scanner->openDevice ());
-   QVERIFY (scanner->getGroupCount () > 0);
-   QScanDialog dlg (scanner, 0);
+   QScanner scanner;
+   scanner.setDeviceName (dev);
+   QVERIFY (scanner.openDevice ());
+   QVERIFY (scanner.getGroupCount () > 0);
+
+   QSettings ().remove ("scanneroptions");
+   ScannerOptions dlg (&scanner, 0);
    dlg.show ();
    QTest::qWait (200);
    if (getenv ("DUMP_PNG"))
       dlg.grab ().save (getenv ("DUMP_PNG"));
-   QList<QGroupBox *> boxes = dlg.findChildren<QGroupBox *> ();
-   QCOMPARE (boxes.size (), scanner->getGroupCount ());
-   foreach (QGroupBox *gb, boxes)
+
+   QVERIFY (dlg.groupOpen ("Main"));
+   for (int opt : scanner.mainOptions ())
       {
-      QVERIFY2 (gb->height () > 0, qPrintable (gb->title ()));
-      QVERIFY (gb->findChildren<QSaneOption *> ().size () > 0);
+      QString name = scanner.getOptionName (opt);
+      QWidget *row = dlg.rowFor (name);
+
+      QVERIFY2 (row, qPrintable (name));
+      if (scanner.isOptionActive (opt))
+         QVERIFY2 (row->isVisible (), qPrintable (name));
+      }
+
+   // just once each
+   QStringList names;
+
+   for (int opt = 1; opt < scanner.optionCount (); opt++)
+      if (scanner.getOptionType (opt) != SANE_TYPE_GROUP)
+         names << scanner.getOptionName (opt);
+   names.removeDuplicates ();
+   for (const QString &name : names)
+      QCOMPARE (dlg.findChildren<QWidget *> ().count (dlg.rowFor (name)), 1);
+
+   // the scanner's groups start folded and open when asked
+   QString group = scanner.getGroupTitle (scanner.getGroupCount ());
+
+   QVERIFY (!dlg.groupOpen (group));
+   dlg.setGroupOpen (group, true);
+   QVERIFY (dlg.groupOpen (group));
+
+   if (getenv ("DUMP_PNG"))
+      {
+      for (int i = 1; i <= scanner.getGroupCount (); i++)
+         dlg.setGroupOpen (scanner.getGroupTitle (i), true);
+      dlg.resize (560, 1400);
+      QTest::qWait (200);
+      dlg.grab ().save (QString (getenv ("DUMP_PNG")) + "-open.png");
       }
    QScrollArea *sa = dlg.findChild<QScrollArea *> ();
    QVERIFY (sa && sa->widget ());
-   QVERIFY (sa->widget ()->height () > sa->viewport ()->height ());
    QVERIFY2 (sa->widget ()->width () <= sa->viewport ()->width (),
              qPrintable (QString ("content %1 wide, viewport %2")
                          .arg (sa->widget ()->width ())
                          .arg (sa->viewport ()->width ())));
+   QSettings ().remove ("scanneroptions");
 }
 
 
@@ -374,12 +395,12 @@ void TestQscanner::testDialogFollowsPanel()
    QVERIFY (scanner.openDevice ());
    scanner.setDpi (300);
 
-   QScanDialog dialog (&scanner, 0);
-   QScrollBarOption *res = qobject_cast<QScrollBarOption *> (
-      dialogOption (dialog, SANE_NAME_SCAN_RESOLUTION));
+   ScannerOptions dialog (&scanner, 0);
+   QSpinBox *res = qobject_cast<QSpinBox *> (
+      dialog.editorFor (SANE_NAME_SCAN_RESOLUTION));
 
    if (!res)
-      QSKIP ("the scanner's resolution is not a range");
+      QSKIP ("the scanner's resolution is not a whole number");
 
    QScanControl ctl;
    PaperSizes sizes (&scanner);
@@ -394,12 +415,12 @@ void TestQscanner::testDialogFollowsPanel()
    ctl.setDpi (400);
    QCOMPARE (scanner.xResolutionDpi (), 400);
    dialog.show ();
-   QCOMPARE (res->getValue (), 400);
+   QCOMPARE (res->value (), 400);
 
    // showing, it follows straight away
    ctl.setDpi (200);
    QCOMPARE (scanner.xResolutionDpi (), 200);
-   QCOMPARE (res->getValue (), 200);
+   QCOMPARE (res->value (), 200);
    dialog.hide ();
 }
 
@@ -498,7 +519,7 @@ void TestQscanner::testScanDialogRebuildAfterReconnect()
 
    // Make a dialog and prove it can push settings.
    {
-      QScanDialog dialog (&scanner, 0);
+      ScannerOptions dialog (&scanner, 0);
       scanner.setDpi (400);
       QCOMPARE (scanner.xResolutionDpi (), 400);
    }
@@ -509,7 +530,7 @@ void TestQscanner::testScanDialogRebuildAfterReconnect()
 
    // A freshly-built dialog can be created against the reconnected
    // scanner without crashing - that's the rebuild-on-reconnect contract.
-   QScanDialog rebuilt (&scanner, 0);
+   ScannerOptions rebuilt (&scanner, 0);
    Q_UNUSED (rebuilt);
 }
 
@@ -525,7 +546,7 @@ void TestQscanner::testStaleScanDialogAfterReconnect()
    scanner.setDeviceName (dev);
    QVERIFY (scanner.openDevice ());
 
-   QScanDialog dialog (&scanner, 0);
+   ScannerOptions dialog (&scanner, 0);
    scanner.setDpi (400);
    QCOMPARE (scanner.xResolutionDpi (), 400);
 
@@ -552,7 +573,7 @@ void TestQscanner::testPscanControls()
    scanner.setDeviceName (dev);
    QVERIFY (scanner.openDevice ());
 
-   QScanDialog dialog (&scanner, 0);
+   ScannerOptions dialog (&scanner, 0);
 
    /* setting a lower resolution must not snap to the maximum; this
       used to fail because changing a slider's range pushed the clamped
@@ -601,7 +622,7 @@ void TestQscanner::testPscanPaperToggle()
    scanner.setDeviceName (dev);
    QVERIFY (scanner.openDevice ());
 
-   QScanDialog dialog (&scanner, 0);
+   ScannerOptions dialog (&scanner, 0);
 
    Pscan pscan;
    pscan.setScanDialog (&dialog);
@@ -664,7 +685,7 @@ void TestQscanner::testPscanPaperSideways()
    scanner.setDeviceName (dev);
    QVERIFY (scanner.openDevice ());
 
-   QScanDialog dialog (&scanner, 0);
+   ScannerOptions dialog (&scanner, 0);
    Pscan pscan;
    pscan.setScanDialog (&dialog);
    pscan.scannerChanged (&scanner);
@@ -1154,7 +1175,7 @@ void TestQscanner::testPscanMaxSize()
    scanner.setDeviceName (dev);
    QVERIFY (scanner.openDevice ());
 
-   QScanDialog dialog (&scanner, 0);
+   ScannerOptions dialog (&scanner, 0);
    Pscan pscan;
 
    pscan.setScanDialog (&dialog);
@@ -1382,7 +1403,7 @@ void TestQscanner::testPscanAutoMode()
    scanner.setFormat(QScanner::colour);
    for (bool judge : {true, false}) {
       xmlConfig->setBoolValue("SCAN_AUTO_COLOUR", judge);
-      QScanDialog dialog(&scanner, 0);
+      ScannerOptions dialog(&scanner, 0);
       Pscan pscan;
 
       pscan.setScanDialog(&dialog);
@@ -1419,7 +1440,7 @@ void TestQscanner::testPscanPresetSettings()
    QString size, usual;
    int bright, min, max;
    {
-      QScanDialog dialog(&scanner, 0);
+      ScannerOptions dialog(&scanner, 0);
       Pscan pscan;
 
       pscan.setScanDialog(&dialog);
@@ -1518,7 +1539,7 @@ void TestQscanner::testPscanLong()
    scanner.setDeviceName (dev);
    QVERIFY (scanner.openDevice ());
 
-   QScanDialog dialog (&scanner, 0);
+   ScannerOptions dialog (&scanner, 0);
    Pscan pscan;
 
    pscan.setScanDialog (&dialog);
@@ -1619,7 +1640,7 @@ void TestQscanner::testPscanLongSideways()
    scanner.setDeviceName (dev);
    QVERIFY (scanner.openDevice ());
 
-   QScanDialog dialog (&scanner, 0);
+   ScannerOptions dialog (&scanner, 0);
    Pscan pscan;
 
    pscan.setScanDialog (&dialog);
@@ -1715,7 +1736,7 @@ void TestQscanner::testPscanFullSize()
    scanner.setDeviceName (dev);
    QVERIFY (scanner.openDevice ());
 
-   QScanDialog dialog (&scanner, 0);
+   ScannerOptions dialog (&scanner, 0);
    Pscan pscan;
 
    pscan.setScanDialog (&dialog);
@@ -1770,7 +1791,7 @@ void TestQscanner::testPscanFullSizeLength()
    scanner.setDeviceName (dev);
    QVERIFY (scanner.openDevice ());
 
-   QScanDialog dialog (&scanner, 0);
+   ScannerOptions dialog (&scanner, 0);
    Pscan pscan;
 
    pscan.setScanDialog (&dialog);
@@ -1841,7 +1862,7 @@ void TestQscanner::testPscanFullSizeSideways()
    scanner.setDeviceName (dev);
    QVERIFY (scanner.openDevice ());
 
-   QScanDialog dialog (&scanner, 0);
+   ScannerOptions dialog (&scanner, 0);
    Pscan pscan;
 
    pscan.setScanDialog (&dialog);
@@ -1898,7 +1919,7 @@ void TestQscanner::testPscanDeskew()
    scanner.setDeviceName (dev);
    QVERIFY (scanner.openDevice ());
 
-   QScanDialog dialog (&scanner, 0);
+   ScannerOptions dialog (&scanner, 0);
    Pscan pscan;
 
    pscan.setScanDialog (&dialog);
@@ -2205,7 +2226,7 @@ void TestQscanner::testPresetKeepsScannerSettings()
 
    QSettings ().remove ("preset");
 
-   QScanDialog dialog (&scanner, 0);
+   ScannerOptions dialog (&scanner, 0);
    PaperSizes sizes (&scanner);
    Pscan pscan;
 

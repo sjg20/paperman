@@ -113,6 +113,19 @@ Feed
    the same window whichever way the sheets are fed: Long takes a long
    sheet fed sideways, such as a banner printed along its length.
 
+Advanced...
+   Opens a window with every setting the scanner has. The panel's own
+   come first, under **Main**, and the rest follow in the scanner's
+   groups, each folded until its title is clicked. Type in **Find a
+   setting** to show just the settings whose names or descriptions hold
+   the text. Pointing at a setting shows what the scanner says it does.
+
+   A setting changed from the scanner's default has its name in bold.
+   **Revert** puts back the settings as they were when the window was
+   opened, and **Scanner defaults** those the scanner started with. A
+   change made during a scan is made once the scan is over. Lists of
+   values, such as gamma tables, are shown but cannot be changed here.
+
 While a scan runs
 -----------------
 
