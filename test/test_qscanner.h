@@ -125,6 +125,18 @@ private slots:
 
    //! A preset can keep and put back a setting the panel does not show
    void testPresetKeepsScannerSettings();
+
+   //! The option window sets the scanner and shows what it can now set
+   void testOptionsSet();
+
+   //! The option window finds settings by name and description
+   void testOptionsFind();
+
+   //! The option window marks changed settings and puts them back
+   void testOptionsRevert();
+
+   //! A change in the option window during a scan waits for its end
+   void testOptionsWhileScanning();
 };
 
 #endif // TEST_QSCANNER_H
