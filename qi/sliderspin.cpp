@@ -18,7 +18,6 @@
 #include "err.h"
 #include "sliderspin.h"
 
-#include "resource.h"
 
 #include <QHBoxLayout>
 #include <qlabel.h>

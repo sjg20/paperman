@@ -139,39 +139,6 @@ HEADERS += desktopwidget.h \
    qxmlconfig.h \
    saneconfig.h \
    qsanestatusmessage.h \
-   qscandialog.h \
-   qi/qcombooption.h \
-   qi/previewwidget.h \
-   qi/qbooloption.h \
-   qi/qbuttonoption.h \
-   qi/qextensionwidget.h \
-   qi/qlistviewitemext.h \
-   qi/qoptionscrollview.h \
-   qi/qreadonlyoption.h \
-   qi/qsaneoption.h \
-   qi/qscrollbaroption.h \
-   qi/qstringoption.h \
-   qi/qwordarrayoption.h \
-   qi/qwordcombooption.h \
-   qi/sanefixedoption.h \
-   qi/saneintoption.h \
-   qi/sanewidgetholder.h \
-   qi/scanarea.h \
-   qi/checklistitemext.h \
-   qi/previewupdatewidget.h \
-   qi/ruler.h \
-   qi/scanareacanvas.h \
-   qi/imagebuffer.h \
-   qi/imageiosupporter.h \
-   qi/imagedetection.h \
-   qi/scanareatemplate.h \
-   qi/qdoublespinbox.h \
-   qi/qcurvewidget.h \
-   qi/canvasrubberrectangle.h \
-   qi/sanefixedspinbox.h \
-   qi/qqualitydialog.h \
-   qi/qimageioext.h \
-   qi/qsplinearray.h \
    paperstack.h \
    err.h \
    mem.h \
@@ -259,39 +226,6 @@ SOURCES += desktopwidget.cpp \
    qxmlconfig.cpp \
    saneconfig.cpp \
    qsanestatusmessage.cpp \
-   qscandialog.cpp \
-   qi/qcombooption.cpp \
-   qi/previewwidget.cpp \
-   qi/qbooloption.cpp \
-   qi/qbuttonoption.cpp \
-   qi/qextensionwidget.cpp \
-   qi/qlistviewitemext.cpp \
-   qi/qoptionscrollview.cpp \
-   qi/qreadonlyoption.cpp \
-   qi/qsaneoption.cpp \
-   qi/qscrollbaroption.cpp \
-   qi/qstringoption.cpp \
-   qi/qwordarrayoption.cpp \
-   qi/qwordcombooption.cpp \
-   qi/sanefixedoption.cpp \
-   qi/saneintoption.cpp \
-   qi/sanewidgetholder.cpp \
-   qi/scanarea.cpp \
-   qi/checklistitemext.cpp \
-   qi/previewupdatewidget.cpp \
-   qi/ruler.cpp \
-   qi/scanareacanvas.cpp \
-   qi/imagebuffer.cpp \
-   qi/imageiosupporter.cpp \
-   qi/imagedetection.cpp \
-   qi/scanareatemplate.cpp \
-   qi/qdoublespinbox.cpp \
-   qi/qcurvewidget.cpp \
-   qi/canvasrubberrectangle.cpp \
-   qi/sanefixedspinbox.cpp \
-   qi/qqualitydialog.cpp \
-   qi/qimageioext.cpp \
-   qi/qsplinearray.cpp \
    paperstack.cpp \
    err.cpp \
    mem.cpp \

@@ -32,7 +32,6 @@ class QWidget;
 class QPushButton;
 class QString;
 class QScanner;
-class QScanDialog;
 class QTranslator;
 
 class QScannerSetupDlg : public QDialog
@@ -95,7 +94,6 @@ private:
   /**  */
   QPushButton* mpSelectButton;
   /** */
-  QScanDialog* mpScanDialog;
   /** */
   QString mSanePath;
   /** */
