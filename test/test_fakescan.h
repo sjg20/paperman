@@ -82,6 +82,13 @@ public:
        \param ms      how long each one waits before it fails
        \param deaf    true if sane_cancel() does not end the wait */
    static void stall (const char *call, int ms, bool deaf = false);
+
+   /** Have listing the scanners take a while, or find none, see
+       fakescan_listing()
+
+       \param ms      how long it takes
+       \param listed  false to find no scanner */
+   static void listing (int ms, bool listed = true);
 };
 
 class TestFakescan : public Suite
@@ -202,6 +209,13 @@ private slots:
    void testButtonsLeftAloneOnceWedged ();
    void testButtonsWatchedAfterMiss ();
    void testOpenLastWithoutListing ();
+
+   //! The scanner used last can be chosen at once, and opens with its
+   //! settings once the search is over
+   void testChooser ();
+
+   //! The chooser says when it finds no scanner or one does not open
+   void testChooserNone ();
 
    //! A spoilt JPEG is still stored
    void testCorruptJpegStored ();

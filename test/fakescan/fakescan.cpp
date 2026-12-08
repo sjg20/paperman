@@ -187,6 +187,8 @@ struct Machine
    int button_misses = 0;             //!< button reads still to fail
    QHash<QString, Stall> stalls;      //!< calls which hang, by name
    int stall_gen = 0;                 //!< goes up as stalls are cleared
+   int list_ms = 0;                   //!< how long listing scanners takes
+   bool listed = true;                //!< the scanner is in the list
    QWaitCondition wake;               //!< for a stalled call to look again
    QStringList log;                   //!< see fakescan_log()
    QHash<QString, int> counts;        //!< see fakescan_count()
@@ -1220,9 +1222,20 @@ EXPORT SANE_Status sane_fakefujitsu_get_devices (const SANE_Device ***list,
                                                  SANE_Bool)
    {
    static const SANE_Device *devices [] = { &device, nullptr };
+   static const SANE_Device *none [] = { nullptr };
+   int ms;
+   bool listed;
 
-   *list = devices;
+      {
+      QMutexLocker locker (&machine.lock);
+
+      ms = machine.list_ms;
+      listed = machine.listed;
+      }
    note ("get devices");
+   if (ms > 0)
+      QThread::msleep (ms);
+   *list = listed ? devices : none;
    return SANE_STATUS_GOOD;
    }
 
@@ -1908,6 +1921,8 @@ EXPORT void fakescan_reset (void)
    machine.stalls.clear ();
    machine.stall_gen++;
    machine.wake.wakeAll ();
+   machine.list_ms = 0;
+   machine.listed = true;
    machine.pressed.clear ();
    machine.button_misses = 0;
    machine.log.clear ();
@@ -1989,6 +2004,15 @@ EXPORT int fakescan_stall (const char *call, int ms, int flags)
    machine.stalls.insert (call, { ms, (flags & FAKESCAN_STALL_DEAF) != 0 });
 
    return 0;
+   }
+
+
+EXPORT void fakescan_listing (int ms, int listed)
+   {
+   QMutexLocker locker (&machine.lock);
+
+   machine.list_ms = ms;
+   machine.listed = listed;
    }
 
 

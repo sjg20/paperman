@@ -1,6 +1,7 @@
 #include <QtTest/QtTest>
 #include <QScopeGuard>
 #include <QTemporaryDir>
+#include <QTreeWidget>
 
 #include <sane/saneopts.h>
 
@@ -21,7 +22,9 @@
 #include "pscan.h"
 #include "qscanner.h"
 #include "qscannersetupdlg.h"
+#include "devicesettings.h"
 #include "qxmlconfig.h"
+#include "scannerchooser.h"
 #include "utils.h"
 
 #include <functional>
@@ -49,6 +52,7 @@ struct Backdoor
    const char *(*log) (void);
    int (*count) (const char *);
    int (*stall) (const char *, int, int);
+   void (*listing) (int, int);
    };
 
 Backdoor backdoor;
@@ -116,11 +120,12 @@ bool Fakescan::setup (void)
    backdoor.count = (int (*) (const char *))dlsym (handle, "fakescan_count");
    backdoor.stall = (int (*) (const char *, int, int))
       dlsym (handle, "fakescan_stall");
+   backdoor.listing = (void (*) (int, int))dlsym (handle, "fakescan_listing");
    ready = backdoor.reset && backdoor.loadSheet && backdoor.sheetsLeft
          && backdoor.setBacking && backdoor.addFault && backdoor.clear
          && backdoor.setSideTime && backdoor.press && backdoor.missButtons
          && backdoor.log
-         && backdoor.count && backdoor.stall;
+         && backdoor.count && backdoor.stall && backdoor.listing;
 
    return ready;
 #else
@@ -224,6 +229,12 @@ QStringList Fakescan::log (void)
 void Fakescan::stall (const char *call, int ms, bool deaf)
 {
    QCOMPARE (backdoor.stall (call, ms, deaf ? FAKESCAN_STALL_DEAF : 0), 0);
+}
+
+
+void Fakescan::listing (int ms, bool listed)
+{
+   backdoor.listing (ms, listed);
 }
 
 
@@ -2596,6 +2607,154 @@ void TestFakescan::testOpenLastWithoutListing ()
    QVERIFY (!ssd.setupLast ());
    QCOMPARE (Fakescan::log ().filter ("get devices").size (), 1);
    ssd.uninitScanner ();
+}
+
+
+namespace {
+
+/* Use the fake scanner as the one used last, with its settings kept in a
+   folder of their own, and put things back as they were afterwards */
+class LastScanner
+{
+public:
+   LastScanner (const QString &name, const QString &vendor,
+                const QString &model)
+   {
+      _path = xmlConfig->filepath ();
+      for (const char *key : keys)
+         _old << xmlConfig->stringValue (key);
+      xmlConfig->setFilePath (_tmp.path () + "/maxview.xml");
+      xmlConfig->setStringValue ("LAST_DEVICE", name);
+      xmlConfig->setStringValue ("LAST_DEVICE_VENDOR", vendor);
+      xmlConfig->setStringValue ("LAST_DEVICE_MODEL", model);
+      xmlConfig->setStringValue ("LAST_DEVICE_TYPE", "scanner");
+   }
+
+   ~LastScanner ()
+   {
+      xmlConfig->setFilePath (_path);
+      for (int i = 0; i < 4; i++)
+         xmlConfig->setStringValue (keys [i], _old [i]);
+   }
+
+private:
+   static constexpr const char *keys [] = { "LAST_DEVICE",
+      "LAST_DEVICE_VENDOR", "LAST_DEVICE_MODEL", "LAST_DEVICE_TYPE" };
+   QTemporaryDir _tmp;
+   QString _path;
+   QStringList _old;
+};
+
+constexpr const char *LastScanner::keys [];
+
+//! shut a scanner taken from the chooser
+void dropScanner (QScanner *scanner)
+{
+   scanner->close ();
+   scanner->exitScanner ();
+   delete scanner;
+}
+
+}  // namespace
+
+
+/* The scanner used last is there to choose at once, and choosing it
+   while the others are looked for waits for the search, then opens it
+   with the settings it had */
+void TestFakescan::testChooser ()
+{
+   Mainwindow me;
+   LastScanner last (FAKESCAN_DEVICE, "FUJITSU", "fi-8170 (fake)");
+
+   // keep its settings, as the program does when it closes
+   {
+      ScannerChooser chooser;
+
+      QVERIFY (chooser.openLast ());
+      QScanner *scanner = chooser.takeScanner ();
+
+      scanner->setDpi (400);
+      QVERIFY (DeviceSettings::save (scanner, DeviceSettings::last));
+      scanner->setDpi (200);
+      dropScanner (scanner);
+   }
+
+   Fakescan::listing (300);
+   ScannerChooser chooser;
+
+   chooser.show ();
+   QVERIFY (QTest::qWaitForWindowExposed (&chooser));
+   QVERIFY (chooser.looking ());
+   QCOMPARE (chooser.list ()->topLevelItemCount (), 1);
+   QVERIFY (chooser.list ()->currentItem ());
+   QVERIFY (chooser.list ()->currentItem ()->text (0).endsWith ("(used last)"));
+   if (getenv ("DUMP_PNG"))
+      chooser.grab ().save (QString ("%1-looking.png").arg (getenv ("DUMP_PNG")));
+
+   chooser.accept ();
+   QVERIFY (chooser.status ().startsWith ("Waiting"));
+   QTRY_VERIFY_WITH_TIMEOUT (!chooser.isVisible (), 5000);
+   QCOMPARE (chooser.result (), int (QDialog::Accepted));
+
+   // it was found, so is listed once, as found
+   QCOMPARE (chooser.list ()->topLevelItemCount (), 1);
+   QCOMPARE (chooser.list ()->topLevelItem (0)->text (2),
+             QString (FAKESCAN_DEVICE));
+
+   QScanner *scanner = chooser.takeScanner ();
+
+   QVERIFY (scanner && scanner->isOpen ());
+   QCOMPARE (scanner->xResolutionDpi (), 400);
+   dropScanner (scanner);
+}
+
+
+/* The window says when no scanner is found, or the one chosen does not
+   open, and finds the scanner used last under another name */
+void TestFakescan::testChooserNone ()
+{
+   Mainwindow me;
+   LastScanner last (FAKESCAN_BACKEND ":nosuch", "FUJITSU", "fi-8170 (fake)");
+   ScannerChooser chooser;
+
+   Fakescan::listing (0, false);
+   chooser.show ();
+   QVERIFY (QTest::qWaitForWindowExposed (&chooser));
+   QTRY_VERIFY_WITH_TIMEOUT (!chooser.looking (), 5000);
+   QVERIFY (chooser.status ().startsWith ("No scanners were found"));
+
+   // the one used last is kept, as it may open all the same
+   QCOMPARE (chooser.list ()->topLevelItemCount (), 1);
+   QTreeWidgetItem *item = chooser.list ()->currentItem ();
+
+   QVERIFY (item);
+   QCOMPARE (item->text (1), QString ("not found just now"));
+   chooser.accept ();
+   QVERIFY (chooser.status ().contains ("could not be opened"));
+   QVERIFY (chooser.isVisible ());
+   if (getenv ("DUMP_PNG"))
+      {
+      QTest::qWait (100);
+      chooser.grab ().save (QString ("%1-failed.png").arg (getenv ("DUMP_PNG")));
+      }
+   QVERIFY (!chooser.takeScanner ());
+
+   // looking again finds the scanner, which is the same make and model
+   Fakescan::listing (0, true);
+   chooser.look ();
+   QTRY_VERIFY_WITH_TIMEOUT (!chooser.looking (), 5000);
+   QVERIFY (chooser.status ().isEmpty ());
+   QCOMPARE (chooser.list ()->topLevelItemCount (), 1);
+   item = chooser.list ()->currentItem ();
+   QCOMPARE (item->text (2), QString (FAKESCAN_DEVICE));
+   QVERIFY (item->text (0).endsWith ("(used last)"));
+   if (getenv ("DUMP_PNG"))
+      chooser.grab ().save (QString ("%1-found.png").arg (getenv ("DUMP_PNG")));
+
+   chooser.accept ();
+   QCOMPARE (chooser.result (), int (QDialog::Accepted));
+   QCOMPARE (xmlConfig->stringValue ("LAST_DEVICE"), QString (FAKESCAN_DEVICE));
+   dropScanner (chooser.takeScanner ());
 }
 
 

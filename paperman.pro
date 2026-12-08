@@ -150,6 +150,7 @@ HEADERS += desktopwidget.h \
         pscan.h \
         scancontrol.h \
         papersizes.h \
+        scannerchooser.h \
         devicesettings.h \
         scanneroptions.h \
         mainwindow.h \
@@ -237,6 +238,7 @@ SOURCES += desktopwidget.cpp \
         pscan.cpp \
         scancontrol.cpp \
         papersizes.cpp \
+        scannerchooser.cpp \
         devicesettings.cpp \
         scanneroptions.cpp \
         mainwindow.cpp \
