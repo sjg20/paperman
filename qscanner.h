@@ -355,7 +355,8 @@ is able to choose an option value automatically. */
   /**  */
   bool isReadOnly(int num);
   /**  */
-  /** set options from a name/value map, as saved settings and --set do
+  /** set options from a name/value map, as saved settings and --set do,
+      after the scan if one is going
 
       \param omap            the options and their values
       \param allowTransport  also set transport options (see
@@ -368,6 +369,26 @@ is able to choose an option value automatically. */
       each active and settable option with a single value, apart from the
       transport options. Vectors, such as gamma tables, are left out */
   QMap<QString, QString> settings();
+
+  /** the settings the scanner had when it was opened, before anything
+      was put back, as settings() gives them */
+  QMap<QString, QString> defaults() const { return mDefaults; }
+
+  /** the options behind the settings the scan panel shows: the source,
+      duplex, mode, resolution, auto-size, straightening, brightness,
+      contrast and threshold, in that order, leaving out any the scanner
+      does not have */
+  QList<int> mainOptions();
+
+  /** set a string option, after the scan if one is going */
+  void setString (int opt, const QString &value);
+
+  /** set an integer, fixed-point or boolean option, after the scan if
+      one is going */
+  void setWord (int opt, SANE_Word value);
+
+  /** press a button option, after the scan if one is going */
+  void pressButton (int opt);
 
   /** Is this option a transport knob, which QScanner sets for itself
       (the read chunk size) rather than a scan setting? Such options are
@@ -725,6 +746,9 @@ successfull */
   /** true if we are currently scanning. This inhibits updating the options */
   bool mScanning;
 
+  //! the settings the scanner had when opened, from defaults()
+  QMap<QString, QString> mDefaults;
+
 private://methods
   /**  */
   QString createPNMHeader(SANE_Frame format,int lines,int ppl,int depth,
@@ -756,13 +780,6 @@ private://methods
       can start the next, which loses the buffered feeding and halves the
       speed */
   int autoSizeOption (void);
-
-  /** set a string option, after the scan if one is going */
-  void setString (int opt, const QString &value);
-
-  /** set an integer or fixed-point option, after the scan if one is
-      going */
-  void setWord (int opt, SANE_Word value);
 
   /** turn a boolean option on or off, after the scan if one is going
 

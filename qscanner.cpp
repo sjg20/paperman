@@ -380,6 +380,7 @@ bool QScanner::openDevice()
       mOpenOk = true;
       mOptionNumber = optionCount();
       findOptions ();
+      mDefaults = settings ();
       return true;
       }
    mSaneStatus = status;
@@ -3190,6 +3191,8 @@ void QScanner::setOptionsByName(QMap <QString,QString> omap,
   QString qs;
   int optnum;
   if(omap.isEmpty()) return;
+  if (deferWhileScanning ([this, omap] { setOptionsByName (omap, true); }))
+    return;
   inactive_only = false;
   QMap<QString,QString>::Iterator it;
   enableReloadSignal(false);
@@ -3261,27 +3264,60 @@ QMap<QString, QString> QScanner::settings()
 {
   QMap<QString, QString> opts;
 
+  /* this is read each time the scanner is opened, so look at each option
+     just once */
   for (int i = 1; i < mOptionNumber; i++)
   {
-    const char *name = getOptionName (i);
+    const SANE_Option_Descriptor *desc
+          = do_sane_get_option_descriptor (mDeviceHandle, i);
 
-    if (!name || !*name || !isOptionActive (i) || !isOptionSettable (i)
-        || isTransportOption (name))
+    if (!desc || !desc->name || !*desc->name
+        || !SANE_OPTION_IS_ACTIVE (desc->cap)
+        || !SANE_OPTION_IS_SETTABLE (desc->cap)
+        || isTransportOption (desc->name))
       continue;
-    switch (getOptionType (i))
+    switch (desc->type)
     {
       case SANE_TYPE_INT:
       case SANE_TYPE_FIXED:
       case SANE_TYPE_BOOL:
-        if (optionValueSize (i) == sizeof (SANE_Word))
-          opts[name] = QString::number (saneWordValue (i));
+      {
+        SANE_Word word;
+
+        if (desc->size == sizeof (SANE_Word)
+            && do_sane_control_option (mDeviceHandle, i,
+                  SANE_ACTION_GET_VALUE, &word, 0) == SANE_STATUS_GOOD)
+          opts[desc->name] = QString::number (word);
         break;
+      }
       case SANE_TYPE_STRING:
-        opts[name] = saneStringValue (i);
+      {
+        QByteArray str (desc->size + 1, '\0');
+
+        if (do_sane_control_option (mDeviceHandle, i, SANE_ACTION_GET_VALUE,
+                                    str.data (), 0) == SANE_STATUS_GOOD)
+          opts[desc->name] = QString (str.constData ());
         break;
+      }
       default:;
     }
   }
+  return opts;
+}
+
+
+QList<int> QScanner::mainOptions()
+{
+  QList<int> opts;
+  const int all[] = {
+    mOptionSource, mOptionDuplex, mOptionFormat, mOptionXRes, mOptionYRes,
+    autoSizeOption (), findOptionOfType ("hwdeskewcrop", SANE_TYPE_BOOL),
+    mOptionBrightness, mOptionContrast, mOptionThreshold,
+  };
+
+  for (int opt : all)
+    if (opt > 0 && !opts.contains (opt))
+      opts << opt;
   return opts;
 }
 
@@ -3817,6 +3853,14 @@ void QScanner::setWord (int opt, SANE_Word value)
    if (deferWhileScanning ([this, opt, value] { setWord (opt, value); }))
       return;
    setOption (opt, &value);
+}
+
+
+void QScanner::pressButton (int opt)
+{
+   if (deferWhileScanning ([this, opt] { pressButton (opt); }))
+      return;
+   setOption (opt, nullptr);
 }
 
 
