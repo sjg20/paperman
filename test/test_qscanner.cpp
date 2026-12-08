@@ -3,7 +3,6 @@
 #include <sane/saneopts.h>
 
 #include "pscan.h"
-#include "qscandialog.h"
 #include "scanneroptions.h"
 #include <QComboBox>
 #include <QLabel>
@@ -27,15 +26,12 @@
 #include "test_fakescan.h"
 #include "fakescan/fakescan.h"
 
-#include "qi/previewwidget.h"
-#include "qi/qscrollbaroption.h"
 #include "scancontrol.h"
 #include "papersizes.h"
 #include "devicesettings.h"
 #include <QDomDocument>
 #include <QScrollArea>
 #include <QCheckBox>
-#include "qi/scanarea.h"
 
 /* The scanner a test which needs one uses: whichever one
    PAPERMAN_TEST_DEVICE names, else the fake Fujitsu, or null if there
@@ -1984,8 +1980,6 @@ void TestQscanner::testPaperSizes()
    scanner.setDeviceName (dev);
    QVERIFY (scanner.openDevice ());
 
-   QScanDialog dialog (&scanner, 0);
-   PreviewWidget *pv = dialog.getPreview ();
    PaperSizes sizes (&scanner);
 
    QVERIFY (sizes.count () > 2);
@@ -2000,44 +1994,65 @@ void TestQscanner::testPaperSizes()
    if (sizes.legal () != -1)
       QVERIFY (sizes.name (sizes.legal ()).startsWith ("Legal"));
 
-   // at each of a few page sizes, as the window follows the page
-   for (const char *pick : { "A4", "A5", "Legal", "Full size" })
+   // Full size is all of the scanner's reach; the user's size has none
+   PaperSize full = sizes.size (0);
+
+   QVERIFY (full.scannerSized);
+   QCOMPARE (full.tlx, 0.0);
+   QCOMPARE (full.tly, 0.0);
+   QCOMPARE (full.brx, 1.0);
+   QCOMPARE (full.bry, 1.0);
+
+   PaperSize user = sizes.size (1);
+
+   QVERIFY (!user.scannerSized);
+   QCOMPARE (user.tlx, -1.0);
+   QCOMPARE (user.brx, -1.0);
+
+   // each sheet is its own size, with a window in proportion to it
+   const struct
    {
-      int id = -1;
+      const char *name;
+      double width, height;
+   } sheets[] = {
+      { "A4", 210, 297 },
+      { "A5", 148.5, 210 },
+      { "Letter", 216, 279 },
+      { "Legal", 216, 356 },
+   };
+   double across = -1, down = -1;
+   int found = 0;
 
-      for (int i = 0; !pv->getSizeName (i).isEmpty (); i++)
-         if (pv->getSizeName (i).startsWith (pick))
-            id = i;
-      if (id == -1)
-         continue;
-      pv->setSize (id);
-
-      QCOMPARE (sizes.a4 (), pv->getPreDefA4 ());
-      QCOMPARE (sizes.letter (), pv->getPreDefLetter ());
-      QCOMPARE (sizes.legal (), pv->getPreDefLegal ());
-      QCOMPARE (sizes.longSize (), pv->getPreDefLong ());
-
-      int i;
-
-      for (i = 0; !pv->getSizeName (i).isEmpty (); i++)
+   for (const auto &sheet : sheets)
+   {
+      for (int i = 0; i < sizes.count (); i++)
       {
-         ScanArea *sca = pv->getSize (i);
          PaperSize size = sizes.size (i);
-         QString where = QString ("%1, size %2").arg (pick).arg (size.name);
 
-         QCOMPARE (size.name, sca->getName ());
-         QVERIFY2 (qAbs (size.tlx - sca->tlx ()) < 1e-3, qPrintable (where));
-         QVERIFY2 (qAbs (size.tly - sca->tly ()) < 1e-3, qPrintable (where));
-         QVERIFY2 (qAbs (size.brx - sca->brx ()) < 1e-3, qPrintable (where));
-         QVERIFY2 (qAbs (size.bry - sca->bry ()) < 1e-3, qPrintable (where));
-         QVERIFY2 (qAbs (size.width - sca->width ()) < 0.05,
-                   qPrintable (where));
-         QVERIFY2 (qAbs (size.height - sca->height ()) < 0.05,
-                   qPrintable (where));
-         QCOMPARE (size.scannerSized, sca->scannerSized ());
+         if (!size.name.startsWith (QString (sheet.name) + " "))
+            continue;
+         found++;
+         QVERIFY2 (!size.scannerSized, sheet.name);
+         QVERIFY2 (qAbs (size.width - sheet.width) < 0.05, sheet.name);
+         QVERIFY2 (qAbs (size.height - sheet.height) < 0.05, sheet.name);
+         // the window may run past the reach until the page is set
+         QVERIFY2 (size.tlx >= 0 && size.tlx < size.brx, sheet.name);
+         QVERIFY2 (size.tly >= 0 && size.tly < size.bry, sheet.name);
+
+         // the window's share of the reach per mm is the same for all
+         double x = (size.brx - size.tlx) / sheet.width;
+         double y = (size.bry - size.tly) / sheet.height;
+
+         if (across < 0)
+         {
+            across = x;
+            down = y;
+         }
+         QVERIFY2 (qAbs (x - across) < 1e-3, sheet.name);
+         QVERIFY2 (qAbs (y - down) < 1e-3, sheet.name);
       }
-      QCOMPARE (sizes.count (), i);
    }
+   QVERIFY (found >= 2);
 }
 
 
