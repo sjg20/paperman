@@ -21,7 +21,6 @@
 #include "remotebackend.h"
 #include "pscan.h"
 #include "qscanner.h"
-#include "qscannersetupdlg.h"
 #include "devicesettings.h"
 #include "qxmlconfig.h"
 #include "scannerchooser.h"
@@ -2590,23 +2589,27 @@ void TestFakescan::testOpenLastWithoutListing ()
       { utilSetHeadless (was_headless); });
 
    {
-      QScanner *none = nullptr;
-      QScannerSetupDlg ssd (none, 0);
+      ScannerChooser chooser;
 
-      QVERIFY (ssd.setupLast ());
-      QVERIFY (ssd.scanner ()->isOpen ());
+      QVERIFY (chooser.openLast ());
       QCOMPARE (Fakescan::log ().filter ("get devices").size (), 0);
-      ssd.uninitScanner ();
+
+      QScanner *scanner = chooser.takeScanner ();
+
+      QVERIFY (scanner && scanner->isOpen ());
+      QVERIFY (!chooser.takeScanner ());
+      scanner->close ();
+      scanner->exitScanner ();
+      delete scanner;
    }
 
    xmlConfig->setStringValue ("LAST_DEVICE", FAKESCAN_BACKEND ":nosuch");
 
-   QScanner *none = nullptr;
-   QScannerSetupDlg ssd (none, 0);
+   ScannerChooser chooser;
 
-   QVERIFY (!ssd.setupLast ());
+   QVERIFY (!chooser.openLast ());
    QCOMPARE (Fakescan::log ().filter ("get devices").size (), 1);
-   ssd.uninitScanner ();
+   QVERIFY (!chooser.takeScanner ());
 }
 
 

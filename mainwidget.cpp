@@ -56,7 +56,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include "scanneroptions.h"
 #include "papersizes.h"
 #include "qscanner.h"
-#include "qscannersetupdlg.h"
+#include "scannerchooser.h"
 #include "qtimer.h"
 #include "qxmlconfig.h"
 
@@ -86,6 +86,24 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 
 Mainwidget *Mainwidget::_singleton = nullptr;
 
+
+/* The settings kept in the config file which are not there yet, as when
+   the program is first run, and for those it did not know when it last
+   wrote the file */
+static void setConfigDefaults (void)
+   {
+   xmlConfig->setStringValue ("LAST_DEVICE", "");
+   xmlConfig->setStringValue ("LAST_DEVICE_VENDOR", "");
+   xmlConfig->setStringValue ("LAST_DEVICE_MODEL", "");
+   xmlConfig->setStringValue ("LAST_DEVICE_TYPE", "");
+   xmlConfig->setIntValue ("DEVICE_QUERY", 0);
+   xmlConfig->setBoolValue ("SCAN_USE_JPEG", true);
+   xmlConfig->setIntValue ("SCAN_SINGLE", 0);
+   xmlConfig->setIntValue ("SCAN_BLANK", 0);
+   xmlConfig->setIntValue ("SCAN_BLANK_THRESHOLD", 500);
+   xmlConfig->setIntValue ("SCAN_STACK_COUNT", 0);
+   }
+
 Mainwidget::Mainwidget (QWidget *parent, const char *name)
       : QStackedWidget (parent)
    {
@@ -107,7 +125,7 @@ Mainwidget::Mainwidget (QWidget *parent, const char *name)
 
    xmlConfig->setCreator("MaxView");
 
-   QScannerSetupDlg::initConfig ();
+   setConfigDefaults ();
 
    xmlConfig->readConfigFile();
    _smooth = xmlConfig->boolValue ("DISPLAY_SMOOTH");
@@ -307,9 +325,9 @@ void Mainwidget::reopenPscan (int tries)
    // only with the scanner used last, which may not be there now
    if (!_scanner)
       {
-      QScannerSetupDlg ssd (_scanner, 0);
+      ScannerChooser chooser;
 
-      if (!ssd.setupLast ())
+      if (!chooser.openLast ())
          {
          if (tries > 1)
             QTimer::singleShot (kReopenRetryMs, this, [this, tries] () {
@@ -323,7 +341,7 @@ void Mainwidget::reopenPscan (int tries)
                      << "cannot be opened";
          return;
          }
-      _scanner = ssd.scanner ();
+      _scanner = chooser.takeScanner ();
       connectScanner ();
       }
    pscan ();
@@ -481,31 +499,20 @@ void Mainwidget::stackRight (void)
 
 bool Mainwidget::ensureScanner (void)
    {
-   bool ok;
-
    if (!_scanner)
       {
-      QScannerSetupDlg ssd(_scanner, 0);
-      ok = ssd.setupLast ();
-      if (ok)
-         _scanner = ssd.scanner ();
+      ScannerChooser chooser;
+
+      if (chooser.openLast ())
+         _scanner = chooser.takeScanner ();
       else if (utilHeadless ())
          {
          // there is no one to choose from a dialog
          warn ("Scanner Problem", "No scanner selected: use --device");
          return false;
          }
-      else
-         {
-         ssd.show ();
-         ssd.exec ();
-         _scanner = ssd.scanner ();
-         if (!_scanner->openDevice ())
-            {
-            delete _scanner;
-            _scanner = 0;
-            }
-         }
+      else if (chooser.exec () == QDialog::Accepted)
+         _scanner = chooser.takeScanner ();
       if (_pscan)
          _pscan->scannerChanged (_scanner);
       if (_scanner)
@@ -1676,16 +1683,21 @@ void Mainwidget::selectScanner (void)
       _pscan = 0;
       }
 */
-   QScannerSetupDlg ssd(_scanner, 0);
+   /* SANE is started afresh to look for scanners, so the one in use goes
+      first. TODO: keep it if the choice is cancelled */
+   if (_scanner)
+      {
+      _scanner->close ();
+      _scanner->exitScanner ();
+      delete _scanner;
+      _scanner = nullptr;
+      }
 
-   /* TODO: tidy up this wierdness - it should be possible to cancel but
-      at present this casues a crash */
-   _scanner = 0;
-   ssd.show ();
-   ok = ssd.exec () == QDialog::Accepted;
+   ScannerChooser chooser;
 
+   ok = chooser.exec () == QDialog::Accepted;
    if (ok)
-      _scanner = ssd.scanner ();
+      _scanner = chooser.takeScanner ();
    if (_scanner && _scanner->isOpen ())
       {
       connectScanner ();
@@ -1699,8 +1711,6 @@ void Mainwidget::selectScanner (void)
       if (_pscan)
          delete _pscan;
       _pscan = 0;
-      ssd.uninitScanner();
-      _scanner = 0;
       }
    }
 

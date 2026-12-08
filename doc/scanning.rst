@@ -38,6 +38,16 @@ The first time Scan is pressed, Paperman asks which scanner to use, and
 remembers it after that. **Select scanner...** in the scan panel picks
 another.
 
+The window for choosing lists the scanner used last straight away, and
+looks for the others, which can take a few seconds when there are
+scanners on the network. A scanner can be chosen before the search is
+over; Paperman opens it once the search has finished. Untick **Include
+scanners on the network** to look only for those plugged into the
+computer, and press **Look again** after switching a scanner on. If no
+scanner is found, or the one chosen does not open, the window says so
+and stays open to try another. Each scanner opens with the settings it
+had when Paperman last closed.
+
 The scan panel
 --------------
 
