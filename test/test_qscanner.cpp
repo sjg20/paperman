@@ -2206,6 +2206,15 @@ void TestQscanner::testDeviceSettingsSave()
    QCOMPARE (keptSettings (device, "Last settings", &count)
              .value (SANE_NAME_SCAN_RESOLUTION), QString ("200"));
 
+   // each comes back by its name, and nothing for one not kept
+   QCOMPARE (DeviceSettings::load (device, DeviceSettings::last),
+             keptSettings (device, "Last settings", &count));
+   QCOMPARE (DeviceSettings::load (device, "Other")
+             .value (SANE_NAME_SCAN_RESOLUTION), QString ("300"));
+   QVERIFY (DeviceSettings::load (device, "Nosuch").isEmpty ());
+   QVERIFY (DeviceSettings::load ("Nosuch scanner", DeviceSettings::last)
+            .isEmpty ());
+
    // a file which is something else is left alone
    QFile f (DeviceSettings::path ());
 
@@ -2216,6 +2225,7 @@ void TestQscanner::testDeviceSettingsSave()
    QVERIFY (f.open (QIODevice::ReadOnly));
    QCOMPARE (f.readAll (), QByteArray ("<!DOCTYPE other>\n<other/>\n"));
    f.close ();
+   QVERIFY (DeviceSettings::load (device, DeviceSettings::last).isEmpty ());
 
    xmlConfig->setFilePath (old_path);
 }

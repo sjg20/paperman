@@ -24,6 +24,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 
 #pragma once
 
+#include <QMap>
 #include <QString>
 
 class QScanner;
@@ -51,5 +52,14 @@ QString path();
     \param name      what to keep them under
     \returns true if they were written */
 bool save(QScanner *scanner, const QString &name);
+
+/** the settings kept for a scanner under a name
+
+    \param device    the scanner's vendor and model, run together, as
+                     QScanner::deviceSettingsName() gives them
+    \param name      what they were kept under
+    \returns each setting's value by the setting's name, or nothing if
+             none are kept */
+QMap<QString, QString> load(const QString &device, const QString &name);
 
 }  // namespace DeviceSettings

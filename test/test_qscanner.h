@@ -121,7 +121,8 @@ private slots:
    //! Choosing a paper size sets the page and the window
    void testPaperSizeSelect();
 
-   //! A scanner's settings are kept under a name, in place of the last
+   //! A scanner's settings are kept under a name, in place of the last,
+   //! and come back by that name
    void testDeviceSettingsSave();
 
    //! A preset can keep and put back a setting the panel does not show
