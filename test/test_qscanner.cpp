@@ -453,9 +453,13 @@ void TestQscanner::testHoldWhileScanning()
    QVERIFY (scanner.isScanning ());
 
    // the back end is not told anything while it scans
+   int bright = scanner.findOption (SANE_NAME_BRIGHTNESS);
+
    scanner.setDpi (200);
    scanner.setFormat (QScanner::grey);
    scanner.setDpi (400);
+   if (bright != -1)
+      scanner.setOptionsByName ({{SANE_NAME_BRIGHTNESS, "10"}});
    QCOMPARE (scanner.xResolutionDpi (), 300);
    QCOMPARE (scanner.format (), QScanner::colour);
    QCOMPARE (done.size (), 0);
@@ -464,6 +468,8 @@ void TestQscanner::testHoldWhileScanning()
    scanner.cancel ();
    QCOMPARE (scanner.xResolutionDpi (), 400);
    QCOMPARE (scanner.format (), QScanner::grey);
+   if (bright != -1)
+      QCOMPARE (scanner.saneWordValue (bright), 10);
    QCOMPARE (done.size (), 1);
 
    // with nothing held, nothing more is said
