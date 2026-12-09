@@ -592,3 +592,75 @@ jobs:
         with:
           name: paperman-apk
           path: app/build/app/outputs/flutter-apk/app-release.apk
+
+  web:
+    name: Browser (WebAssembly) desktop
+    runs-on: ubuntu-24.04
+    env:
+      QT: 6.10.3
+      EMSDK_VERSION: 4.0.7   # the version Qt 6.10 is built with
+      TIFF: 4.7.0
+    steps:
+      - uses: actions/checkout@v4
+
+      # Qt for the browser, with the Qt for this machine which its tools
+      # run on
+      - uses: actions/cache@v4
+        id: qt
+        with:
+          path: ~/qt
+          key: qt-wasm-${{ env.QT }}
+
+      # The browser Qt's qmake is a script which runs the host's qmake by
+      # a path which is not where aqt puts it, so it is written afresh
+      - name: Fetch Qt for WebAssembly
+        if: steps.qt.outputs.cache-hit != 'true'
+        run: |
+          python3 -m pip install --break-system-packages -q aqtinstall
+          aqt install-qt -O ~/qt linux desktop $QT linux_gcc_64 -m qtscxml
+          aqt install-qt -O ~/qt all_os wasm $QT wasm_multithread -m qtscxml
+          cat > ~/qt/$QT/wasm_multithread/bin/qmake <<WRAP
+          #!/bin/sh
+          dir=\$(cd "\$(dirname "\$0")" && pwd)
+          exec $HOME/qt/$QT/gcc_64/bin/qmake6 -qtconf "\$dir/target_qt.conf" "\$@"
+          WRAP
+          chmod +x ~/qt/$QT/wasm_multithread/bin/qmake
+
+      - uses: actions/cache@v4
+        id: emsdk
+        with:
+          path: ~/emsdk
+          key: emsdk-${{ env.EMSDK_VERSION }}
+
+      - name: Fetch the Emscripten SDK
+        if: steps.emsdk.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git ~/emsdk
+          ~/emsdk/emsdk install $EMSDK_VERSION
+          ~/emsdk/emsdk activate $EMSDK_VERSION
+
+      # libtiff built for the browser, which the build script makes from
+      # its source when it is not there
+      - uses: actions/cache@v4
+        id: tiff
+        with:
+          path: ~/wasm-sysroot
+          key: tiff-wasm-${{ env.TIFF }}-emsdk-${{ env.EMSDK_VERSION }}
+
+      # from libtiff's own repository, as its download site is not always
+      # there
+      - name: Fetch libtiff's source
+        if: steps.tiff.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ninja-build
+          curl -fsSL https://gitlab.com/libtiff/libtiff/-/archive/v$TIFF/libtiff-v$TIFF.tar.gz |
+            tar xz
+          mv libtiff-v$TIFF tiff-$TIFF
+
+      - name: Build for the browser
+        run: |
+          source ~/emsdk/emsdk_env.sh
+          scripts/build_wasm.sh -q ~/qt/$QT/wasm_multithread \
+             -s ~/wasm-sysroot -t "$PWD/tiff-$TIFF" wasm-out
+          ls -l wasm-out/web

@@ -44,7 +44,9 @@ Then::
    scripts/build_wasm.sh -q <qt>/6.10.3/wasm_multithread \
        -t <tiff-source> <outdir>
 
-which leaves the files to serve in ``<outdir>/web``. Serve them with::
+which leaves the files to serve in ``<outdir>/web``. CI builds it this
+way for every change, in the "Browser (WebAssembly) desktop" job, so a
+change which breaks it is seen. Serve them with::
 
    paperman-server --web <outdir>/web <repository>
 
