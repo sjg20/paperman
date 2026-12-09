@@ -91,6 +91,10 @@ private slots:
    //! found on the stack's first page
    void testIndexOcrAnnotation();
 
+   //! a stack's title, author, keywords and notes are found, with its
+   //! first page
+   void testIndexDetails();
+
    //! an index built by an older version, which lacks text now found,
    //! is built again
    void testIndexVersion();

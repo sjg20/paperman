@@ -1701,16 +1701,17 @@ void TestOcrSearch::testRepoIndex()
 }
 
 
-/* Give a stack an OCR annotation, as the OCR button did before pages
-   kept their own words */
+/* Give a stack an annotation: by default the OCR one, as the OCR button
+   did before pages kept their own words */
 static void annotate(const QString &dir, const QString &fname,
-                     const QString &text)
+                     const QString &text,
+                     File::e_annot type = File::Annot_ocr)
 {
    Filemax max(dir, fname, nullptr);
    QHash<int, QString> updates;
 
    QVERIFY(!max.load());
-   updates[File::Annot_ocr] = text;
+   updates[type] = text;
    QVERIFY(!max.putAnnot(updates));
    QVERIFY(!max.flush());
 }
@@ -1749,6 +1750,43 @@ void TestOcrSearch::testIndexOcrAnnotation()
    QCOMPARE(found(index, "receipt"), QStringList({"b.max:0"}));
    QCOMPARE(found(index, "banana"), QStringList({"b.max:2"}));
    QCOMPARE(found(index, "apple"), QStringList({"c.max:0"}));
+}
+
+
+void TestOcrSearch::testIndexDetails()
+{
+   QTemporaryDir tmp;
+   QString dir = tmp.path() + "/";
+   for (const char *name : {"a.max", "b.max"})
+      QVERIFY(QFile::copy(testSrc + "/testfile.max", dir + name));
+
+   // each of the details is found, on the first page
+   annotate(dir, "a.max", "Council rates", File::Annot_title);
+   annotate(dir, "a.max", "Waimakariri", File::Annot_author);
+   annotate(dir, "a.max", "property", File::Annot_keywords);
+   annotate(dir, "a.max", "paid by direct debit", File::Annot_notes);
+
+   // notes which say what the page says are found once
+   annotate(dir, "b.max", "plum jam", File::Annot_notes);
+   {
+      Filemax b(dir, "b.max", nullptr);
+      QVERIFY(!b.load());
+      QVERIFY(!b.putPageOcr(0, pageSaying("plum jam")));
+   }
+
+   SearchIndex index;
+   QVERIFY(!index.init(dir));
+   QVERIFY(!index.sync(dir));
+   QCOMPARE(found(index, "council"), QStringList({"a.max:0"}));
+   QCOMPARE(found(index, "waimakariri"), QStringList({"a.max:0"}));
+   QCOMPARE(found(index, "property"), QStringList({"a.max:0"}));
+   QCOMPARE(found(index, "direct debit"), QStringList({"a.max:0"}));
+   QCOMPARE(found(index, "plum"), QStringList({"b.max:0"}));
+
+   // a change to the notes is found once the stack is synced again
+   annotate(dir, "b.max", "apricot", File::Annot_notes);
+   QVERIFY(!index.syncStack(dir + "b.max"));
+   QCOMPARE(found(index, "apricot"), QStringList({"b.max:0"}));
 }
 
 
