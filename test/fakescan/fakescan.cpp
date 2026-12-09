@@ -418,6 +418,9 @@ static void init_options (Scanner *s)
       opt->constraint.range = e.range;
       }
 
+   // the scanner can choose the brightness itself, see FAKESCAN_AUTO_BRIGHTNESS
+   s->opt [OPT_BRIGHTNESS].cap |= SANE_CAP_AUTOMATIC;
+
    // the names, titles and descriptions the fujitsu back end gives
    opt = &s->opt [OPT_ADVANCED_GROUP];
    opt->name = SANE_NAME_ADVANCED;
@@ -1554,6 +1557,19 @@ EXPORT SANE_Status sane_fakefujitsu_control_option (SANE_Handle handle,
          if (status == SANE_STATUS_GOOD)
             note (QString ("set %1").arg (opt->name));
          return status;
+
+      case SANE_ACTION_SET_AUTO:
+         if (s->state != Scanner::IDLE)
+            return SANE_STATUS_DEVICE_BUSY;
+         if (!(opt->cap & SANE_CAP_AUTOMATIC)
+             || !SANE_OPTION_IS_ACTIVE (opt->cap))
+            return SANE_STATUS_INVAL;
+
+         // the brightness is the one the scanner chooses
+         if (option == OPT_BRIGHTNESS)
+            s->brightness = FAKESCAN_AUTO_BRIGHTNESS;
+         note (QString ("auto %1").arg (opt->name));
+         return SANE_STATUS_GOOD;
 
       default:
          return SANE_STATUS_INVAL;

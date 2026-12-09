@@ -1064,7 +1064,8 @@ SANE_Status QScanner::setOption(int num,void* v,bool automatic)
 //know...
   stype = getOptionType(num);
   pval = v;
-  if(getConstraintType(num) == SANE_CONSTRAINT_RANGE)
+  // a button, or the scanner choosing the value itself, gives no value
+  if(v && getConstraintType(num) == SANE_CONSTRAINT_RANGE)
   {
     if((stype == SANE_TYPE_INT) &&
        (optionValueSize(num) == sizeof(SANE_Int)))
@@ -1600,9 +1601,6 @@ bool QScanner::cancelled()
 {
   return mCancelled;
 }
-/** Returns true, if SANE_CAP_AUTOMATIC is
-set for option num. This means, that the backend
-is able to choose an option value automatically. */
 /**  */
 bool QScanner::isReadOnly(int num)
 {
@@ -2279,6 +2277,25 @@ void QScanner::pressButton (int opt)
    if (deferWhileScanning ([this, opt] { pressButton (opt); }))
       return;
    setOption (opt, nullptr);
+}
+
+
+bool QScanner::automaticOption (int opt)
+{
+   const SANE_Option_Descriptor *desc;
+
+   if (opt < 0 || !mDeviceHandle)
+      return false;
+   desc = do_sane_get_option_descriptor (mDeviceHandle, opt);
+   return desc && (desc->cap & SANE_CAP_AUTOMATIC);
+}
+
+
+void QScanner::setAuto (int opt)
+{
+   if (deferWhileScanning ([this, opt] { setAuto (opt); }))
+      return;
+   setOption (opt, nullptr, true);
 }
 
 

@@ -354,6 +354,15 @@ current settings. */
   /** press a button option, after the scan if one is going */
   void pressButton (int opt);
 
+  /** true if the scanner can choose an option's value itself, which
+      SANE calls SANE_CAP_AUTOMATIC */
+  bool automaticOption (int opt);
+
+  /** have the scanner choose an option's value itself, after the scan
+      if one is going. SANE cannot say afterwards whether an option was
+      chosen this way, only what its value is */
+  void setAuto (int opt);
+
   /** Is this option a transport knob, which QScanner sets for itself
       (the read chunk size) rather than a scan setting? Such options are
       not saved with a device's settings nor restored from them: a saved

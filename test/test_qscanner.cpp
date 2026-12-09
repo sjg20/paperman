@@ -2443,6 +2443,39 @@ void TestQscanner::testOptionsRevert()
 }
 
 
+/* The scanner chooses a setting it can choose itself, once any scan is
+   over */
+void TestQscanner::testScannerAuto()
+{
+   QScanner scanner;
+
+   if (!Fakescan::available ())
+      QSKIP ("needs the fake scanner, which chooses its own brightness");
+   if (!openForOptions (scanner))
+      QSKIP (NO_SCANNER);
+
+   int bright = scanner.findOption (SANE_NAME_BRIGHTNESS);
+
+   QVERIFY (scanner.automaticOption (bright));
+   QVERIFY (!scanner.automaticOption (scanner.findOption (
+                                          SANE_NAME_CONTRAST)));
+   QVERIFY (!scanner.automaticOption (-1));
+
+   scanner.setWord (bright, 40);
+   scanner.setAuto (bright);
+   QCOMPARE (scanner.saneWordValue (bright), FAKESCAN_AUTO_BRIGHTNESS);
+
+   // during a scan it is done once the scan is over
+   scanner.setWord (bright, 40);
+   loadLetter ();
+   QCOMPARE (scanner.start (), SANE_STATUS_GOOD);
+   scanner.setAuto (bright);
+   QCOMPARE (scanner.saneWordValue (bright), 40);
+   scanner.cancel ();
+   QCOMPARE (scanner.saneWordValue (bright), FAKESCAN_AUTO_BRIGHTNESS);
+}
+
+
 void TestQscanner::testOptionsWhileScanning()
 {
    QScanner scanner;

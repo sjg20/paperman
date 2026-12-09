@@ -33,6 +33,10 @@ extern "C" {
 #define FAKESCAN_BACKEND  "fakefujitsu"
 #define FAKESCAN_DEVICE   FAKESCAN_BACKEND ":fi-8170:00001"
 
+/* the brightness the scanner chooses when asked to choose it itself, the
+   one setting it can choose */
+#define FAKESCAN_AUTO_BRIGHTNESS  12
+
 /** a sheet of paper, as it goes into the hopper */
 struct fakescan_sheet
    {
