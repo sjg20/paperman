@@ -83,8 +83,9 @@ for what a browser lacks:
        path it has for a program which is not installed. This covers
        text reading, mail, the assistant's command and ``exiftool``
    * - PDF libraries
-     - Leaves PDF stacks out (``CONFIG_no_pdf``): they are listed, but
-       cannot be opened
+     - Reads a PDF as the server draws it (``CONFIG_no_pdf``): each page
+       comes as a ``.max`` stack of one page, as a ``.max`` stack's pages
+       do, so a PDF is shown as pictures of its pages
    * - Folders of papers
      - Shows the server's papers when it starts, and hides **Add
        repository**
@@ -98,7 +99,8 @@ What works
 Tried in Chrome, against a server on the same computer:
 
 - the window, menus, toolbars and dialogs
-- showing the server's folders, stacks, thumbnails and ``.max`` pages
+- showing the server's folders, stacks, thumbnails, ``.max`` pages and
+  PDF pages
 - renaming a stack
 
 Not yet tried: most other changes to stacks, searching, logging in to a
@@ -106,9 +108,6 @@ server with users, and other browsers.
 
 Known not to work:
 
-- **PDF stacks** cannot be opened. The server would need to draw their
-  pages, as it does for ``.max`` stacks, or the PDF libraries be built
-  for the browser
 - **Reading text** from the page: the server has to do it
   (``--read-pages``, or the **OCR** button, which asks the server)
 - **Scanning**. A scanner could be reached either through the server it
