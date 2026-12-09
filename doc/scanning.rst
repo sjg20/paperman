@@ -133,8 +133,10 @@ Advanced...
    A setting changed from the scanner's default has its name in bold.
    **Revert** puts back the settings as they were when the window was
    opened, and **Scanner defaults** those the scanner started with. A
-   change made during a scan is made once the scan is over. Lists of
-   values, such as gamma tables, are shown but cannot be changed here.
+   setting the scanner can choose for itself has an **Auto** button,
+   which has it choose; the setting then shows what it chose. A change
+   made during a scan is made once the scan is over. Lists of values,
+   such as gamma tables, are shown but cannot be changed here.
 
 While a scan runs
 -----------------

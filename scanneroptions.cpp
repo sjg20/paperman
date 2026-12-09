@@ -34,6 +34,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include <QLineEdit>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QSettings>
 #include <QShowEvent>
 #include <QSlider>
@@ -69,12 +70,12 @@ ScannerOptions::ScannerOptions(QScanner *scanner, QWidget *parent)
    connect(_find, &QLineEdit::textChanged, this, &ScannerOptions::setFilter);
    top->addWidget(_find);
 
-   QScrollArea *scroll = new QScrollArea(this);
-   scroll->setWidgetResizable(true);
-   _content = new QWidget(scroll);
+   _scroll = new QScrollArea(this);
+   _scroll->setWidgetResizable(true);
+   _content = new QWidget(_scroll);
    _layout = new QVBoxLayout(_content);
-   scroll->setWidget(_content);
-   top->addWidget(scroll, 1);
+   _scroll->setWidget(_content);
+   top->addWidget(_scroll, 1);
 
    _help = new QLabel(this);
    _help->setWordWrap(true);
@@ -214,6 +215,11 @@ void ScannerOptions::build()
          spin = qMax(spin, row->dspin->sizeHint().width());
       unit = qMax(unit, row->unit->sizeHint().width());
    }
+   int autos = 0;
+
+   for (const Row *row : _rows)
+      if (row->autoButton)
+         autos = qMax(autos, row->autoButton->sizeHint().width());
    for (Row *row : _rows)
    {
       row->label->setMinimumWidth(width);
@@ -223,7 +229,38 @@ void ScannerOptions::build()
          row->dspin->setMinimumWidth(spin);
       if (row->slider || row->spin || row->dspin)
          row->unit->setMinimumWidth(unit);
+      if (row->autoButton)
+         row->autoButton->setMinimumWidth(autos);
+      else if (autos && row->kind != Button)
+         row->autoSlot->setFixedWidth(autos);
+      else
+         row->autoSlot->hide();
    }
+
+   fitWidth();
+}
+
+
+void ScannerOptions::fitWidth()
+{
+   int width = 0;
+
+   /* every row, whether shown or not, as a group may be opened or the
+      finding change at any time */
+   for (const Row *row : _rows)
+   {
+      QMargins in = row->group->rows->contentsMargins();
+
+      width = qMax(width, row->widget->minimumSizeHint().width()
+                          + in.left() + in.right());
+   }
+   width += _layout->contentsMargins().left()
+            + _layout->contentsMargins().right();
+
+   /* keep the window wide enough for the rows, which some styles make
+      wider than others, so that they never need scrolling sideways */
+   _scroll->setMinimumWidth(width + 2 * _scroll->frameWidth()
+                            + _scroll->verticalScrollBar()->sizeHint().width());
 }
 
 
@@ -358,6 +395,24 @@ void ScannerOptions::addRow(Group *group, int opt)
    lay->addWidget(row->unit);
    if (!row->spin && !row->dspin && row->unit->text().isEmpty())
       row->unit->hide();
+
+   /* a setting the scanner can choose itself has a button for that, and
+      the others a space, so that the controls line up */
+   if (row->kind != Button && row->kind != Shown
+       && _scanner->automaticOption(opt))
+   {
+      row->autoButton = new QToolButton(row->widget);
+      row->autoButton->setText(tr("Auto"));
+      row->autoButton->setToolTip(tr("Let the scanner choose this setting"));
+      connect(row->autoButton, &QToolButton::clicked, this,
+              [this, row] { chooseAuto(*row); });
+      row->autoSlot = row->autoButton;
+   }
+   else
+   {
+      row->autoSlot = new QWidget(row->widget);
+   }
+   lay->addWidget(row->autoSlot);
 
    row->widget->installEventFilter(this);
    for (QWidget *child : row->widget->findChildren<QWidget *>())
@@ -831,7 +886,21 @@ void ScannerOptions::apply(Row &row)
    case Shown:
       return;
    }
+   applied();
+}
 
+
+void ScannerOptions::chooseAuto(Row &row)
+{
+   if (_updating)
+      return;
+   _scanner->setAuto(row.opt);
+   applied();
+}
+
+
+void ScannerOptions::applied()
+{
    if (_scanner->isScanning())
    {
       _status->setText(tr("The scanner takes the change once the scan "
