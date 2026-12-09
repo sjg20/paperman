@@ -1,9 +1,72 @@
 #include <QtTest/QtTest>
+#include <QCheckBox>
+#include <QPlainTextEdit>
 #include <QProcess>
+#include <QSignalSpy>
+#include <QTcpServer>
+#include <QTcpSocket>
 
+#include "../crashdialog.h"
 #include "../crashreport.h"
+#include "../crashsend.h"
 
 #include "test_crashreport.h"
+
+/** A web server standing in for the website, which takes each report and
+    answers as told */
+class ReportSite : public QTcpServer
+{
+public:
+   ReportSite(const QByteArray &status, const QByteArray &answer)
+      : _status(status), _answer(answer)
+   {
+      listen(QHostAddress::LocalHost);
+      connect(this, &QTcpServer::newConnection, this, &ReportSite::take);
+   }
+
+   QUrl url() const
+   {
+      return QUrl(QString("http://127.0.0.1:%1/crash-report")
+                  .arg(serverPort()));
+   }
+
+   QList<QByteArray> bodies;  //!< the body of each request
+
+private:
+   void take()
+   {
+      QTcpSocket *sock = nextPendingConnection();
+      QByteArray *got = new QByteArray;
+
+      connect(sock, &QTcpSocket::readyRead, sock, [this, sock, got]() {
+         *got += sock->readAll();
+
+         // wait for the whole body, as the headers say how long it is
+         int end = got->indexOf("\r\n\r\n");
+         if (end < 0)
+            return;
+         QByteArray head = got->left(end).toLower();
+         int at = head.indexOf("content-length:");
+         qint64 len = at < 0 ? 0 : head.mid(at + 15).split('\r').value(0)
+                                        .trimmed().toLongLong();
+         if (got->size() < end + 4 + len)
+            return;
+         bodies << got->mid(end + 4, len);
+         sock->write("HTTP/1.1 " + _status + "\r\n"
+                     "Content-Type: text/plain\r\n"
+                     "Content-Length: " + QByteArray::number(_answer.size())
+                     + "\r\nConnection: close\r\n\r\n" + _answer);
+         sock->disconnectFromHost();
+      });
+      connect(sock, &QTcpSocket::disconnected, sock, [sock, got]() {
+         delete got;
+         sock->deleteLater();
+      });
+   }
+
+   QByteArray _status;
+   QByteArray _answer;
+};
 
 /** run the program, told to crash in a way, and get the report it writes
 
@@ -62,6 +125,11 @@ static QByteArray module()
 {
    return QFileInfo(QCoreApplication::applicationFilePath()).fileName()
       .toUtf8() + "+0x";
+}
+
+void TestCrashReport::init()
+{
+   CrashDialog::setEnabled(true);
 }
 
 void TestCrashReport::testBadAddress()
@@ -174,4 +242,163 @@ void TestCrashReport::testPendingDone()
    QVERIFY(!QFile::exists(dir + "/crash-20261201-100000-1.done"));
    QVERIFY(!QFile::exists(dir + "/crash-20261201-100000-1.dmp"));
    QCOMPARE(CrashReport::pending(dir), QStringList({newer}));
+}
+
+void TestCrashReport::testSend()
+{
+   QTemporaryDir tmp;
+   ReportSite site("200 OK", "ok r1234\n");
+   QString first = fakeReport(tmp.path(), "crash-20261201-100000-1", 100,
+                              true);
+   QString second = fakeReport(tmp.path(), "crash-20261202-100000-2", 10,
+                               true);
+
+   // the text only
+   {
+      CrashSend send;
+      QSignalSpy done(&send, &CrashSend::done);
+
+      send.setUrl(site.url());
+      send.send({second}, false);
+      QVERIFY(done.wait(10000));
+      QCOMPARE(done[0][0].toBool(), true);
+      QCOMPARE(send.refs(), QStringList({"r1234"}));
+      QCOMPARE(site.bodies.size(), 1);
+      QVERIFY(site.bodies[0].contains("crash-20261202-100000-2"));
+      QVERIFY(site.bodies[0].contains("name=\"report\""));
+      QVERIFY(!site.bodies[0].contains("name=\"dump\""));
+      QVERIFY(!site.bodies[0].contains("DDDD"));
+      QCOMPARE(CrashReport::pending(tmp.path()), QStringList({first}));
+   }
+
+   // with the minidump
+   {
+      CrashSend send;
+      QSignalSpy done(&send, &CrashSend::done);
+
+      send.setUrl(site.url());
+      send.send({first}, true);
+      QVERIFY(done.wait(10000));
+      QCOMPARE(done[0][0].toBool(), true);
+      QCOMPARE(site.bodies.size(), 2);
+      QVERIFY(site.bodies[1].contains("name=\"dump\""));
+      QVERIFY(site.bodies[1].contains(QByteArray(2048, 'D')));
+      QVERIFY(CrashReport::pending(tmp.path()).isEmpty());
+   }
+}
+
+void TestCrashReport::testSendFails()
+{
+   QTemporaryDir tmp;
+   ReportSite site("500 Internal Server Error", "broken");
+   QString report = fakeReport(tmp.path(), "crash-20261201-100000-1", 100);
+   CrashSend send;
+   QSignalSpy done(&send, &CrashSend::done);
+
+   send.setUrl(site.url());
+   send.send({report}, false);
+   QVERIFY(done.wait(10000));
+   QCOMPARE(done[0][0].toBool(), false);
+   QVERIFY(!done[0][1].toString().isEmpty());
+   QCOMPARE(CrashReport::pending(tmp.path()), QStringList({report}));
+
+   // a site which answers but not as the website does is no better
+   ReportSite odd("200 OK", "<html>hello</html>");
+   QSignalSpy done2(&send, &CrashSend::done);
+
+   send.setUrl(odd.url());
+   send.send({report}, false);
+   QVERIFY(done2.wait(10000));
+   QCOMPARE(done2[0][0].toBool(), false);
+   QCOMPARE(CrashReport::pending(tmp.path()), QStringList({report}));
+}
+
+void TestCrashReport::testDialog()
+{
+   QTemporaryDir tmp;
+   ReportSite site("200 OK", "ok r42\n");
+   QString first = fakeReport(tmp.path(), "crash-20261201-100000-1", 100,
+                              true);
+   QString second = fakeReport(tmp.path(), "crash-20261202-100000-2", 10);
+
+   // both reports are shown, exactly as they would be sent
+   {
+      CrashDialog dlg({second, first});
+      QPlainTextEdit *text = dlg.findChild<QPlainTextEdit *>();
+
+      QVERIFY(text);
+      QVERIFY(text->toPlainText().contains("crash-20261201-100000-1"));
+      QVERIFY(text->toPlainText().contains("crash-20261202-100000-2"));
+
+      // one has a minidump, which is not sent unless asked for
+      QVERIFY(dlg.offersDump());
+
+      // a picture of the window, to look at
+      if (getenv("DUMP_PNG")) {
+         dlg.show();
+         QVERIFY(QTest::qWaitForWindowExposed(&dlg));
+         dlg.grab().save(getenv("DUMP_PNG"));
+      }
+      dlg.crashSend()->setUrl(site.url());
+
+      QSignalSpy done(&dlg, &CrashDialog::sendDone);
+      dlg.sendReports();
+      QVERIFY(done.wait(10000));
+      QCOMPARE(done[0][0].toBool(), true);
+      QCOMPARE(site.bodies.size(), 2);
+      QVERIFY(!site.bodies[0].contains("name=\"dump\""));
+      QVERIFY(!site.bodies[1].contains("name=\"dump\""));
+      QVERIFY2(dlg.status().contains("r42, r42"), qPrintable(dlg.status()));
+      QVERIFY(CrashReport::pending(tmp.path()).isEmpty());
+   }
+
+   // without a minidump there is no box for it, and Don't send keeps the
+   // report from being offered again
+   QString third = fakeReport(tmp.path(), "crash-20261203-100000-3", 5);
+   {
+      CrashDialog dlg({third});
+
+      QVERIFY(!dlg.offersDump());
+      dlg.dontSend();
+      QCOMPARE(site.bodies.size(), 2);
+      QVERIFY(CrashReport::pending(tmp.path()).isEmpty());
+      QVERIFY(CrashDialog::enabled());
+   }
+}
+
+void TestCrashReport::testNeverAsk()
+{
+   QTemporaryDir tmp;
+   QString report = fakeReport(tmp.path(), "crash-20261201-100000-1", 100);
+   QByteArray old = qgetenv("PAPERMAN_CRASH_DIR");
+
+   qputenv("PAPERMAN_CRASH_DIR", tmp.path().toUtf8());
+
+   // offered at first
+   CrashDialog *dlg = CrashDialog::offer(nullptr);
+   QVERIFY(dlg);
+
+   // ticking the box and not sending turns it off
+   QList<QCheckBox *> boxes = dlg->findChildren<QCheckBox *>();
+   QCheckBox *never = nullptr;
+   for (QCheckBox *box : boxes)
+      if (box->text().contains("again"))
+         never = box;
+   QVERIFY(never);
+   never->setChecked(true);
+   dlg->dontSend();
+   QVERIFY(!CrashDialog::enabled());
+
+   fakeReport(tmp.path(), "crash-20261202-100000-2", 10);
+   QVERIFY(!CrashDialog::offer(nullptr));
+
+   CrashDialog::setEnabled(true);
+   dlg = CrashDialog::offer(nullptr);
+   QVERIFY(dlg);
+   dlg->close();
+
+   if (old.isNull())
+      qunsetenv("PAPERMAN_CRASH_DIR");
+   else
+      qputenv("PAPERMAN_CRASH_DIR", old);
 }

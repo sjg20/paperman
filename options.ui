@@ -364,7 +364,7 @@ file to attach, or with Gmail in your web browser, pasting the file in</string>
      </widget>
      <widget class="QWidget" name="updates">
       <attribute name="title">
-       <string>Updates</string>
+       <string>Updates and reports</string>
       </attribute>
       <layout class="QVBoxLayout" name="verticalLayout_updates">
        <item>
@@ -378,6 +378,23 @@ file to attach, or with Gmail in your web browser, pasting the file in</string>
         <widget class="QLabel" name="checkUpdatesNote">
          <property name="text">
           <string>Paperman asks getpaperman.com for the latest version, sending only the version in use, the operating system, the processor and the kind of package. Nothing identifies you or your papers.</string>
+         </property>
+         <property name="wordWrap">
+          <bool>true</bool>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QCheckBox" name="offerCrashReports">
+         <property name="text">
+          <string>Offer to send a report after Paperman crashes</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QLabel" name="offerCrashReportsNote">
+         <property name="text">
+          <string>When Paperman or Paperman Viewer crashes, it notes where. The next time it starts, it shows you the report and asks whether to send it to getpaperman.com. Nothing is sent unless you say so.</string>
          </property>
          <property name="wordWrap">
           <bool>true</bool>

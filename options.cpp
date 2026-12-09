@@ -31,6 +31,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include "ocrreader.h"
 #include "options.h"
 #include "assistant.h"
+#include "crashdialog.h"
 #include "updatecheck.h"
 
 #include <qvariant.h>
@@ -139,6 +140,7 @@ void Options::init()
    appearance->setCurrentIndex (Appearance::mode ());
 
    checkUpdates->setChecked (UpdateCheck::enabled ());
+   offerCrashReports->setChecked (CrashDialog::enabled ());
 
    assistantEnable->setChecked (Assistant::enabled ());
    assistantCommand->setText (Assistant::command ());
@@ -179,6 +181,7 @@ void Options::ok_clicked()
       Appearance::setMode ((Appearance::e_mode)appearance->currentIndex ());
 
    UpdateCheck::setEnabled (checkUpdates->isChecked ());
+   CrashDialog::setEnabled (offerCrashReports->isChecked ());
 
    Assistant::setEnabled (assistantEnable->isChecked ());
    Assistant::setCommand (assistantCommand->text ());

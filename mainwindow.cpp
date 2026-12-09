@@ -85,6 +85,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include "ocrreader.h"
 #include "pagewidget.h"
 #include "qscanner.h"
+#include "crashdialog.h"
 #include "updatecheck.h"
 #include "utils.h"
 #include "qxmlconfig.h"
@@ -507,6 +508,9 @@ void Mainwindow::runGui(QApplication& app, QStringList args,
 
     connect(check, &UpdateCheck::newer, me, &Mainwindow::newerVersion);
     check->start();
+
+    // offer to send the reports of any crashes since the user was asked
+    QTimer::singleShot(0, me, [me]() { CrashDialog::offer(me); });
 
     // once the window is up, as opening the scanner takes a while
     QTimer::singleShot(0, me, [me]() { me->_main->reopenPscan(); });
