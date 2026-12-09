@@ -137,6 +137,9 @@ private slots:
    //! The option window marks changed settings and puts them back
    void testOptionsRevert();
 
+   //! The scanner chooses a setting it can choose itself
+   void testScannerAuto();
+
    //! A change in the option window during a scan waits for its end
    void testOptionsWhileScanning();
 };
