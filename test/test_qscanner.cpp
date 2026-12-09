@@ -8,6 +8,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QSpinBox>
+#include <QToolButton>
 #include "utils.h"
 #include "mainwindow.h"
 #include "desktopwidget.h"
@@ -331,10 +332,10 @@ void TestQscanner::testOptionDialogLayout()
       }
    QScrollArea *sa = dlg.findChild<QScrollArea *> ();
    QVERIFY (sa && sa->widget ());
-   QVERIFY2 (sa->widget ()->width () <= sa->viewport ()->width (),
-             qPrintable (QString ("content %1 wide, viewport %2")
-                         .arg (sa->widget ()->width ())
-                         .arg (sa->viewport ()->width ())));
+   QTRY_VERIFY2 (sa->widget ()->width () <= sa->viewport ()->width (),
+                 qPrintable (QString ("content %1 wide, viewport %2")
+                             .arg (sa->widget ()->width ())
+                             .arg (sa->viewport ()->width ())));
    QSettings ().remove ("scanneroptions");
 }
 
@@ -2473,6 +2474,44 @@ void TestQscanner::testScannerAuto()
    QCOMPARE (scanner.saneWordValue (bright), 40);
    scanner.cancel ();
    QCOMPARE (scanner.saneWordValue (bright), FAKESCAN_AUTO_BRIGHTNESS);
+}
+
+
+/* A setting the scanner can choose itself has a button to have it do so,
+   with a space in the other rows so that they line up */
+void TestQscanner::testOptionsAuto()
+{
+   QScanner scanner;
+
+   if (!Fakescan::available ())
+      QSKIP ("needs the fake scanner, which chooses its own brightness");
+   if (!openForOptions (scanner))
+      QSKIP (NO_SCANNER);
+
+   ScannerOptions dlg (&scanner, 0);
+   dlg.show ();
+   QVERIFY (QTest::qWaitForWindowExposed (&dlg));
+
+   QToolButton *autob = dlg.rowFor (SANE_NAME_BRIGHTNESS)
+                           ->findChild<QToolButton *> ();
+   QSpinBox *spin = qobject_cast<QSpinBox *> (
+      dlg.editorFor (SANE_NAME_BRIGHTNESS));
+   QSpinBox *contrast = qobject_cast<QSpinBox *> (
+      dlg.editorFor (SANE_NAME_CONTRAST));
+
+   QVERIFY (autob && spin && contrast);
+   QCOMPARE (autob->text (), QString ("Auto"));
+   QVERIFY (!dlg.rowFor (SANE_NAME_CONTRAST)->findChild<QToolButton *> ());
+   QTRY_COMPARE (contrast->mapTo (&dlg, QPoint ()).x (),
+                 spin->mapTo (&dlg, QPoint ()).x ());
+
+   // the scanner chooses, and the window shows what it chose
+   spin->setValue (40);
+   autob->click ();
+   QCOMPARE (scanner.saneWordValue (scanner.findOption (
+                                       SANE_NAME_BRIGHTNESS)),
+             FAKESCAN_AUTO_BRIGHTNESS);
+   QCOMPARE (spin->value (), FAKESCAN_AUTO_BRIGHTNESS);
 }
 
 

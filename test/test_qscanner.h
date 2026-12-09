@@ -140,6 +140,10 @@ private slots:
    //! The scanner chooses a setting it can choose itself
    void testScannerAuto();
 
+   //! A setting the scanner can choose itself has a button to have it
+   //! choose
+   void testOptionsAuto();
+
    //! A change in the option window during a scan waits for its end
    void testOptionsWhileScanning();
 };

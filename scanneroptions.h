@@ -36,6 +36,7 @@ class QLabel;
 class QLineEdit;
 class QPushButton;
 class QScanner;
+class QScrollArea;
 class QSlider;
 class QSpinBox;
 class QToolButton;
@@ -128,6 +129,8 @@ private:
       QLineEdit *edit = nullptr;
       QPushButton *button = nullptr;
       QLabel *value = nullptr;
+      QToolButton *autoButton = nullptr;  // has the scanner choose it
+      QWidget *autoSlot = nullptr;        // that button, or a space for it
       QString help;              // the description, for the help box
       QString search;            // what the find box looks through
    };
@@ -153,6 +156,15 @@ private:
    void updateVisible();
    void updateButtons();
    void apply(Row &row);
+
+   //! keep the window wide enough for every row
+   void fitWidth();
+
+   //! have the scanner choose a row's setting itself
+   void chooseAuto(Row &row);
+
+   //! the scanner has a new setting: show what it did with it
+   void applied();
    void showHelp(const Row &row);
    void openGroup(Group *group, bool open);
    QString formatWord(int opt, int value) const;
@@ -164,6 +176,7 @@ private:
    QScanner *_scanner;
    QList<Row *> _rows;
    QList<Group *> _groups;
+   QScrollArea *_scroll;
    QWidget *_content;
    QVBoxLayout *_layout;
    QLineEdit *_find;
