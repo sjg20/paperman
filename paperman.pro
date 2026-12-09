@@ -174,6 +174,8 @@ HEADERS += desktopwidget.h \
  iostats.h \
  updatecheck.h \
  crashreport.h \
+ crashsend.h \
+ crashdialog.h \
  assistant.h \
  splitdialog.h \
  mailer.h \
@@ -261,6 +263,8 @@ SOURCES += desktopwidget.cpp \
  iostats.cpp \
  updatecheck.cpp \
  crashreport.cpp \
+ crashsend.cpp \
+ crashdialog.cpp \
  assistant.cpp \
  splitdialog.cpp \
  mailer.cpp \

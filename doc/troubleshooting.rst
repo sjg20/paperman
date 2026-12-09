@@ -94,6 +94,36 @@ see where Paperman looks for it, and see the server's own
 the news of changes made by others has stopped arriving. Click the light
 for the details (see :doc:`network`).
 
+When Paperman crashes
+---------------------
+
+If Paperman or Paperman Viewer crashes, it notes where it stopped. The
+next time it starts, it says so and shows the report, exactly as it would
+be sent:
+
+- **Send** sends it to getpaperman.com, which answers with a reference.
+  Quote that if you report the problem, so that the two can be matched
+- **Don't send** sends nothing; the report is not offered again
+
+The report gives the version of Paperman and of Qt, the operating system,
+what went wrong and where, as places in the program, and the last few
+warnings Paperman gave, which may name a file. It holds nothing from your
+documents, and nothing which identifies you or your machine.
+
+On Windows there is also a memory dump, which helps find the cause. It is
+only sent if you tick the box for it, since it holds some of what
+Paperman had in memory, which may include parts of the documents that
+were open.
+
+Tick **Do not ask about this again** to stop being asked. To be asked
+again, turn on *Offer to send a report after Paperman crashes* under
+**Updates and reports** in the options.
+
+The reports are kept in a ``paperman/crashes`` folder in your data
+folder: ``~/.local/share`` on Linux, ``~/Library/Application Support`` on
+macOS and ``%LOCALAPPDATA%`` on Windows. Each one which has been dealt
+with ends in ``.done``; the last five are kept.
+
 Reporting a problem
 -------------------
 
