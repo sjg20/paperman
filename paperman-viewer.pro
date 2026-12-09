@@ -7,7 +7,7 @@
 TEMPLATE = app
 TARGET = paperman-viewer
 LANGUAGE = C++
-QT += widgets printsupport svg concurrent
+QT += widgets printsupport svg concurrent network
 
 CONFIG += qt warn_on
 CONFIG -= app_bundle
@@ -41,6 +41,9 @@ HEADERS += viewerdoc.h \
     svgicon.h \
     backgroundwork.h \
     config.h \
+    crashdialog.h \
+    crashreport.h \
+    crashsend.h \
     epeglite.h \
     err.h \
     file.h \
@@ -61,6 +64,9 @@ HEADERS += viewerdoc.h \
     zipentry_p.h
 
 SOURCES += paperman-viewer.cpp \
+    crashdialog.cpp \
+    crashreport.cpp \
+    crashsend.cpp \
     viewerdoc.cpp \
     viewerpages.cpp \
     viewerwindow.cpp \

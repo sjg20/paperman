@@ -24,14 +24,20 @@ License: GPL-2
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QFileInfo>
+#include <QTimer>
 
 #include "config.h"
+#include "crashdialog.h"
+#include "crashreport.h"
 #include "viewerpages.h"
 #include "viewerwindow.h"
 
 int main (int argc, char *argv[])
    {
    QApplication app (argc, argv);
+
+   // write a report if the viewer crashes, as Paperman does
+   CrashReport::install ("paperman-viewer");
 
    QCoreApplication::setOrganizationName ("paperman");
    QCoreApplication::setApplicationName ("paperman-viewer");
@@ -71,6 +77,9 @@ int main (int argc, char *argv[])
       if (!win->path ().isEmpty () && page > 0)
          win->pages ()->goToPage (page);
       }
+
+   // offer to send the reports of any crashes since the user was asked
+   QTimer::singleShot (0, &app, [] () { CrashDialog::offer (nullptr); });
 
    return app.exec ();
    }
