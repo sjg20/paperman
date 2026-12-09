@@ -3527,6 +3527,72 @@ void TestSearchServer::testInfoTextHasWords()
     backend.invalidatePageDir(repo, "testfile.max");
 }
 
+/* A PDF comes a page at a time too, each page drawn by the server, for
+   a client which cannot draw a PDF itself */
+void TestSearchServer::testRemotePdfPages()
+{
+    QTemporaryDir tmpDir;
+    QVERIFY(tmpDir.isValid());
+    QString repo = QFileInfo(tmpDir.path()).fileName();
+    QVERIFY(copyTestFile("testpdf.pdf", tmpDir.path()) > 0);
+
+    SearchServer server(tmpDir.path(), PORT);
+    QVERIFY(server.start());
+    QTest::qWait(100);
+    auto stop = qScopeGuard([&] { server.stop(); });
+
+    RemoteBackend backend(QUrl(QString("http://localhost:%1").arg(PORT)));
+    QVERIFY(!backend.serverId().isEmpty());
+    QVERIFY(backend.hasPageRoutes());
+    backend.invalidatePageDir(repo, "testpdf.pdf");
+
+    File *src = File::createFile(tmpDir.path() + "/", "testpdf.pdf", nullptr,
+                                 File::Type_pdf);
+    auto drop = qScopeGuard([src] { delete src; });
+    QVERIFY(src->load() == nullptr);
+    QVERIFY(src->pagecount() > 1);
+
+    QString dir = backend.fetchStackInfo(repo, "testpdf.pdf");
+    QVERIFY2(!dir.isEmpty(), qPrintable(backend.lastError()));
+
+    // the page is a one-page max stack, drawn as the PDF's page is
+    QString p2 = backend.fetchPage(repo, "testpdf.pdf", 2);
+    QVERIFY2(!p2.isEmpty(), qPrintable(backend.lastError()));
+    {
+        Filemax one(dir + "/", "page-2.max", nullptr);
+        QVERIFY(one.load() == nullptr);
+        QCOMPARE(one.pagecount(), 1);
+    }
+
+    /* a sparse stack over the directory has the PDF's pages, and the one
+       here is the size the PDF's page is drawn at */
+    Filemax sp(tmpDir.path() + "/", "sparse.max", nullptr);
+    sp.setPageDir(dir);
+    QVERIFY(sp.load() == nullptr);
+    QCOMPARE(sp.pagecount(), src->pagecount());
+    QVERIFY(sp.hasPage(1));
+    QVERIFY(!sp.hasPage(0));
+
+    QImage i1, i2;
+    QSize s1, t1, s2, t2;
+    int b1 = 0, b2 = 0;
+    QVERIFY(src->getImage(1, false, i1, s1, t1, b1, false) == nullptr);
+    QVERIFY(sp.getImage(1, false, i2, s2, t2, b2, false) == nullptr);
+    QVERIFY(!i2.isNull());
+    QCOMPARE(i2.size(), i1.size());
+
+    // and what the structure says of it, before it came, agrees
+    QSize size, trueSize;
+    int bpp = 0, bytes = 0, compressed = 0;
+    QDateTime stamp;
+    QVERIFY(sp.getImageInfo(0, size, trueSize, bpp, bytes, compressed,
+                            stamp) == nullptr);
+    QCOMPARE(size, i1.size());
+
+    QVERIFY(backend.fetchPage(repo, "testpdf.pdf", 99).isEmpty());
+}
+
+
 void TestSearchServer::testRemotePageFetch()
 {
     QTemporaryDir tmpDir;

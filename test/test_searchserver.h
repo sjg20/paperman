@@ -222,6 +222,9 @@ private slots:
    //! and /pages/N into page-N.max, which a sparse Filemax then reads
    void testRemotePageFetch();
 
+   //! A PDF comes a page at a time too, each page drawn by the server
+   void testRemotePdfPages();
+
    //! The desktop fetches a remote stack's structure first and each
    //! page only when the view asks for it; the whole file never comes
    void testDesktopRemotePages();
