@@ -117,8 +117,17 @@ Keys
 Getting it
 ----------
 
-Paperman Viewer comes with Paperman on Linux:
+Paperman Viewer comes with Paperman on Windows, macOS and Linux:
 
+- The Windows installer puts it beside Paperman, as
+  ``paperman-viewer.exe``, with its own entry in the Start menu. With
+  *Open .max files with Paperman Viewer* left ticked as it installs,
+  opening a stack in Explorer shows it in the viewer. **Open with** offers Paperman
+  Viewer for PDFs and images too
+- The Mac disk image holds **Paperman Viewer** beside Paperman, to drag to
+  Applications. It tells macOS what a stack is, so that the Finder opens
+  a ``.max`` file in it, and offers it under **Open With** for PDFs and
+  images
 - The ``.deb`` installs it as ``paperman-viewer``, and tells the desktop
   what a stack is, so that opening a ``.max`` file in the file manager
   shows it in the viewer. **Open With** in the file manager offers
