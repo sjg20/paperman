@@ -28,6 +28,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 
 class QCheckBox;
 class QLabel;
+class QObject;
 class QPlainTextEdit;
 class QPushButton;
 
@@ -37,8 +38,9 @@ class CrashSend;
 
     The window shows each report exactly as it would be sent. Only the
     text is sent unless the user ticks the box to send the minidumps too,
-    since those may hold parts of the documents which were open. Either
-    way the reports are not offered again, unless they could not be sent */
+    since those hold the threads' stacks, which may have small pieces of
+    what Paperman was working on, such as file names. Either way the
+    reports are not offered again, unless they could not be sent */
 class CrashDialog : public QDialog
    {
    Q_OBJECT
@@ -57,11 +59,34 @@ public:
                there is nothing to offer */
    static CrashDialog *offer (QWidget *parent);
 
-   //! whether to offer reports; on unless turned off
-   static bool enabled ();
+   /** what to do about reports, in the order of the choices in the
+       options window */
+   enum e_mode
+      {
+      Ask,     //!< show them and ask whether to send them (the default)
+      Send,    //!< send their text without asking
+      Never    //!< do nothing with them
+      };
 
-   //! turn offering reports on or off, for Paperman and its viewer
-   static void setEnabled (bool enable);
+   //! what to do about reports
+   static e_mode mode ();
+
+   //! set what to do about reports, for Paperman and its viewer
+   static void setMode (e_mode mode);
+
+   //! whether reports sent without asking include their minidumps
+   static bool sendDump ();
+
+   //! set whether reports sent without asking include their minidumps
+   static void setSendDump (bool send);
+
+   /** send the text of any reports not yet dealt with, without asking,
+       and say how it went in the status bar if \p parent is a main
+       window. The minidumps go too only if sendDump() says so
+
+      \returns what sends them, which is deleted once done, or nullptr if
+               there is nothing to send */
+   static CrashSend *sendQuietly (QWidget *parent);
 
    //! what sends the reports, so that a test can point it elsewhere
    CrashSend *crashSend () const { return _send; }
@@ -73,7 +98,7 @@ public:
    bool offersDump () const;
 
    //! tick the box to send the minidumps, or untick it
-   void setSendDump (bool send);
+   void tickDump (bool send);
 
    //! send the reports, as the Send button does
    void sendReports ();
@@ -93,7 +118,7 @@ private:
    CrashSend *_send;
    QPlainTextEdit *_text;
    QCheckBox *_dump;       //!< send the minidumps too
-   QCheckBox *_never;      //!< do not ask again
+   QCheckBox *_same;       //!< do the same next time, without asking
    QLabel *_status;
    QPushButton *_send_button;
    QPushButton *_skip_button;

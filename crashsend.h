@@ -55,6 +55,10 @@ public:
    //! the website's address for reports
    static QUrl defaultUrl ();
 
+   /** send reports to this address from now on, for testing; an empty
+       one goes back to the website */
+   static void setDefaultUrl (const QUrl &url);
+
    //! the references the website gave for the reports sent so far
    const QStringList &refs () const { return _refs; }
 

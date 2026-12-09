@@ -111,13 +111,27 @@ warnings Paperman gave, which may name a file. It holds nothing from your
 documents, and nothing which identifies you or your machine.
 
 On Windows there is also a memory dump, which helps find the cause. It is
-only sent if you tick the box for it, since it holds some of what
-Paperman had in memory, which may include parts of the documents that
-were open.
+only sent if you tick the box for it. It holds the stack of each of
+Paperman's threads, not your documents, but may have small pieces of
+what Paperman was working on, such as file names or a few words of a
+page.
 
-Tick **Do not ask about this again** to stop being asked. To be asked
-again, turn on *Offer to send a report after Paperman crashes* under
-**Updates and reports** in the options.
+Tick **Do the same next time, without asking** to stop being asked:
+with **Send**, later reports are sent as soon as Paperman starts, and
+the status bar gives the reference; with **Don't send**, they are not
+sent at all. The memory dump goes too if its box was ticked. To change
+this, choose under *After a crash* in **Updates and reports** in the
+options:
+
+- **Ask whether to send a report**, as at first
+- **Send the report without asking**
+- **Do not send reports**
+
+With **Send the report without asking**, tick **Include the memory dump
+when sending without asking** to send the memory dump as well.
+
+A report which cannot be sent, perhaps because the computer is offline,
+is kept and tried again the next time Paperman starts.
 
 The reports are kept in a ``paperman/crashes`` folder in your data
 folder: ``~/.local/share`` on Linux, ``~/Library/Application Support`` on

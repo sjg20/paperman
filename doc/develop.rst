@@ -199,10 +199,11 @@ Crash reports
 ~~~~~~~~~~~~~
 
 Paperman and Paperman Viewer each catch a crash and write a report, which
-is offered to the user the next time the program starts (see
-:doc:`troubleshooting`). ``crashreport.cpp`` writes it; ``crashsend.cpp``
-and ``crashdialog.cpp`` offer and send it. The report gives each place in
-the stack as a module and an offset into it::
+is offered to the user the next time the program starts, or sent without
+asking if the user has chosen that (see :doc:`troubleshooting`).
+``crashreport.cpp`` writes it; ``crashsend.cpp`` and ``crashdialog.cpp``
+offer and send it. The report gives each place in the stack as a module
+and an offset into it::
 
    crash: access violation (0xc0000005) reading 0x10 at paperman.exe+0x2f1a3c
    stack:

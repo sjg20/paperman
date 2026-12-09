@@ -385,16 +385,59 @@ file to attach, or with Gmail in your web browser, pasting the file in</string>
         </widget>
        </item>
        <item>
-        <widget class="QCheckBox" name="offerCrashReports">
+        <layout class="QHBoxLayout" name="horizontalLayout_crash">
+         <item>
+          <widget class="QLabel" name="crashReportsLabel">
+           <property name="text">
+            <string>After a crash:</string>
+           </property>
+           <property name="buddy">
+            <cstring>crashReports</cstring>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QComboBox" name="crashReports">
+           <property name="toolTip">
+            <string>What to do with the report of where Paperman stopped, the next time it starts</string>
+           </property>
+           <item>
+            <property name="text">
+             <string>Ask whether to send a report</string>
+            </property>
+           </item>
+           <item>
+            <property name="text">
+             <string>Send the report without asking</string>
+            </property>
+           </item>
+           <item>
+            <property name="text">
+             <string>Do not send reports</string>
+            </property>
+           </item>
+          </widget>
+         </item>
+         <item>
+          <spacer name="horizontalSpacer_crash">
+           <property name="orientation">
+            <enum>Qt::Horizontal</enum>
+           </property>
+          </spacer>
+         </item>
+        </layout>
+       </item>
+       <item>
+        <widget class="QCheckBox" name="crashDump">
          <property name="text">
-          <string>Offer to send a report after Paperman crashes</string>
+          <string>Include the memory dump when sending without asking</string>
          </property>
         </widget>
        </item>
        <item>
-        <widget class="QLabel" name="offerCrashReportsNote">
+        <widget class="QLabel" name="crashReportsNote">
          <property name="text">
-          <string>When Paperman or Paperman Viewer crashes, it notes where. The next time it starts, it shows you the report and asks whether to send it to getpaperman.com. Nothing is sent unless you say so.</string>
+          <string>When Paperman or Paperman Viewer crashes, it notes where. The next time it starts, it can show you the report and ask whether to send it to getpaperman.com, or send it without asking. On Windows there is also a memory dump, which helps find the cause but may hold small pieces of what Paperman was working on, such as file names.</string>
          </property>
          <property name="wordWrap">
           <bool>true</bool>
