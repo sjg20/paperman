@@ -140,7 +140,21 @@ void Options::init()
    appearance->setCurrentIndex (Appearance::mode ());
 
    checkUpdates->setChecked (UpdateCheck::enabled ());
-   offerCrashReports->setChecked (CrashDialog::enabled ());
+   // the entries are in the order of CrashDialog::e_mode
+   crashReports->setCurrentIndex (CrashDialog::mode ());
+   crashDump->setChecked (CrashDialog::sendDump ());
+   crashDump->setEnabled (CrashDialog::mode () == CrashDialog::Send);
+   connect (crashReports,
+            QOverload<int>::of (&QComboBox::currentIndexChanged), crashDump,
+            [this] (int index)
+      {
+      crashDump->setEnabled (index == CrashDialog::Send);
+      });
+
+   // only Windows writes a memory dump
+#ifndef Q_OS_WIN
+   crashDump->hide ();
+#endif
 
    assistantEnable->setChecked (Assistant::enabled ());
    assistantCommand->setText (Assistant::command ());
@@ -181,7 +195,8 @@ void Options::ok_clicked()
       Appearance::setMode ((Appearance::e_mode)appearance->currentIndex ());
 
    UpdateCheck::setEnabled (checkUpdates->isChecked ());
-   CrashDialog::setEnabled (offerCrashReports->isChecked ());
+   CrashDialog::setMode ((CrashDialog::e_mode)crashReports->currentIndex ());
+   CrashDialog::setSendDump (crashDump->isChecked ());
 
    Assistant::setEnabled (assistantEnable->isChecked ());
    Assistant::setCommand (assistantCommand->text ());

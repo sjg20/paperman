@@ -22,15 +22,20 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 */
 
 #include <QCheckBox>
+#include <QCoreApplication>
+#include <QDebug>
 #include <QDialogButtonBox>
 #include <QFile>
 #include <QFileInfo>
 #include <QFontDatabase>
 #include <QLabel>
 #include <QLocale>
+#include <QMainWindow>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSettings>
+#include <QStatusBar>
+#include <QStyle>
 #include <QVBoxLayout>
 
 #include "crashdialog.h"
@@ -39,7 +44,11 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 
 /* Paperman Viewer keeps settings of its own, so both programs look for
    this one in Paperman's */
-static const char *const offer_key = "crash/offer";
+static const char *const mode_key = "crash/reports";
+static const char *const dump_key = "crash/dump";
+
+// how each mode is written in the settings, in the order of e_mode
+static const char *const mode_names[] = {"ask", "send", "never"};
 
 static QSettings *settings ()
    {
@@ -100,15 +109,26 @@ CrashDialog::CrashDialog (const QStringList &reports, QWidget *parent)
    lay->addWidget (_text);
 
    _dump = new QCheckBox (this);
-   _dump->setText (tr ("Send the memory dump too (%1). It helps find the "
-                       "cause, but may hold parts of the documents which "
-                       "were open")
+   _dump->setText (tr ("Send the memory dump too (%1)")
                    .arg (QLocale ().formattedDataSize (dump_size)));
    _dump->setVisible (dump_size > 0);
    lay->addWidget (_dump);
 
-   _never = new QCheckBox (tr ("Do not ask about this again"), this);
-   lay->addWidget (_never);
+   // a box does not wrap its text, so say what the dump holds below it
+   QLabel *dump_note = new QLabel (tr ("It helps find the cause, but may "
+      "hold small pieces of what Paperman was working on, such as file "
+      "names."), this);
+
+   dump_note->setWordWrap (true);
+   dump_note->setContentsMargins (
+      style ()->pixelMetric (QStyle::PM_IndicatorWidth)
+      + style ()->pixelMetric (QStyle::PM_CheckBoxLabelSpacing), 0, 0, 0);
+   dump_note->setVisible (dump_size > 0);
+   lay->addWidget (dump_note);
+
+   _same = new QCheckBox (tr ("Do the same next time, without asking"),
+                          this);
+   lay->addWidget (_same);
 
    _status = new QLabel (this);
    _status->setWordWrap (true);
@@ -135,7 +155,11 @@ CrashDialog::CrashDialog (const QStringList &reports, QWidget *parent)
 
 CrashDialog *CrashDialog::offer (QWidget *parent)
    {
-   if (!enabled ())
+   e_mode how = mode ();
+
+   if (how == Send)
+      sendQuietly (parent);
+   if (how != Ask)
       return nullptr;
 
    QStringList reports = CrashReport::pending (CrashReport::defaultDir ());
@@ -151,15 +175,71 @@ CrashDialog *CrashDialog::offer (QWidget *parent)
    }
 
 
-bool CrashDialog::enabled ()
+CrashSend *CrashDialog::sendQuietly (QWidget *parent)
    {
-   return settings ()->value (offer_key, true).toBool ();
+   QStringList reports = CrashReport::pending (CrashReport::defaultDir ());
+
+   if (reports.isEmpty ())
+      return nullptr;
+
+   // the sender goes with the window, or else lasts as long as the program
+   QObject *owner = parent;
+
+   if (!owner)
+      owner = QCoreApplication::instance ();
+
+   CrashSend *send = new CrashSend (owner);
+   QMainWindow *main = qobject_cast<QMainWindow *> (parent);
+
+   connect (send, &CrashSend::done, send,
+            [send, main] (bool ok, const QString &error)
+      {
+      QString msg;
+
+      if (ok)
+         msg = tr ("Sent the report of a crash to getpaperman.com; if you "
+                   "write about it, quote: %1")
+               .arg (send->refs ().join (", "));
+      else
+         msg = tr ("The report of a crash could not be sent: %1. It is "
+                   "tried again next time.").arg (error);
+      qInfo ().noquote () << msg;
+      if (main)
+         main->statusBar ()->showMessage (msg, 15000);
+      send->deleteLater ();
+      });
+   send->send (reports, sendDump ());
+   return send;
    }
 
 
-void CrashDialog::setEnabled (bool enable)
+CrashDialog::e_mode CrashDialog::mode ()
    {
-   settings ()->setValue (offer_key, enable);
+   QString name = settings ()->value (mode_key).toString ();
+
+   for (int i = 0; i < 3; i++)
+      if (name == mode_names[i])
+         return (e_mode)i;
+   return Ask;
+   }
+
+
+void CrashDialog::setMode (e_mode mode)
+   {
+   settings ()->setValue (mode_key, mode_names[mode]);
+   settings ()->sync ();
+   }
+
+
+bool CrashDialog::sendDump ()
+   {
+   return settings ()->value (dump_key, false).toBool ();
+   }
+
+
+void CrashDialog::setSendDump (bool send)
+   {
+   settings ()->setValue (dump_key, send);
    settings ()->sync ();
    }
 
@@ -177,7 +257,7 @@ bool CrashDialog::offersDump () const
    }
 
 
-void CrashDialog::setSendDump (bool send)
+void CrashDialog::tickDump (bool send)
    {
    _dump->setChecked (send);
    }
@@ -185,12 +265,18 @@ void CrashDialog::setSendDump (bool send)
 
 void CrashDialog::sendReports ()
    {
-   if (_never->isChecked ())
-      setEnabled (false);
+   if (_same->isChecked ())
+      {
+      setMode (Send);
+
+      // the same next time includes sending the minidump, or not
+      if (offersDump ())
+         setSendDump (_dump->isChecked ());
+      }
    _send_button->setEnabled (false);
    _skip_button->setEnabled (false);
    _dump->setEnabled (false);
-   _never->setEnabled (false);
+   _same->setEnabled (false);
    _status->setText (tr ("Sending..."));
    _status->show ();
    _send->send (_reports, offersDump () && _dump->isChecked ());
@@ -199,8 +285,8 @@ void CrashDialog::sendReports ()
 
 void CrashDialog::dontSend ()
    {
-   if (_never->isChecked ())
-      setEnabled (false);
+   if (_same->isChecked ())
+      setMode (Never);
    const QStringList reports = _reports;
 
    for (const QString &report : reports)

@@ -41,9 +41,20 @@ CrashSend::CrashSend (QObject *parent)
    }
 
 
+// the address set by a test, if any
+static QUrl test_url;
+
 QUrl CrashSend::defaultUrl ()
    {
+   if (!test_url.isEmpty ())
+      return test_url;
    return QUrl ("https://getpaperman.com/crash-report");
+   }
+
+
+void CrashSend::setDefaultUrl (const QUrl &url)
+   {
+   test_url = url;
    }
 
 

@@ -1,8 +1,10 @@
 #include <QtTest/QtTest>
 #include <QCheckBox>
+#include <QMainWindow>
 #include <QPlainTextEdit>
 #include <QProcess>
 #include <QSignalSpy>
+#include <QStatusBar>
 #include <QTcpServer>
 #include <QTcpSocket>
 
@@ -129,7 +131,8 @@ static QByteArray module()
 
 void TestCrashReport::init()
 {
-   CrashDialog::setEnabled(true);
+   CrashDialog::setMode(CrashDialog::Ask);
+   CrashDialog::setSendDump(false);
 }
 
 void TestCrashReport::testBadAddress()
@@ -362,8 +365,17 @@ void TestCrashReport::testDialog()
       dlg.dontSend();
       QCOMPARE(site.bodies.size(), 2);
       QVERIFY(CrashReport::pending(tmp.path()).isEmpty());
-      QVERIFY(CrashDialog::enabled());
+      QCOMPARE(CrashDialog::mode(), CrashDialog::Ask);
    }
+}
+
+//! the box to do the same next time, in a window
+static QCheckBox *sameBox(CrashDialog *dlg)
+{
+   for (QCheckBox *box : dlg->findChildren<QCheckBox *>())
+      if (box->text().contains("next time"))
+         return box;
+   return nullptr;
 }
 
 void TestCrashReport::testNeverAsk()
@@ -379,24 +391,116 @@ void TestCrashReport::testNeverAsk()
    QVERIFY(dlg);
 
    // ticking the box and not sending turns it off
-   QList<QCheckBox *> boxes = dlg->findChildren<QCheckBox *>();
-   QCheckBox *never = nullptr;
-   for (QCheckBox *box : boxes)
-      if (box->text().contains("again"))
-         never = box;
-   QVERIFY(never);
-   never->setChecked(true);
+   QCheckBox *same = sameBox(dlg);
+   QVERIFY(same);
+   same->setChecked(true);
    dlg->dontSend();
-   QVERIFY(!CrashDialog::enabled());
+   QCOMPARE(CrashDialog::mode(), CrashDialog::Never);
 
    fakeReport(tmp.path(), "crash-20261202-100000-2", 10);
    QVERIFY(!CrashDialog::offer(nullptr));
+   QCOMPARE(CrashReport::pending(tmp.path()).size(), 1);
 
-   CrashDialog::setEnabled(true);
+   CrashDialog::setMode(CrashDialog::Ask);
    dlg = CrashDialog::offer(nullptr);
    QVERIFY(dlg);
    dlg->close();
 
+   if (old.isNull())
+      qunsetenv("PAPERMAN_CRASH_DIR");
+   else
+      qputenv("PAPERMAN_CRASH_DIR", old);
+}
+
+void TestCrashReport::testSendQuietly()
+{
+   QTemporaryDir tmp;
+   ReportSite site("200 OK", "ok r77\n");
+   QByteArray old = qgetenv("PAPERMAN_CRASH_DIR");
+
+   qputenv("PAPERMAN_CRASH_DIR", tmp.path().toUtf8());
+   CrashSend::setDefaultUrl(site.url());
+
+   // ticking the box and sending chooses to send without asking
+   fakeReport(tmp.path(), "crash-20261201-100000-1", 100);
+   {
+      CrashDialog *dlg = CrashDialog::offer(nullptr);
+      QVERIFY(dlg);
+      QCheckBox *same = sameBox(dlg);
+      QVERIFY(same);
+      same->setChecked(true);
+
+      QSignalSpy done(dlg, &CrashDialog::sendDone);
+      dlg->sendReports();
+      QVERIFY(done.wait(10000));
+      QCOMPARE(CrashDialog::mode(), CrashDialog::Send);
+      dlg->close();
+   }
+   QCOMPARE(site.bodies.size(), 1);
+
+   // the next reports go without a window, and without their minidumps,
+   // with what happened in the main window's status bar
+   fakeReport(tmp.path(), "crash-20261202-100000-2", 10, true);
+   fakeReport(tmp.path(), "crash-20261203-100000-3", 5);
+   {
+      QMainWindow main;
+
+      QVERIFY(!CrashDialog::offer(&main));
+      QTRY_COMPARE_WITH_TIMEOUT(site.bodies.size(), 3, 10000);
+      QVERIFY(!site.bodies[1].contains("name=\"dump\""));
+      QVERIFY(!site.bodies[2].contains("name=\"dump\""));
+      QTRY_VERIFY(CrashReport::pending(tmp.path()).isEmpty());
+      QTRY_VERIFY2(main.statusBar()->currentMessage().contains("r77, r77"),
+                   qPrintable(main.statusBar()->currentMessage()));
+   }
+
+   // the minidumps go too once the user chooses that, here in a window
+   // with the box for them ticked
+   fakeReport(tmp.path(), "crash-20261203-110000-3", 4, true);
+   CrashDialog::setMode(CrashDialog::Ask);
+   QVERIFY(!CrashDialog::sendDump());
+   {
+      CrashDialog *dlg = CrashDialog::offer(nullptr);
+      QVERIFY(dlg);
+      QVERIFY(dlg->offersDump());
+      dlg->tickDump(true);
+      sameBox(dlg)->setChecked(true);
+
+      QSignalSpy done(dlg, &CrashDialog::sendDone);
+      dlg->sendReports();
+      QVERIFY(done.wait(10000));
+      QCOMPARE(CrashDialog::mode(), CrashDialog::Send);
+      QVERIFY(CrashDialog::sendDump());
+      dlg->close();
+   }
+   QCOMPARE(site.bodies.size(), 4);
+   QVERIFY(site.bodies[3].contains("name=\"dump\""));
+
+   fakeReport(tmp.path(), "crash-20261203-120000-3", 3, true);
+   {
+      QVERIFY(!CrashDialog::offer(nullptr));
+      QTRY_COMPARE_WITH_TIMEOUT(site.bodies.size(), 5, 10000);
+      QVERIFY(site.bodies[4].contains("name=\"dump\""));
+      QTRY_VERIFY(CrashReport::pending(tmp.path()).isEmpty());
+   }
+
+   // nothing to send, so nothing is sent
+   QVERIFY(!CrashDialog::sendQuietly(nullptr));
+
+   // a report which cannot be sent stays, to be tried next time
+   ReportSite broken("500 Internal Server Error", "broken");
+   CrashSend::setDefaultUrl(broken.url());
+   QString report = fakeReport(tmp.path(), "crash-20261204-100000-4", 5);
+   CrashSend *send = CrashDialog::sendQuietly(nullptr);
+   QVERIFY(send);
+   QSignalSpy done(send, &CrashSend::done);
+   QVERIFY(done.wait(10000));
+   QCOMPARE(done[0][0].toBool(), false);
+   QCOMPARE(CrashReport::pending(tmp.path()), QStringList({report}));
+
+   CrashSend::setDefaultUrl(QUrl());
+   CrashDialog::setMode(CrashDialog::Ask);
+   CrashDialog::setSendDump(false);
    if (old.isNull())
       qunsetenv("PAPERMAN_CRASH_DIR");
    else

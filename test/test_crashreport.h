@@ -44,6 +44,9 @@ private slots:
 
    //! Nothing is offered once the user has said not to ask again
    void testNeverAsk();
+
+   //! reports are sent without asking, once the user has chosen that
+   void testSendQuietly();
 };
 
 #endif // TEST_CRASHREPORT_H
