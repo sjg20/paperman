@@ -1788,8 +1788,18 @@ QString SearchServer::extractPageFile(const QString &stackPath, int page,
 
     File *dest = File::createFile(dir + "/", name, nullptr, File::Type_max);
     err_info *err = dest ? dest->create() : nullptr;
-    if (!err)
+
+    /* A page of a max stack is copied as it is. Any other kind, such as
+       a PDF, has its page drawn into the new one, so that a client which
+       cannot draw that kind itself, as the browser's cannot a PDF, still
+       has the page to show */
+    if (!err && file->type() == File::Type_max) {
         err = file->unstackPages(page - 1, 1, /*remove=*/false, dest);
+    } else if (!err) {
+        Operation op(QString(), 1, nullptr);
+
+        err = file->copyTo(dest, 3, op, false, page - 1, page - 1);
+    }
     if (!err)
         err = dest->flush();
     delete dest;
