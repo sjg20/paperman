@@ -173,6 +173,7 @@ HEADERS += desktopwidget.h \
  appearance.h \
  iostats.h \
  updatecheck.h \
+ crashreport.h \
  assistant.h \
  splitdialog.h \
  mailer.h \
@@ -259,6 +260,7 @@ SOURCES += desktopwidget.cpp \
  appearance.cpp \
  iostats.cpp \
  updatecheck.cpp \
+ crashreport.cpp \
  assistant.cpp \
  splitdialog.cpp \
  mailer.cpp \
@@ -373,6 +375,7 @@ test {
       test/test_localbackend.cpp \
       test/test_clientconf.cpp \
       test/test_updatecheck.cpp \
+      test/test_crashreport.cpp \
       test/test_assistant.cpp \
       test/test_async.cpp \
       test/test_traffic.cpp \
@@ -418,6 +421,7 @@ test {
       test/test_localbackend.h \
       test/test_clientconf.h \
       test/test_updatecheck.h \
+      test/test_crashreport.h \
       test/test_assistant.h \
       test/test_async.h \
       test/test_traffic.h \
