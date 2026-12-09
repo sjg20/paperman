@@ -134,10 +134,8 @@ HEADERS += desktopwidget.h \
    desk.h \
    measure.h \
    pagewidget.h \
-   qscannersetupdlg.h \
    qscanner.h \
    qxmlconfig.h \
-   saneconfig.h \
    qsanestatusmessage.h \
    paperstack.h \
    err.h \
@@ -222,10 +220,8 @@ SOURCES += desktopwidget.cpp \
    measure.cpp \
    pagewidget.cpp \
    md5.c \
-   qscannersetupdlg.cpp \
    qscanner.cpp \
    qxmlconfig.cpp \
-   saneconfig.cpp \
    qsanestatusmessage.cpp \
    paperstack.cpp \
    err.cpp \
