@@ -219,6 +219,10 @@ which:
      - Typing in the text pane for a page with no words; a server
        reading a file which cannot keep words
      - ``getAnnot (Annot_ocr)``
+   * - The stack's title, author, keywords and notes
+     - The annotation chunk, or a PDF's document information
+     - The stack's details
+     - ``getAnnot ()``
 
 The page's words are Paperman's own addition to the format. Each page
 has a chunk of type ``CT_ocr`` holding the JSON above. The page's record
@@ -366,7 +370,8 @@ page's own text, which is the text chunk of a ``.max`` page or a PDF
 page's text through Poppler. The stack's OCR
 annotation, if it has one which the first page's text does not already
 hold, is added to the first page, since it does not say which page it
-came from.
+came from. So are its title, author, keywords and notes, which belong to
+the whole stack, and the first page is where it opens.
 
 Only ``.max`` and PDF files are indexed. Anything in a directory whose
 name starts with a dot is left out, which covers the trash.

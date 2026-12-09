@@ -49,8 +49,8 @@ are in, with a bar saying what was looked for. When looking for words,
 the stacks with all of them are shown, best first, each turned to the
 page which matches best: select one to see that page in the preview
 pane. Words typed into the text pane, for a page which has not been
-read, are found too. A stack's notes, title, author and keywords are
-not searched.
+read, are found too, as are a stack's notes, title, author and keywords,
+which turn it to its first page.
 
 .. image:: images/search-results.png
    :alt: The stacks with warranty on a page, the manual selected at its warranty page

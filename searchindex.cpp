@@ -28,11 +28,12 @@ License: GPL-2
 
    1  each page's words, or a file's own text (an index with no version)
    2  also the stack's OCR annotation, on the first page
+   3  also the stack's title, author, keywords and notes, on the first page
 
    The facts about each stack came later, in a table of their own.  No
    stack has any until something writes them, which changes the stack so
    that it is read again, so the version stays as it is */
-#define INDEX_VERSION   2
+#define INDEX_VERSION   3
 
 /* how many stacks sync() looks at between commits */
 #define SYNC_BATCH      200
@@ -421,9 +422,16 @@ static err_info *stackText(const QString &pathname, QStringList &pages,
       OCR box goes for a page not read.  It does not say which page it
       came from, so it is found on the first, which is where the stack
       opens */
-   QString annot;
-   if (!err && !pages.isEmpty() && !file->getAnnot(File::Annot_ocr, annot))
+   /* The stack's title, author, keywords and notes say what it is, so
+      they are found too, with the first page as that annotation is */
+   for (File::e_annot type : {File::Annot_ocr, File::Annot_title,
+                              File::Annot_author, File::Annot_keywords,
+                              File::Annot_notes})
       {
+      QString annot;
+
+      if (err || pages.isEmpty() || file->getAnnot(type, annot))
+         continue;
       annot = annot.trimmed();
       if (!annot.isEmpty() && !pages[0].contains(annot))
          pages[0] = pages[0].isEmpty() ? annot : pages[0] + "\n" + annot;
