@@ -213,6 +213,20 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      # the programs as built, before they were stripped, which
+      # scripts/crash-read.py needs to read a crash report from this
+      # release; stripping leaves the code where it was, so the places in
+      # a report from the installed programs are the same in these
+      - name: Add the debug information to the release
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path config.h -Pattern 'CONFIG_version_str "(.*)"').Matches[0].Groups[1].Value
+          $zip = "paperman-$v-windows-${{ matrix.arch }}-debug.zip"
+          Compress-Archive -Path paperman.exe, paperman-viewer.exe -DestinationPath $zip
+          gh release upload $env:GITHUB_REF_NAME $zip
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   macos-package:
     name: Build the macOS ${{ matrix.arch }} package and add it to the release
     runs-on: ${{ matrix.runner }}

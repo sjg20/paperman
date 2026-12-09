@@ -199,6 +199,13 @@ choice at the start for installing it for everyone on the machine.
 Scanners are reached through their TWAIN driver rather than through SANE,
 so nothing scanner-related is bundled.
 
+The programs are stripped of their debug information as they are
+gathered, since it is almost all of their size. The release workflow
+keeps the programs as built in ``paperman-VERSION-windows-x64-debug.zip``
+and ``paperman-VERSION-windows-arm64-debug.zip`` among the release's
+downloads, which ``scripts/crash-read.py`` needs to read a crash report
+from that release (see :doc:`develop`).
+
 Manual PPA Upload
 -----------------
 
