@@ -341,8 +341,11 @@ File *File::createFile (const QString &dir, const QString fname, Desk *desk, e_t
 
       case Type_pdf :
 #ifdef CONFIG_no_pdf
-         // built with no PDF libraries: it is there, but cannot be opened
-         f = new Fileother (dir, fname, desk);
+         /* Built with no PDF libraries, as the browser's is, which shows
+            only stacks on a server. The server draws each page of a PDF
+            into a max stack of its own, so it is read as a max stack
+            whose pages come one at a time */
+         f = new Filemax (dir, fname, desk);
 #else
          f = new Filepdf (dir, fname, desk);
 #endif
