@@ -195,6 +195,43 @@ The names come from the dynamic symbol table, which the desktop app is
 linked to keep; a frame with no name is one the compiler made up, and
 ``addr2line -f -C -e paperman <address>`` says where it is.
 
+Crash reports
+~~~~~~~~~~~~~
+
+Paperman and Paperman Viewer each catch a crash and write a report, which
+is offered to the user the next time the program starts (see
+:doc:`troubleshooting`). ``crashreport.cpp`` writes it; ``crashsend.cpp``
+and ``crashdialog.cpp`` offer and send it. The report gives each place in
+the stack as a module and an offset into it::
+
+   crash: access violation (0xc0000005) reading 0x10 at paperman.exe+0x2f1a3c
+   stack:
+     0 paperman.exe+0x2f1a3c
+     1 paperman.exe+0x2e0b11
+     2 Qt6Core.dll+0x1c4d2e
+
+``scripts/crash-read.py`` fills in the function and line of each place in
+Paperman's own programs, given the programs as built, before they are
+stripped::
+
+   scripts/crash-read.py crash-20261209-101112-4321.txt paperman.exe
+
+A release keeps these in an archive beside its downloads, named
+``paperman-VERSION-windows-x64-debug.zip`` and so on; see
+:doc:`releasing`. The ``built:`` line of a Windows report gives the time
+the program was linked, which tells one build of a version from another.
+For a Windows build, set ``ADDR2LINE`` to an addr2line which reads Windows
+programs, such as MSYS2's or ``x86_64-w64-mingw32-addr2line``.
+
+On Windows a minidump is written beside the report, and sent only if the
+user agrees. It holds every thread's stack, which gdb or WinDbg can show.
+
+To try it out, set ``PAPERMAN_CRASH_TEST`` and the program crashes as
+soon as it has set up the reports: ``segv`` reads from a bad address,
+``abort`` aborts, ``throw`` throws an exception which nothing catches and
+``thread`` crashes in another thread. ``PAPERMAN_CRASH_DIR`` puts the
+reports somewhere else.
+
 Build Targets
 -------------
 
