@@ -53,6 +53,7 @@ C           copy        scan and print to default printer, save to 'photocopy' f
 
 #include "clientconf.h"
 #include "config.h"
+#include "crashreport.h"
 
 #include "desktopmodel.h"
 #include "imageadjust.h"
@@ -1036,6 +1037,12 @@ int main (int argc, char *argv[])
       return 1;
       }
    QApplication app (argc, argv, useGUI);
+
+   /* write a report if the desktop crashes, which is offered to the user
+      the next time it starts; this is done first so that a crash while
+      starting is caught too */
+   if (op_type == -1)
+      CrashReport::install ("paperman");
 
 #ifdef Q_OS_MACOS
    // a Mac package carries its own SANE
