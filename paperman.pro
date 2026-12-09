@@ -79,10 +79,10 @@ win32 {
     LIBS += -luser32 -lole32 -lshell32
 } else:wasm {
     # A browser. There is no scanner library, so build against the bundled
-    # SANE headers, with a stand-in which has no scanners. JPEG and zlib
-    # come with Emscripten; libtiff, which .max pages need, is built for
-    # it and found through WASM_SYSROOT. There are no PDF libraries, so
-    # PDF stacks are left out (CONFIG_no_pdf)
+    # SANE headers, with a stand-in which has no scanners. zlib comes with
+    # Emscripten; libtiff, which .max pages need, is built for it and
+    # found through WASM_SYSROOT. There are no PDF libraries, so PDF
+    # stacks are left out (CONFIG_no_pdf)
     # (searched after the system's own headers, as that directory also
     # has stand-ins for Unix headers which Windows lacks)
     QMAKE_CFLAGS += -idirafter $$PWD/win32
@@ -97,9 +97,15 @@ win32 {
     isEmpty(WASM_SYSROOT): error("Set WASM_SYSROOT to where libtiff for the browser is installed")
     INCLUDEPATH += $$WASM_SYSROOT/include
     LIBS += -L$$WASM_SYSROOT/lib -ltiff
-    QMAKE_CFLAGS += -sUSE_ZLIB=1 -sUSE_LIBJPEG=1
-    QMAKE_CXXFLAGS += -sUSE_ZLIB=1 -sUSE_LIBJPEG=1
-    QMAKE_LFLAGS += -sUSE_ZLIB=1 -sUSE_LIBJPEG=1
+    QMAKE_CFLAGS += -sUSE_ZLIB=1
+    QMAKE_CXXFLAGS += -sUSE_ZLIB=1
+    QMAKE_LFLAGS += -sUSE_ZLIB=1
+
+    # Qt brings its own JPEG library, which the program has to use too, as
+    # there can be only one: build with its headers. Emscripten's own is
+    # another version, whose structures are a different size, so a page
+    # decoded with its headers by Qt's library goes out of bounds
+    INCLUDEPATH += $$[QT_INSTALL_HEADERS]/QtJpeg
 
     # dialogs which wait for an answer, and the loops which wait for the
     # server, stop where they are until something happens, which a browser
