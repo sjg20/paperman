@@ -1,3 +1,31 @@
+paperman (1.6.0-1VENDOR_VERSION) UNRELEASED; urgency=medium
+
+  * Add Paperman Viewer, which only shows the pages of a stack, and open
+    stacks with it on Windows and macOS
+  * Add an AI assistant, off unless turned on, which suggests names for
+    stacks, divides a pile into its documents, notes each one's facts and
+    suggests a folder for each
+  * Keep a document's title, author, keywords and notes with its stack,
+    show them in the info form and find stacks by them
+  * Add an Activity window recording what is done to the papers, from
+    which a step can be put right and a deleted stack brought back
+  * Add a Background work window to watch and stop reading, converting,
+    printing and fetching
+  * Read several pages at once in the background, carry on after a
+    restart and read a page again after turning or cropping it
+  * Replace the scanner and scan options windows, with presets keeping
+    all of a scanner's settings and an Auto button for settings the
+    scanner can choose
+  * Write a report when Paperman crashes and offer to send it
+  * Rename several stacks at once, nudge stacks with Alt and the arrow
+    keys, and mark the stacks which match the box above them in place of
+    hiding the others
+  * Fix colour pages from JPEG showing as blank paper under Wayland
+  * Let paperman-server serve the desktop built for a web browser and
+    draw PDF pages for clients which cannot
+
+ -- Simon Glass <sjg@chromium.org>  Wed, 09 Dec 2026 19:02:50 -0700
+
 paperman (1.5.1-1VENDOR_VERSION) UNRELEASED; urgency=medium
 
   * Fix a blank page from a scan after changing the scan mode, which set
