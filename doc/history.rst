@@ -3,6 +3,47 @@ Release History
 
 What has changed in each release of Paperman, newest first.
 
+1.6.0
+-----
+
+- Paperman Viewer, a small program which only shows the pages of a stack:
+  the Windows installer and the macOS disk image include it, and .max
+  files open with it; the Linux packages, snap and AppImage have it too
+- an AI assistant, off unless turned on in the options, which suggests
+  names for stacks from what their pages say, finds where a pile divides
+  into documents, notes each document's facts and suggests the folder
+  each stack belongs in
+- a stack keeps its document's title, author, keywords and notes in its
+  file; the info form shows them and Edit > Search finds stacks by them
+- an Activity window (View > Activity) recording what is done to the
+  papers, from scans to renames, moves, splits and deletions, with Put
+  back to undo a step or bring back a deleted stack; it shows a server's
+  record too, and can be turned off in the options
+- a Background work window (View > Background work) to watch and stop
+  reading, converting, printing, indexing and fetching from a server
+- several pages are read at once in the background, as many as the
+  options say; reading carries on after a restart, and a page is read
+  again once it is turned or cropped
+- new windows for choosing the scanner and for all of a scanner's
+  options, in place of QuiteInsane's; a preset keeps all of the
+  scanner's settings, and Auto lets the scanner choose a setting itself
+- when Paperman or Paperman Viewer crashes it writes a report, and the
+  next time it starts asks whether to send it, or sends it without
+  asking if you choose that (see :doc:`troubleshooting`)
+- several stacks can be renamed at once, Alt and the arrow keys nudge
+  stacks across the desk, and the keyboard focus is shown among the
+  stacks
+- typing in the box above the stacks marks those which match, where they
+  are, in place of hiding the others
+- the stack menu is shorter, with a key for every item
+- a stack's name keeps its dots, and a stack dragged only a little way
+  moves rather than vanishing
+- files whose names start with a dot are left off the desk
+- colour pages from JPEG no longer show as blank paper under Wayland
+- paperman-server draws a PDF's pages for clients which cannot, and with
+  --web serves the desktop built for a web browser, an early version
+  (see :doc:`web`)
+
 1.5.1
 -----
 
