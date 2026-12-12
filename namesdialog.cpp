@@ -28,6 +28,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include <QTableWidget>
 #include <QVBoxLayout>
 
+#include "help.h"
 #include "namesdialog.h"
 
 Namesdialog::Namesdialog (QWidget *parent)
@@ -69,6 +70,7 @@ Namesdialog::Namesdialog (QWidget *parent)
    _rename = box->addButton (QString (), QDialogButtonBox::AcceptRole);
    _rename->setObjectName ("rename");
    _rename->setDefault (true);
+   Help::addButton (box, Help::Names);
    layout->addWidget (box);
    connect (box, &QDialogButtonBox::accepted, this, &QDialog::accept);
    connect (box, &QDialogButtonBox::rejected, this, &QDialog::reject);

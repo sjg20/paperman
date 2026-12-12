@@ -54,6 +54,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include <QToolBar>
 #include <QToolButton>
 
+#include "help.h"
 #include "qapplication.h"
 #include "qcursor.h"
 #include "qdir.h"
@@ -603,6 +604,7 @@ void Desktopwidget::askForCredentials(const QUrl &baseUrl,
    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok
                                             | QDialogButtonBox::Cancel,
                                         dlg);
+   Help::addButton(buttons, Help::Login);
    connect(buttons, &QDialogButtonBox::accepted, dlg, &QDialog::accept);
    connect(buttons, &QDialogButtonBox::rejected, dlg, &QDialog::reject);
 
