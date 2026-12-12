@@ -149,7 +149,7 @@ public:
 
    enum t_arrangeBy
       {
-	byPosition, byName, byDate
+	byPosition, byName, byDate, bySize
       };
 
 //    bool selectedFile (Desk * &maxdesk, file_info * &file);

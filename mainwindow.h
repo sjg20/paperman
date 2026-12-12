@@ -161,6 +161,7 @@ public slots:
     virtual void on_actionByPosition_triggered(bool);
     virtual void on_actionByDate_triggered(bool);
     virtual void on_actionByName_triggered(bool);
+    virtual void on_actionBySize_triggered(bool);
     virtual void on_actionResize_all_triggered(bool);
     virtual void on_actionRleft_triggered(bool);
     virtual void on_actionRright_triggered(bool);

@@ -1572,7 +1572,8 @@ void TestFile::testArrangeBy()
    const QString dir = tmp.path() + "/";
    const QDateTime now = QDateTime::currentDateTime();
 
-   // three stacks whose order by name and by date differ
+   /* three stacks whose order by name, by size and by date all differ:
+      the largest has the first name and the middle date */
    struct { const char *from, *to; int age; } stacks[] = {
       {"testfile.max", "a.max", 2},
       {"testpdf.pdf", "b.pdf", 1},
@@ -1598,6 +1599,8 @@ void TestFile::testArrangeBy()
    QCOMPARE(desk.fileCount(), 3);
    desk.arrangeBy(Mainwidget::byName);
    QCOMPARE(deskOrder(desk), QStringList({"a.max", "b.pdf", "c.jpg"}));
+   desk.arrangeBy(Mainwidget::bySize);
+   QCOMPARE(deskOrder(desk), QStringList({"b.pdf", "c.jpg", "a.max"}));
    desk.arrangeBy(Mainwidget::byDate);
    QCOMPARE(deskOrder(desk), QStringList({"c.jpg", "a.max", "b.pdf"}));
 }

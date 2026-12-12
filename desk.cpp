@@ -1182,6 +1182,9 @@ bool myPtrList::lessThan (const File *f1, const File *f2)
 
       case 2 : // date
      return f1->time () < f2->time ();
+
+      case 3 : // size
+     return f1->size () < f2->size ();
       }
    return 0;
    }
@@ -1207,6 +1210,7 @@ void Desk::arrangeBy (int type)
       QFileInfo fi (f->pathname ());
 
       f->setTime (fi.lastModified ());
+      f->setSize (fi.size ());
       todo.push_back (f);
       }
 

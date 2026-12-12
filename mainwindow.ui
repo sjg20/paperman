@@ -103,6 +103,7 @@
      <addaction name="actionByPosition"/>
      <addaction name="actionByDate"/>
      <addaction name="actionByName"/>
+     <addaction name="actionBySize"/>
      <addaction name="separator"/>
      <addaction name="actionResize_all"/>
     </widget>
@@ -275,6 +276,17 @@
    </property>
    <property name="toolTip">
     <string>Open the user guide's help with problems, and how to report one, in the web browser</string>
+   </property>
+  </action>
+  <action name="actionBySize">
+   <property name="text">
+    <string>by Size</string>
+   </property>
+   <property name="toolTip">
+    <string>Arrange stacks by Size, smallest first</string>
+   </property>
+   <property name="statusTip">
+    <string>Arrange stacks by Size, smallest first</string>
    </property>
   </action>
   <action name="actionAbout">
