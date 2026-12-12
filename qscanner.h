@@ -177,9 +177,8 @@ public:
 
   //! an option's title, as the user sees it
   QString getOptionTitle(int num);
-  /** Returns the number of groups. A backend may decide to place
-    * related options in groups.
-    */
+
+  //! how many groups the back end puts its options in
   int getGroupCount();
 
   /** the step between the values in an option's range, 0 if any value in
@@ -199,16 +198,20 @@ public:
 
   //! the strings an option may take, if it is limited to a list of them
   QStringList getStringList(int num);
-  /**Returns the title of the group specified by num
-    */
+
+  //! the title of a group, counting from 1, or a null string if none
   QString getGroupTitle(int num);
-  /**Returns the number of the tly-option.*/
+
+  //! the settable option for the top of the scan area, or -1 if none
   int getTlyOption();
-  /**Returns the number of the tlx-option.  */
+
+  //! the settable option for the left of the scan area, or -1 if none
   int getTlxOption();
-  /**Returns the number of the bry-option.  */
+
+  //! the settable option for the bottom of the scan area, or -1 if none
   int getBryOption();
-  /**Returns the number of the brx-option.  */
+
+  //! the settable option for the right of the scan area, or -1 if none
   int getBrxOption();
   /**Set the option specified by num. v is a pointer to an
     * approbiate datatype for this option. */
@@ -643,8 +646,12 @@ private://methods
   /** the descriptor of an option, or NULL if the device is not open or
       has no such option */
   const SANE_Option_Descriptor *descriptor (int num);
-  /**  */
-  int optionNumberByName(QString name);
+
+  //! the options which start each group, in order
+  QList<int> groupOptions ();
+
+  //! the option with a name, settable or not, or -1 if none
+  int optionNumberByName (const QString &name);
  /**  */
   int yResolutionOption();
   /**  */

@@ -506,6 +506,38 @@ int QScanner::optionValueSize (int num)
    }
 
 
+QList<int> QScanner::groupOptions ()
+   {
+   QList<int> groups;
+
+   // option 0 is the number of options, so is never a group
+   for (int num = 1; num < mOptionNumber; num++)
+      {
+      const SANE_Option_Descriptor *desc = descriptor (num);
+
+      if (desc && desc->type == SANE_TYPE_GROUP)
+         groups << num;
+      }
+   return groups;
+   }
+
+
+int QScanner::getGroupCount ()
+   {
+   return groupOptions ().size ();
+   }
+
+
+QString QScanner::getGroupTitle (int num)
+   {
+   const QList<int> groups = groupOptions ();
+
+   if (num < 1 || num > groups.size ())
+      return QString ();
+   return getOptionTitle (groups[num - 1]);
+   }
+
+
 SANE_Word QScanner::getRangeQuant (int num)
    {
    const SANE_Option_Descriptor *desc = descriptor (num);
@@ -625,6 +657,36 @@ QVector<SANE_Word> QScanner::saneWordArray (int num)
       value.clear ();
    return value;
    }
+
+
+int QScanner::optionNumberByName (const QString &name)
+   {
+   return findOption (name.toLatin1 ().constData (), false);
+   }
+
+
+int QScanner::getTlxOption ()
+   {
+   return findOption (SANE_NAME_SCAN_TL_X);
+   }
+
+
+int QScanner::getTlyOption ()
+   {
+   return findOption (SANE_NAME_SCAN_TL_Y);
+   }
+
+
+int QScanner::getBrxOption ()
+   {
+   return findOption (SANE_NAME_SCAN_BR_X);
+   }
+
+
+int QScanner::getBryOption ()
+   {
+   return findOption (SANE_NAME_SCAN_BR_Y);
+   }
 /**  */
 void QScanner::exitScanner()
    {
@@ -672,22 +734,6 @@ SANE_String_Const QScanner::type(int num)
     if(!mpDeviceList) return 0L;
 	return (SANE_String) mpDeviceList[num]->type;
 }
-/**Returns the number of groups  */
-int QScanner::getGroupCount()
-{
-	int cnt;
-	int num;
-  cnt = 0;
-	num = 0;
-  const SANE_Option_Descriptor *option_desc;
-	for(num = 1;num<mOptionNumber;num++)
-	{
-		option_desc=do_sane_get_option_descriptor(mDeviceHandle,num);
-    if(option_desc)
-   		if(option_desc->type == SANE_TYPE_GROUP) cnt+=1;
-	}
-	return cnt;
-}
 /**Return the index of the last item in the specified group
   *or -1 if an error occurs
 */
@@ -698,101 +744,6 @@ int QScanner::getGroupCount()
   *items in the specified group.
 */
 
-/**  */
-QString QScanner::getGroupTitle(int num)
-{
-  QString qs;
-	if(num>getGroupCount()) return 0L;
-	int cnt;
-	int i;
-  cnt = 0;
-	i = 0;
-  qs = "";
-  const SANE_Option_Descriptor *option_desc;
-	for(i = 1;i<mOptionNumber;i++)
-	{
-		option_desc=do_sane_get_option_descriptor(mDeviceHandle,i);
-    if(!option_desc) continue;
- 		if(option_desc->type == SANE_TYPE_GROUP)
-    {
-			cnt+=1;
-			if(cnt == num) //group found
-	  	{
-			  option_desc=do_sane_get_option_descriptor(mDeviceHandle,i);
-        if(option_desc)
-        {
-          qs =tr(option_desc->title);// qApp->translate(0,option_desc->title);
-          return qs;
-        }
-		  }
-		}
-	}
-	return qs;//error
-}
-/**  */
-int QScanner::getBrxOption()
-{
-	int i;
-	i=0;
-  const SANE_Option_Descriptor *option_desc;
-	for(i = 1;i<mOptionNumber;i++)
-	{
-		option_desc=do_sane_get_option_descriptor(mDeviceHandle,i);
-    if(option_desc)
-   		if((QString(option_desc->name)=="br-x") &&
-	  		 (isOptionSettable(i) == SANE_TRUE))
-	  		return i;
-	}
-	return -1;
-}
-/**  */
-int QScanner::getBryOption()
-{
-	int i;
-	i=0;
-  const SANE_Option_Descriptor *option_desc;
-	for(i = 1;i<mOptionNumber;i++)
-	{
-		option_desc=do_sane_get_option_descriptor(mDeviceHandle,i);
-    if(option_desc)
-   		if((QString(option_desc->name)=="br-y") &&
-  			 (isOptionSettable(i)  == SANE_TRUE))
-  			return i;
-	}
-	return -1;
-}
-/**  */
-int QScanner::getTlxOption()
-{
-	int i;
-	i=0;
-  const SANE_Option_Descriptor *option_desc;
-	for(i = 1;i<mOptionNumber;i++)
-	{
-		option_desc=do_sane_get_option_descriptor(mDeviceHandle,i);
-    if(option_desc)
- 		  if((QString(option_desc->name)=="tl-x") &&
-		  	 (isOptionSettable(i)  == SANE_TRUE))
-		  	return i;
-	}
-	return -1;
-}
-/**  */
-int QScanner::getTlyOption()
-{
-	int i;
-	i=0;
-  const SANE_Option_Descriptor *option_desc;
-	for(i = 1;i<mOptionNumber;i++)
-	{
-		option_desc=do_sane_get_option_descriptor(mDeviceHandle,i);
-    if(option_desc)
- 		  if((QString(option_desc->name)=="tl-y") &&
-		  	 (isOptionSettable(i)  == SANE_TRUE))
-		  	return i;
-	}
-	return -1;
-}
 /**  */
 SANE_Status QScanner::setOption(int num,void* v,bool automatic)
 {
@@ -1393,21 +1344,6 @@ void QScanner::reloadOptions (void)
 }
 
 
-/**  */
-int QScanner::optionNumberByName(QString name)
-{
-	int i;
-	i=0;
-  const SANE_Option_Descriptor *option_desc;
-	for(i = 1;i<mOptionNumber;i++)
-	{
-		option_desc=do_sane_get_option_descriptor(mDeviceHandle,i);
-    if(option_desc)//might be 0
- 		  if(QString(option_desc->name)==name)
-		  	return i;
-	}
-	return -1;
-}
 /**Returns the name of the selected device.
   */
 QString QScanner::name()
