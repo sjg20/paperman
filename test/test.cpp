@@ -39,10 +39,12 @@
 #include "test_updatecheck.h"
 #include "test_crashreport.h"
 #include "test_assistant.h"
+#include "test_scanformat.h"
 
 //QTEST_MAIN(TestPaperman)
 
 static TestUtils TEST_UTILS("utils");
+static TestScanFormat TEST_SCANFORMAT("scanformat");
 static TestImagetrim TEST_IMAGETRIM("imagetrim");
 static TestPagecover TEST_PAGECOVER("pagecover");
 static TestDocfacts TEST_DOCFACTS("docfacts");
