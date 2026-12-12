@@ -7,6 +7,8 @@
 #include <QVBoxLayout>
 
 #include "../help.h"
+#include "../mainwindow.h"
+#include "../viewerwindow.h"
 #include "test_help.h"
 
 
@@ -126,4 +128,33 @@ void TestHelp::testButton()
 }
 
 
+void TestHelp::testMenu()
+{
+   Mainwindow me;
+   const QList<QPair<QString, Help::Id>> items = {
+      {"actionGuide", Help::Guide},
+      {"actionKeys", Help::Keys},
+      {"actionTroubleshooting", Help::Troubleshooting},
+   };
 
+   for (const auto &item : items) {
+      QAction *act = me.findChild<QAction *>(item.first);
+
+      QVERIFY2(act, qPrintable(item.first));
+      act->trigger();
+      QCOMPARE(_opened.last(), Help::url(Help::topic(item.second)));
+   }
+   QCOMPARE(me.findChild<QAction *>("actionGuide")->shortcut(),
+            QKeySequence(Qt::Key_F1));
+}
+
+void TestHelp::testViewer()
+{
+   Viewerwindow win;
+   QAction *act = win.findChild<QAction *>("guide");
+
+   QVERIFY(act);
+   QCOMPARE(act->shortcut(), QKeySequence(QKeySequence::HelpContents));
+   act->trigger();
+   QCOMPARE(_opened, QList<QUrl>{Help::url(Help::topic(Help::Viewer))});
+}

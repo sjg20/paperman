@@ -148,6 +148,9 @@ public slots:
     virtual void on_actionPrint_triggered(bool);
     virtual void on_actionExit_triggered(bool);
     virtual void on_actionAbout_triggered(bool);
+    void on_actionGuide_triggered(bool);
+    void on_actionKeys_triggered(bool);
+    void on_actionTroubleshooting_triggered(bool);
     virtual void on_actionSwap_triggered(bool);
     virtual void statusUpdate(QString str);
     virtual void on_actionScango_triggered(bool);
