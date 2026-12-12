@@ -177,7 +177,7 @@ public:
    void renamePage (const QModelIndex &index);
 
    /** returns the index at the given position */
-   QModelIndex indexAt (const QPoint &point) const;
+   QModelIndex indexAt (const QPoint &point) const override;
 
    /** arrange all items in the directory by the given sort order */
    void arrangeBy (int type);
@@ -235,7 +235,7 @@ public slots:
    void dataChanged (const QModelIndex & topLeft, const QModelIndex & bottomRight,
                      const QVector<int> &roles = QVector<int> ()) override;
 
-   void rowsInserted (const QModelIndex & parent, int start, int end);
+   void rowsInserted (const QModelIndex & parent, int start, int end) override;
 
    void slotIndexesMoved (const QModelIndexList & indexes);
 
@@ -260,7 +260,7 @@ protected:
 
    /** handle a drop event - this saves the new position of items into
        the model, or adds files dropped from another program */
-   void dropEvent (QDropEvent* event);
+   void dropEvent (QDropEvent* event) override;
 
    //! accept files dragged in from another program, if any can be added
    void dragEnterEvent (QDragEnterEvent *event) override;
@@ -279,17 +279,17 @@ protected:
 //    void wheelEvent (QWheelEvent *e);
 
    //! handle resizing the view (we adjust the scroll steps)
-   void resizeEvent (QResizeEvent *event);
+   void resizeEvent (QResizeEvent *event) override;
 
    /** handle moving the mouse when dragging (we change the cursor
        and autoscroll) */
-   void dragMoveEvent (QDragMoveEvent *event);
+   void dragMoveEvent (QDragMoveEvent *event) override;
 
    //! handle moving the mount when tracking (we autoscroll)
-   void mouseMoveEvent (QMouseEvent *event);
+   void mouseMoveEvent (QMouseEvent *event) override;
 
    //! handle a mouse press event
-   void mousePressEvent (QMouseEvent * event);
+   void mousePressEvent (QMouseEvent * event) override;
 
    /* A shift-click picks the stack picked before, the stack clicked and
       all those between them in the order of the desk, read like a page.
@@ -301,16 +301,16 @@ protected:
                       QItemSelectionModel::SelectionFlags command) override;
 
    //! open a context menu
-   void contextMenuEvent (QContextMenuEvent *e);
+   void contextMenuEvent (QContextMenuEvent *e) override;
 
    //! update the view size based on the items within it
-   void updateGeometries (void);
+   void updateGeometries (void) override;
 
    //! handle a timer event (used for autoscrolling)
-   void timerEvent (QTimerEvent *event);
+   void timerEvent (QTimerEvent *event) override;
 
    //! handle a keypress event
-   void keyReleaseEvent(QKeyEvent *event);
+   void keyReleaseEvent(QKeyEvent *event) override;
 
    /* a stack pressed is shown when the button comes up, or when a drag
       of it ends, so that it can be dragged into the pages of the stack
@@ -322,10 +322,11 @@ protected:
    void startDrag (Qt::DropActions supportedActions) override;
 
 protected slots:
-   void currentChanged (const QModelIndex &current, const QModelIndex &previous);
+   void currentChanged (const QModelIndex &current,
+                        const QModelIndex &previous) override;
 
    void selectionChanged(const QItemSelection &sel,
-                         const QItemSelection &desel);
+                         const QItemSelection &desel) override;
 
 private:
    void checkAutoscroll (QPoint pos);

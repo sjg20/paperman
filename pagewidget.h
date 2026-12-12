@@ -148,23 +148,23 @@ protected:
    /** called to paint the window
 
       \param event      info about paint required, including clip area */
-   void paintEvent (QPaintEvent * event);
+   void paintEvent (QPaintEvent * event) override;
 
    /** returns the size of the pixmap being displayed, used by QT to size the widget
 
       \returns    the pixmap size */
-   QSize sizeHint () const;
+   QSize sizeHint () const override;
 
    /** handle a mouse wheel event - we use this to scroll
 
       \param e    the mouse wheel event */
-   void wheelEvent (QWheelEvent *e);
+   void wheelEvent (QWheelEvent *e) override;
 
-   void mousePressEvent ( QMouseEvent * e );
+   void mousePressEvent ( QMouseEvent * e ) override;
 
-   void mouseMoveEvent ( QMouseEvent * e );
+   void mouseMoveEvent ( QMouseEvent * e ) override;
 
-   void mouseReleaseEvent ( QMouseEvent * e );
+   void mouseReleaseEvent ( QMouseEvent * e ) override;
 
    //! set the scrollbars' range again for the new size of the viewport
    void resizeEvent (QResizeEvent *event) override;

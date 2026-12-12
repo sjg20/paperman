@@ -215,7 +215,7 @@ public slots:
 
 protected slots:
     virtual void languageChange();
-    void closeEvent(QCloseEvent *event);
+    void closeEvent(QCloseEvent *event) override;
 
     //! check for a camera as the window becomes the active one
     bool event(QEvent *event) override;

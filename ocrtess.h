@@ -34,12 +34,12 @@ public:
    ~Ocrtess ();
 
    /** convert an image to text */
-   err_info *imageToText (QImage &image, QString &text);
+   err_info *imageToText (QImage &image, QString &text) override;
 
    //! the words, with their boxes, from tesseract's TSV output
    err_info *imageToPage (QImage &image, OcrPage &page) override;
 
-   err_info *init (void);
+   err_info *init (void) override;
 
    /** Run tesseract as background work: at low priority, where the
        system can lower it, and on one thread, since several readers

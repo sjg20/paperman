@@ -47,7 +47,7 @@ public:
    /** handle a wheel event in the viewer. We use this to zoom in and out
 
       \param e    wheel event */
-   void wheelEvent (QWheelEvent *e);
+   void wheelEvent (QWheelEvent *e) override;
 
    /** set the nominal scale factor for the view
 
@@ -120,7 +120,7 @@ public slots:
    QPixmap dragPixmap (const QModelIndex &index, int count) const;
 
 protected:
-   void scrollContentsBy (int dx, int dy);
+   void scrollContentsBy (int dx, int dy) override;
 
    /** Ctrl with an arrow key moves the selected pages one place earlier
        or later, as dragging them does (see pagesMoved()) */
@@ -148,10 +148,11 @@ protected:
    void paintEvent (QPaintEvent *event) override;
 
    //! update the view size based on the items within it
-   void updateGeometries (void);
+   void updateGeometries (void) override;
 
 protected slots:
-   void currentChanged (const QModelIndex &index, const QModelIndex &previous);
+   void currentChanged (const QModelIndex &index,
+                        const QModelIndex &previous) override;
 
 signals:
    void signalNewScale (int new_scale);
