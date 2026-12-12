@@ -8,6 +8,8 @@
 
 #include "../help.h"
 #include "../mainwindow.h"
+#include "../options.h"
+#include "../qxmlconfig.h"
 #include "../viewerwindow.h"
 #include "test_help.h"
 
@@ -127,6 +129,28 @@ void TestHelp::testButton()
    QCOMPARE(_opened[2], Help::url(Help::topic(Help::Activity)));
 }
 
+void TestHelp::testOptions()
+{
+   if (!xmlConfig)
+      new QXmlConfig();
+
+   Options opt(nullptr, nullptr);
+   const QList<QPair<QWidget *, Help::Id>> tabs = {
+      {opt.scan, Help::OptionsScan},
+      {opt.look, Help::OptionsLook},
+      {opt.files, Help::OptionsFiles},
+      {opt.updates, Help::OptionsUpdates},
+      {opt.assistantTab, Help::OptionsAssistant},
+   };
+
+   QCOMPARE(opt.tabWidget->count(), tabs.size());
+   for (const auto &tab : tabs) {
+      opt.tabWidget->setCurrentWidget(tab.first);
+      opt.help->click();
+      QCOMPARE(_opened.last(), Help::url(Help::topic(tab.second)));
+   }
+   QCOMPARE(_opened.size(), tabs.size());
+}
 
 void TestHelp::testMenu()
 {

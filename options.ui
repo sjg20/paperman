@@ -513,6 +513,19 @@ file to attach, or with Gmail in your web browser, pasting the file in</string>
    <item>
     <layout class="QHBoxLayout">
      <item>
+      <widget class="QPushButton" name="help">
+       <property name="toolTip">
+        <string>Open the user guide at this tab, in the web browser (F1)</string>
+       </property>
+       <property name="text">
+        <string>&amp;Help</string>
+       </property>
+       <property name="autoDefault">
+        <bool>false</bool>
+       </property>
+      </widget>
+     </item>
+     <item>
       <spacer>
        <property name="orientation">
         <enum>Qt::Horizontal</enum>
