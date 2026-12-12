@@ -14,6 +14,9 @@ public:
 private slots:
    //! Opening a scanner succeeds and is queryable.
    void testOpen();
+
+   //! The fake scanner's options are described as its back end has them
+   void testOptionInfo();
    void testOptionDialogLayout();
    void testAutoSize();
    void testAutoSizePanel();

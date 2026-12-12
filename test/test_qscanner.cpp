@@ -98,6 +98,101 @@ void TestQscanner::testOpen()
 }
 
 
+void TestQscanner::testOptionInfo()
+{
+   if (!Fakescan::available ())
+      QSKIP ("the fake scanner is not built");
+
+   QScanner scanner;
+
+   // nothing is open, so there are no options to ask about
+   QVERIFY (!scanner.getOptionName (1));
+   QCOMPARE (scanner.getGroupCount (), 0);
+
+   scanner.setDeviceName (FAKESCAN_DEVICE);
+   QVERIFY (scanner.openDevice ());
+
+   // option 0 says how many there are, and has the empty name
+   QCOMPARE (QString (scanner.getOptionName (0)), QString ());
+   QCOMPARE (scanner.getOptionType (0), SANE_TYPE_INT);
+   QVERIFY (!scanner.isOptionSettable (0));
+   QCOMPARE (scanner.saneWordValue (0), scanner.optionCount ());
+
+   // the groups, counting from one
+   QCOMPARE (scanner.getGroupCount (), 5);
+   QCOMPARE (scanner.getGroupTitle (1), QString (SANE_TITLE_STANDARD));
+   QCOMPARE (scanner.getGroupTitle (2), QString (SANE_TITLE_GEOMETRY));
+   QCOMPARE (scanner.getGroupTitle (5), QString (SANE_TITLE_SENSORS));
+   QVERIFY (scanner.getGroupTitle (0).isNull ());
+   QVERIFY (scanner.getGroupTitle (6).isNull ());
+
+   // a string limited to a list
+   int source = scanner.findOption (SANE_NAME_SCAN_SOURCE);
+
+   QVERIFY (source > 0);
+   QCOMPARE (scanner.getOptionType (source), SANE_TYPE_STRING);
+   QCOMPARE (scanner.getConstraintType (source), SANE_CONSTRAINT_STRING_LIST);
+   QCOMPARE (scanner.getStringList (source),
+             QStringList ({"ADF Front", "ADF Back", "ADF Duplex"}));
+   QCOMPARE (scanner.saneStringValue (source), QString ("ADF Front"));
+   QCOMPARE (scanner.optionValueSize (source), int (sizeof ("ADF Duplex")));
+   QCOMPARE (scanner.getOptionTitle (source),
+             QString (SANE_TITLE_SCAN_SOURCE));
+   QCOMPARE (scanner.getOptionDescription (source),
+             QString (SANE_DESC_SCAN_SOURCE));
+   QVERIFY (scanner.saneWordList (source).isEmpty ());
+   QCOMPARE (scanner.getRangeMin (source), INT_MIN);
+   QCOMPARE (scanner.saneWordValue (source), INT_MIN);
+
+   // a whole number limited to a range
+   int res = scanner.findOption (SANE_NAME_SCAN_RESOLUTION);
+
+   QVERIFY (res > 0);
+   QCOMPARE (scanner.getOptionType (res), SANE_TYPE_INT);
+   QCOMPARE (scanner.getConstraintType (res), SANE_CONSTRAINT_RANGE);
+   QCOMPARE (scanner.getUnit (res), SANE_UNIT_DPI);
+   QCOMPARE (scanner.getRangeMin (res), 50);
+   QCOMPARE (scanner.getRangeMax (res), 600);
+   QCOMPARE (scanner.getRangeQuant (res), 1);
+   QCOMPARE (scanner.saneWordValue (res), 300);
+   QVERIFY (scanner.saneWordArray (res).isEmpty ());
+   QVERIFY (scanner.saneStringValue (res).isNull ());
+   QVERIFY (scanner.getStringList (res).isEmpty ());
+   QVERIFY (scanner.isOptionActive (res));
+   QVERIFY (scanner.isOptionSettable (res));
+
+   // the corners of the scan area
+   QCOMPARE (scanner.getTlxOption (), scanner.findOption (SANE_NAME_SCAN_TL_X));
+   QCOMPARE (scanner.getTlyOption (), scanner.findOption (SANE_NAME_SCAN_TL_Y));
+   QCOMPARE (scanner.getBrxOption (), scanner.findOption (SANE_NAME_SCAN_BR_X));
+   QCOMPARE (scanner.getBryOption (), scanner.findOption (SANE_NAME_SCAN_BR_Y));
+   QVERIFY (scanner.getBrxOption () > 0);
+   QCOMPARE (scanner.getOptionType (scanner.getBrxOption ()), SANE_TYPE_FIXED);
+   QCOMPARE (scanner.getUnit (scanner.getBrxOption ()), SANE_UNIT_MM);
+
+   // a sensor can be read but not set
+   int email = scanner.findOption (SANE_NAME_EMAIL, false);
+
+   QVERIFY (email > 0);
+   QCOMPARE (scanner.getOptionType (email), SANE_TYPE_BOOL);
+   QVERIFY (!scanner.isOptionSettable (email));
+   QCOMPARE (scanner.saneWordValue (email), 0);
+
+   // an option which is not there
+   int none = scanner.optionCount () + 10;
+
+   QVERIFY (!scanner.getOptionName (none));
+   QCOMPARE (scanner.getOptionType (none), SANE_TYPE_GROUP);
+   QVERIFY (!scanner.isOptionActive (none));
+   QCOMPARE (scanner.getRangeMax (none), INT_MIN);
+   QCOMPARE (scanner.optionValueSize (none), -1);
+
+   scanner.close ();
+   QVERIFY (!scanner.getOptionName (source));
+   QCOMPARE (scanner.saneWordValue (res), INT_MIN);
+}
+
+
 /* Drive a real GUI scan (shown window, live preview and thumbnails) and
    time how fast pages arrive, to compare the GUI path with headless.
    Device-gated; PAPERMAN_TEST_PAGES sets the count, PAPERMAN_TEST_AUTOSIZE

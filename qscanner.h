@@ -100,7 +100,7 @@ public:
                        SANE_Char username[SANE_MAX_USERNAME_LEN],
                        SANE_Char password[SANE_MAX_PASSWORD_LEN]);  /**  */
   bool getDeviceList(bool local_only);
-  /**  */
+  //! true if an option can be set by the front end
   bool isOptionSettable(int num);
   /**Returns the number of options for the device, including
     * option 0.
@@ -127,26 +127,21 @@ public:
     * @returns true if the reopen succeeded
     */
   bool reconnect();
-  /** Return a QString if option num exists and is of
-    * type SANE_TYPE_STRING, otherwise QString() is returned.
-    */
+  //! the value of a string option, or a null string if it has none
   QString saneStringValue(int num);
-  /**Return the value of option number num if the option exists and
-    * is of type SANE_BOOL, SANE_INT or SANE_FIXED. Otherwise
-    * INT_MIN is returned.
-    */
+
+  /** the value of a flag, whole number or fixed-point option, the first
+      if it holds several, or INT_MIN if it has none */
   int saneWordValue(int num);
-  /**Return the value of option number num if the option exists and
-    * is of type SANE_INT or SANE_FIXED with an option size >
-    * sizeof(SANE_Word>.
-    */
+
+  /** all the values of a whole-number or fixed-point option which holds
+      more than one, such as a gamma table, or none if it holds one */
   QVector<SANE_Word> saneWordArray(int num);
-  /**Return an array wich hold the possible values for this option if the
-    * option exists and is has a constraint_type SANE_CONSTRYINT_WORD_LIST.
-    * Otherwise an empty array is returned
-    */
+
+  //! the values an option may take, if it is limited to a list of words
   QVector<SANE_Word> saneWordList(int num);
-  /**  */
+
+  //! an option's type, SANE_TYPE_GROUP if there is no such option
   SANE_Value_Type getOptionType(int num);
   /**  */
   void exitScanner();
@@ -171,60 +166,52 @@ public:
     * otherwise false.
     */
   bool isInit();
-  /**Returns the SANE_Constraint_Type for option number num.
-    */
+  //! how an option's values are limited: by a range, a list or not at all
   SANE_Constraint_Type getConstraintType(int num);
-  /**Returns the name of option number num.
-    */
+
+  //! an option's name, such as "resolution", or NULL if there is none
   SANE_String_Const getOptionName(int num);
-  /**Returns true if option number num is active, otherwise false.
-    */
+
+  //! true if an option applies with the other settings as they are
   bool isOptionActive(int num);
-  /**Returns the title of option number num.
-    */
+
+  //! an option's title, as the user sees it
   QString getOptionTitle(int num);
-  /** Returns the number of groups. A backend may decide to place
-    * related options in groups.
-    */
+
+  //! how many groups the back end puts its options in
   int getGroupCount();
-  /**Returns the range quant if the option descriptor of option number
-  * num has a SANE_Constraint_Type of SANE_Range attached.
-  * Legal values for this option can be calculated like:
-  * <p><code>optvalue = k*q + minvalue</code>,</p>
-  * where k is a non-negative integer value such that
-  * <p><code>optvalue<=maxvalue</code>.</p>
-  * A return value of 0 means, that all values between minvalue and
-  * maxvalue are valid.
-  * INT_MIN is returned if this option doesn't have a SANE_Range
-  * attached.
-  */
+
+  /** the step between the values in an option's range, 0 if any value in
+      the range will do, or INT_MIN if it has no range */
   SANE_Word getRangeQuant(int num);
-  /**Returns the minimum range if the option descriptor of option number
-  * num has a SANE_Constraint_Type of SANE_Range attached.
-  * Otherwise INT_MIN is returned.
-  */
+
+  /** the least value an option may take, from its range or list, or
+      INT_MIN if it has neither */
   SANE_Word getRangeMin(int num);
-  /**Returns the maximum range if the option descriptor of option number
-  * num has a SANE_Constraint_Type of SANE_Range attached.
-  * Otherwise INT_MIN is returned.
-  */
+
+  /** the greatest value an option may take, from its range or list, or
+      INT_MIN if it has neither */
   SANE_Word getRangeMax(int num);
-  /** Returns the unit of the option specified by num. */
+
+  //! the unit of an option's value
   SANE_Unit getUnit(int num);
-  /**Returns a string list option number num if
-    * the option has a SANE_CONSTRAINT_STRING_LIST attached,
-    * otherwise an empty list is returned.  */
-  QStringList getStringList(int option);
-  /**Returns the title of the group specified by num
-    */
+
+  //! the strings an option may take, if it is limited to a list of them
+  QStringList getStringList(int num);
+
+  //! the title of a group, counting from 1, or a null string if none
   QString getGroupTitle(int num);
-  /**Returns the number of the tly-option.*/
+
+  //! the settable option for the top of the scan area, or -1 if none
   int getTlyOption();
-  /**Returns the number of the tlx-option.  */
+
+  //! the settable option for the left of the scan area, or -1 if none
   int getTlxOption();
-  /**Returns the number of the bry-option.  */
+
+  //! the settable option for the bottom of the scan area, or -1 if none
   int getBryOption();
-  /**Returns the number of the brx-option.  */
+
+  //! the settable option for the right of the scan area, or -1 if none
   int getBrxOption();
   /**Set the option specified by num. v is a pointer to an
     * approbiate datatype for this option. */
@@ -242,7 +229,7 @@ public:
   /**This method initiates aquisition of an image from the device.
     */
   SANE_Status start();
-  /** Return the description for option number num.*/
+  //! an option's description, which may be a sentence or two
   QString getOptionDescription(int num);
   /**  */
   SANE_Status getParameters(SANE_Parameters* par);
@@ -253,7 +240,7 @@ about pixel size, colormode and byte size.
 This string can be used to inform the user about the
 current settings. */
   QString imageInfo();
-  /**  */
+  //! the size of an option's value in bytes, or -1 if there is none
   int optionValueSize(int num);
   /**  */
   int yResolutionDpi();
@@ -656,8 +643,15 @@ successfull */
   QMap<QString, QString> mDefaults;
 
 private://methods
-  /**  */
-  int optionNumberByName(QString name);
+  /** the descriptor of an option, or NULL if the device is not open or
+      has no such option */
+  const SANE_Option_Descriptor *descriptor (int num);
+
+  //! the options which start each group, in order
+  QList<int> groupOptions ();
+
+  //! the option with a name, settable or not, or -1 if none
+  int optionNumberByName (const QString &name);
  /**  */
   int yResolutionOption();
   /**  */

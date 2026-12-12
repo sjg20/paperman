@@ -65,6 +65,7 @@ extern "C"
 #include <stdlib.h>
 #include <sys/poll.h>
 
+#include <algorithm>
 #include <chrono>
 #include <condition_variable>
 #include <memory>
@@ -425,118 +426,267 @@ int QScanner::optionCount()
    }
 
 
-/**  */
-SANE_Value_Type QScanner::getOptionType(int num)
-{
-	const SANE_Option_Descriptor *option_desc;
- 	option_desc=do_sane_get_option_descriptor(mDeviceHandle,num);
- 	return option_desc->type;
-}
-/**  */
-QString QScanner::saneStringValue(int num)
-{
-  QString qs;
-  SANE_Status status;
-  status = SANE_STATUS_INVAL;
-	if(mOpenOk != true) return 0;
-  const SANE_Option_Descriptor *option_desc;
-  SANE_Char* val;
-  val = 0L;
-	option_desc=do_sane_get_option_descriptor(mDeviceHandle,num);
-  if(option_desc)
-  {
-    if(option_desc->type == SANE_TYPE_STRING)
-  	{
-  		val = new SANE_Char[option_desc->size];
-  		status = do_sane_control_option(mDeviceHandle,num,
-                                   SANE_ACTION_GET_VALUE,val,0);
-//printf ("len %d, string '%s'", option_desc->size, val);
-  	}
-    if(status == SANE_STATUS_GOOD)
-  	{
-      qs = (const char*) val;
-      if(val) delete [] val;
-  		return qs;
-    }
-  }
-  if(val) delete [] val;
-  qs = QString();
-  return qs;
-}
-/**  */
-int QScanner::saneWordValue(int num)
-{
-  SANE_Word val;
-  SANE_Status status;
-  status = SANE_STATUS_INVAL;
-	if(mOpenOk != true) return INT_MIN;
-  const SANE_Option_Descriptor *option_desc;
- 	option_desc=do_sane_get_option_descriptor(mDeviceHandle,num);
-  if(option_desc)
-  {
-   	switch(option_desc->type)
-  	{
-  		case SANE_TYPE_BOOL:
-  		case SANE_TYPE_INT:
-  		case SANE_TYPE_FIXED:
-        status = do_sane_control_option(mDeviceHandle,num,
-                                     SANE_ACTION_GET_VALUE,&val,0);
-//                     printf ("got %d", val);
-  			break;
-  		default:;
-  	}
-    if(status == SANE_STATUS_GOOD)
-  		return int(val);
-  }
-  return INT_MIN;
-}
-QVector<SANE_Word> QScanner::saneWordArray(int num)
-{
-  QVector<SANE_Word> a;
-  a.resize(0);
-  if(mOpenOk != true) return a;
-  const SANE_Option_Descriptor *option_desc;
- 	option_desc=do_sane_get_option_descriptor(mDeviceHandle,num);
-  if(option_desc)
-  {
-    if(option_desc->size > (int)sizeof(SANE_Word))
-    {
-   	  switch(option_desc->type)
-  	  {
-    		case SANE_TYPE_INT:
-    		case SANE_TYPE_FIXED:
-          a.resize(option_desc->size/sizeof(SANE_Word));
-          (void)do_sane_control_option(mDeviceHandle,num,
-                                       SANE_ACTION_GET_VALUE,a.data(),0);
-    			break;
-    		default:;
+const SANE_Option_Descriptor *QScanner::descriptor (int num)
+   {
+   if (!mOpenOk || !mDeviceHandle || num < 0)
+      return nullptr;
+   return do_sane_get_option_descriptor (mDeviceHandle, num);
+   }
+
+
+SANE_Value_Type QScanner::getOptionType (int num)
+   {
+   const SANE_Option_Descriptor *desc = descriptor (num);
+
+   return desc ? desc->type : SANE_TYPE_GROUP;
+   }
+
+
+SANE_Constraint_Type QScanner::getConstraintType (int num)
+   {
+   const SANE_Option_Descriptor *desc = descriptor (num);
+
+   return desc ? desc->constraint_type : SANE_CONSTRAINT_NONE;
+   }
+
+
+SANE_String_Const QScanner::getOptionName (int num)
+   {
+   const SANE_Option_Descriptor *desc = descriptor (num);
+
+   return desc ? desc->name : nullptr;
+   }
+
+
+bool QScanner::isOptionActive (int num)
+   {
+   const SANE_Option_Descriptor *desc = descriptor (num);
+
+   return desc && SANE_OPTION_IS_ACTIVE (desc->cap);
+   }
+
+
+bool QScanner::isOptionSettable (int num)
+   {
+   const SANE_Option_Descriptor *desc = descriptor (num);
+
+   return desc && SANE_OPTION_IS_SETTABLE (desc->cap);
+   }
+
+
+QString QScanner::getOptionTitle (int num)
+   {
+   const SANE_Option_Descriptor *desc = descriptor (num);
+
+   return desc ? tr (desc->title) : QString ();
+   }
+
+
+QString QScanner::getOptionDescription (int num)
+   {
+   const SANE_Option_Descriptor *desc = descriptor (num);
+
+   return desc ? tr (desc->desc) : QString ();
+   }
+
+
+SANE_Unit QScanner::getUnit (int num)
+   {
+   const SANE_Option_Descriptor *desc = descriptor (num);
+
+   return desc ? desc->unit : SANE_UNIT_NONE;
+   }
+
+
+int QScanner::optionValueSize (int num)
+   {
+   const SANE_Option_Descriptor *desc = descriptor (num);
+
+   return desc ? desc->size : -1;
+   }
+
+
+QList<int> QScanner::groupOptions ()
+   {
+   QList<int> groups;
+
+   // option 0 is the number of options, so is never a group
+   for (int num = 1; num < mOptionNumber; num++)
+      {
+      const SANE_Option_Descriptor *desc = descriptor (num);
+
+      if (desc && desc->type == SANE_TYPE_GROUP)
+         groups << num;
       }
-  	}
-  }
-  return a;
-}
-QVector<SANE_Word> QScanner::saneWordList(int num)
-{
-  int c;
-  int i;
-  QVector<SANE_Word> a;
-  a.resize(0);
-	if(mOpenOk != true) return a;
-  const SANE_Option_Descriptor *option_desc;
- 	option_desc=do_sane_get_option_descriptor(mDeviceHandle,num);
-  if(option_desc)
-  {
-    if(getConstraintType(num) == SANE_CONSTRAINT_WORD_LIST)
-    {
-      //first element in list holds the number of values
-      c = (int)option_desc->constraint.word_list[0];
-      a.resize(c);
-      for(i=0;i<c;i++)
-        a[i] = (SANE_Word)option_desc->constraint.word_list[i+1];
-  	}
-  }
-  return a;
-}
+   return groups;
+   }
+
+
+int QScanner::getGroupCount ()
+   {
+   return groupOptions ().size ();
+   }
+
+
+QString QScanner::getGroupTitle (int num)
+   {
+   const QList<int> groups = groupOptions ();
+
+   if (num < 1 || num > groups.size ())
+      return QString ();
+   return getOptionTitle (groups[num - 1]);
+   }
+
+
+SANE_Word QScanner::getRangeQuant (int num)
+   {
+   const SANE_Option_Descriptor *desc = descriptor (num);
+
+   if (!desc || desc->constraint_type != SANE_CONSTRAINT_RANGE)
+      return INT_MIN;
+   return desc->constraint.range->quant;
+   }
+
+
+SANE_Word QScanner::getRangeMin (int num)
+   {
+   const SANE_Option_Descriptor *desc = descriptor (num);
+
+   if (!desc)
+      return INT_MIN;
+   if (desc->constraint_type == SANE_CONSTRAINT_RANGE)
+      return desc->constraint.range->min;
+
+   const QVector<SANE_Word> words = saneWordList (num);
+
+   return words.isEmpty () ? INT_MIN
+                           : *std::min_element (words.begin (), words.end ());
+   }
+
+
+SANE_Word QScanner::getRangeMax (int num)
+   {
+   const SANE_Option_Descriptor *desc = descriptor (num);
+
+   if (!desc)
+      return INT_MIN;
+   if (desc->constraint_type == SANE_CONSTRAINT_RANGE)
+      return desc->constraint.range->max;
+
+   const QVector<SANE_Word> words = saneWordList (num);
+
+   return words.isEmpty () ? INT_MIN
+                           : *std::max_element (words.begin (), words.end ());
+   }
+
+
+QStringList QScanner::getStringList (int num)
+   {
+   const SANE_Option_Descriptor *desc = descriptor (num);
+   QStringList list;
+
+   if (desc && desc->constraint_type == SANE_CONSTRAINT_STRING_LIST)
+      for (const SANE_String_Const *str = desc->constraint.string_list; *str;
+           str++)
+         list << QString::fromUtf8 (*str);
+   return list;
+   }
+
+
+QVector<SANE_Word> QScanner::saneWordList (int num)
+   {
+   const SANE_Option_Descriptor *desc = descriptor (num);
+   QVector<SANE_Word> words;
+
+   // the list starts with the number of words which follow
+   if (desc && desc->constraint_type == SANE_CONSTRAINT_WORD_LIST)
+      for (int i = 1; i <= desc->constraint.word_list[0]; i++)
+         words << desc->constraint.word_list[i];
+   return words;
+   }
+
+
+QString QScanner::saneStringValue (int num)
+   {
+   const SANE_Option_Descriptor *desc = descriptor (num);
+
+   if (!desc || desc->type != SANE_TYPE_STRING || desc->size <= 0)
+      return QString ();
+
+   QByteArray value (desc->size, '\0');
+
+   if (do_sane_control_option (mDeviceHandle, num, SANE_ACTION_GET_VALUE,
+                               value.data (), nullptr) != SANE_STATUS_GOOD)
+      return QString ();
+
+   // the value ends at its first nul, which may be well before the size
+   return QString::fromUtf8 (value.constData ());
+   }
+
+
+int QScanner::saneWordValue (int num)
+   {
+   const SANE_Option_Descriptor *desc = descriptor (num);
+
+   if (!desc || (desc->type != SANE_TYPE_BOOL && desc->type != SANE_TYPE_INT &&
+                 desc->type != SANE_TYPE_FIXED))
+      return INT_MIN;
+
+   /* an option may hold more than one word, such as a gamma table, so
+      make room for all of it and give the first */
+   QVector<SANE_Word> value (qMax (1, int (desc->size / sizeof (SANE_Word))));
+
+   if (do_sane_control_option (mDeviceHandle, num, SANE_ACTION_GET_VALUE,
+                               value.data (), nullptr) != SANE_STATUS_GOOD)
+      return INT_MIN;
+   return value[0];
+   }
+
+
+QVector<SANE_Word> QScanner::saneWordArray (int num)
+   {
+   const SANE_Option_Descriptor *desc = descriptor (num);
+   QVector<SANE_Word> value;
+
+   if (!desc || (desc->type != SANE_TYPE_INT && desc->type != SANE_TYPE_FIXED)
+       || desc->size <= (int)sizeof (SANE_Word))
+      return value;
+   value.resize (desc->size / sizeof (SANE_Word));
+   if (do_sane_control_option (mDeviceHandle, num, SANE_ACTION_GET_VALUE,
+                               value.data (), nullptr) != SANE_STATUS_GOOD)
+      value.clear ();
+   return value;
+   }
+
+
+int QScanner::optionNumberByName (const QString &name)
+   {
+   return findOption (name.toLatin1 ().constData (), false);
+   }
+
+
+int QScanner::getTlxOption ()
+   {
+   return findOption (SANE_NAME_SCAN_TL_X);
+   }
+
+
+int QScanner::getTlyOption ()
+   {
+   return findOption (SANE_NAME_SCAN_TL_Y);
+   }
+
+
+int QScanner::getBrxOption ()
+   {
+   return findOption (SANE_NAME_SCAN_BR_X);
+   }
+
+
+int QScanner::getBryOption ()
+   {
+   return findOption (SANE_NAME_SCAN_BR_Y);
+   }
 /**  */
 void QScanner::exitScanner()
    {
@@ -584,74 +734,6 @@ SANE_String_Const QScanner::type(int num)
     if(!mpDeviceList) return 0L;
 	return (SANE_String) mpDeviceList[num]->type;
 }
-/**  */
-SANE_Constraint_Type QScanner::getConstraintType(int num)
-{
-  const SANE_Option_Descriptor *option_desc;
-  option_desc=do_sane_get_option_descriptor(mDeviceHandle,num);
-  if(option_desc)
-    return option_desc->constraint_type;
-  return SANE_CONSTRAINT_NONE;
-}
-
-/**  */
-SANE_String_Const QScanner::getOptionName(int num)
-   {
-   const SANE_Option_Descriptor *option_desc;
-
-   option_desc = do_sane_get_option_descriptor (mDeviceHandle, num);
-   if(option_desc)
-      return option_desc->name;
-   return 0L;
-   }
-
-
-/**  */
-bool QScanner::isOptionActive(int num)
-{
-	const SANE_Option_Descriptor *option_desc;
- 	option_desc=do_sane_get_option_descriptor(mDeviceHandle,num);
-  if(option_desc)
-   	if(SANE_OPTION_IS_ACTIVE(option_desc->cap) == SANE_TRUE)
-      return true;
-  return false;
-}
-/**  */
-bool QScanner::isOptionSettable(int num)
-{
-	const SANE_Option_Descriptor *option_desc;
- 	option_desc=do_sane_get_option_descriptor(mDeviceHandle,num);
-  if(option_desc)
-   	if(SANE_OPTION_IS_SETTABLE(option_desc->cap) == SANE_TRUE)
-      return true;
-  return false;
-}
-/**  */
-QString QScanner::getOptionTitle(int num)
-{
-  QString qs=QString();
-	const SANE_Option_Descriptor *option_desc;
- 	option_desc=do_sane_get_option_descriptor(mDeviceHandle,num);
-  if(option_desc)
-    qs = tr(option_desc->title);
- 	return qs;
-}
-/**Returns the number of groups  */
-int QScanner::getGroupCount()
-{
-	int cnt;
-	int num;
-  cnt = 0;
-	num = 0;
-  const SANE_Option_Descriptor *option_desc;
-	for(num = 1;num<mOptionNumber;num++)
-	{
-		option_desc=do_sane_get_option_descriptor(mDeviceHandle,num);
-    if(option_desc)
-   		if(option_desc->type == SANE_TYPE_GROUP) cnt+=1;
-	}
-	return cnt;
-}
 /**Return the index of the last item in the specified group
   *or -1 if an error occurs
 */
@@ -662,202 +744,6 @@ int QScanner::getGroupCount()
   *items in the specified group.
 */
 
-SANE_Word QScanner::getRangeMax(int num)
-{
-  QVector <SANE_Word> qa;
-  SANE_Word sw;
-	const SANE_Option_Descriptor *option_desc;
- 	option_desc=do_sane_get_option_descriptor(mDeviceHandle,num);
-  if(option_desc)
-  {
-    if(option_desc->constraint_type == SANE_CONSTRAINT_RANGE)
-  	{
-  		if(option_desc->type == SANE_TYPE_FIXED)
-  		{
-   			return SANE_Word(option_desc->constraint.range->max);
-  		}
-  		else
-  	  {
-   			return option_desc->constraint.range->max;
-  		}
-  	}
-  	else if(option_desc->constraint_type == SANE_CONSTRAINT_WORD_LIST)
-   	{
-      qa = saneWordList(num);
-      sw = INT_MIN;
-      for(int i=0;i<qa.size();i++)
-        if(qa[i] > sw) sw = qa[i];
-      return sw;
-    }
-  }
-	return  INT_MIN;
-}
-
-SANE_Word QScanner::getRangeMin(int num)
-{
-  QVector <SANE_Word> qa;
-  SANE_Word sw;
-	const SANE_Option_Descriptor *option_desc;
- 	option_desc=do_sane_get_option_descriptor(mDeviceHandle,num);
-  if(option_desc)
-  {
-    if(option_desc->constraint_type == SANE_CONSTRAINT_RANGE)
-  	{
-  		if(option_desc->type == SANE_TYPE_FIXED)
-  		{
-   			return SANE_Word(option_desc->constraint.range->min);
-  		}
-  		else
-  	  {
-   			return option_desc->constraint.range->min;
-  		}
-  	}
-  	else if(option_desc->constraint_type == SANE_CONSTRAINT_WORD_LIST)
-   	{
-      qa = saneWordList(num);
-      sw = INT_MAX;
-      for(int i=0;i<qa.size();i++)
-        if(qa[i] < sw) sw = qa[i];
-      if(sw < INT_MAX) return sw;
-    }
-  }
-  return  INT_MIN;
-}
-
-SANE_Word QScanner::getRangeQuant(int num)
-{
-	const SANE_Option_Descriptor *option_desc;
- 	option_desc=do_sane_get_option_descriptor(mDeviceHandle,num);
-  if(option_desc)
-    if(option_desc->constraint_type == SANE_CONSTRAINT_RANGE)
- 	  	return option_desc->constraint.range->quant;
-  return  INT_MIN;
-}
-/**  */
-SANE_Unit QScanner::getUnit(int num)
-{
-	const SANE_Option_Descriptor *option_desc;
- 	option_desc=do_sane_get_option_descriptor(mDeviceHandle,num);
-  if(option_desc)
-    return option_desc->unit;
-  return SANE_UNIT_NONE;
-}
-/**  */
-QStringList QScanner::getStringList(int option)
-{
-  QStringList slist;
-  int c;
-	c = 0;
-	const SANE_Option_Descriptor *option_desc;
-  option_desc=do_sane_get_option_descriptor(mDeviceHandle,option);
-  if(option_desc)
-  {
-    if(option_desc->constraint_type == SANE_CONSTRAINT_STRING_LIST)
-    {
-      while(option_desc->constraint.string_list[c])
-      {
-        slist.append(option_desc->constraint.string_list[c]);
-        ++c;
-	    }
-    }
-  }
-  return slist;
-}
-/**  */
-QString QScanner::getGroupTitle(int num)
-{
-  QString qs;
-	if(num>getGroupCount()) return 0L;
-	int cnt;
-	int i;
-  cnt = 0;
-	i = 0;
-  qs = "";
-  const SANE_Option_Descriptor *option_desc;
-	for(i = 1;i<mOptionNumber;i++)
-	{
-		option_desc=do_sane_get_option_descriptor(mDeviceHandle,i);
-    if(!option_desc) continue;
- 		if(option_desc->type == SANE_TYPE_GROUP)
-    {
-			cnt+=1;
-			if(cnt == num) //group found
-	  	{
-			  option_desc=do_sane_get_option_descriptor(mDeviceHandle,i);
-        if(option_desc)
-        {
-          qs =tr(option_desc->title);// qApp->translate(0,option_desc->title);
-          return qs;
-        }
-		  }
-		}
-	}
-	return qs;//error
-}
-/**  */
-int QScanner::getBrxOption()
-{
-	int i;
-	i=0;
-  const SANE_Option_Descriptor *option_desc;
-	for(i = 1;i<mOptionNumber;i++)
-	{
-		option_desc=do_sane_get_option_descriptor(mDeviceHandle,i);
-    if(option_desc)
-   		if((QString(option_desc->name)=="br-x") &&
-	  		 (isOptionSettable(i) == SANE_TRUE))
-	  		return i;
-	}
-	return -1;
-}
-/**  */
-int QScanner::getBryOption()
-{
-	int i;
-	i=0;
-  const SANE_Option_Descriptor *option_desc;
-	for(i = 1;i<mOptionNumber;i++)
-	{
-		option_desc=do_sane_get_option_descriptor(mDeviceHandle,i);
-    if(option_desc)
-   		if((QString(option_desc->name)=="br-y") &&
-  			 (isOptionSettable(i)  == SANE_TRUE))
-  			return i;
-	}
-	return -1;
-}
-/**  */
-int QScanner::getTlxOption()
-{
-	int i;
-	i=0;
-  const SANE_Option_Descriptor *option_desc;
-	for(i = 1;i<mOptionNumber;i++)
-	{
-		option_desc=do_sane_get_option_descriptor(mDeviceHandle,i);
-    if(option_desc)
- 		  if((QString(option_desc->name)=="tl-x") &&
-		  	 (isOptionSettable(i)  == SANE_TRUE))
-		  	return i;
-	}
-	return -1;
-}
-/**  */
-int QScanner::getTlyOption()
-{
-	int i;
-	i=0;
-  const SANE_Option_Descriptor *option_desc;
-	for(i = 1;i<mOptionNumber;i++)
-	{
-		option_desc=do_sane_get_option_descriptor(mDeviceHandle,i);
-    if(option_desc)
- 		  if((QString(option_desc->name)=="tl-y") &&
-		  	 (isOptionSettable(i)  == SANE_TRUE))
-		  	return i;
-	}
-	return -1;
-}
 /**  */
 SANE_Status QScanner::setOption(int num,void* v,bool automatic)
 {
@@ -1149,19 +1035,6 @@ void QScanner::noteCallsLeft (int change)
   /**Returns the number of the preview option or 0 if
 	 there is no preview option. */
 /**  */
-QString QScanner::getOptionDescription(int num)
-{
-  QString qs;
-	const SANE_Option_Descriptor *option_desc;
- 	option_desc=do_sane_get_option_descriptor(mDeviceHandle,num);
-  qs = tr(option_desc->desc);//qApp->translate("QScanner",option_desc->desc);
- 	return qs;
-}
-
-
-
-
-/**  */
 SANE_Status QScanner::getParameters(SANE_Parameters* par)
 {
    if (!mOpenOk || !mDeviceHandle)
@@ -1216,15 +1089,6 @@ QString QScanner::imageInfo()
     info.asprintf("%d x %d",abs(parameters.pixels_per_line),parameters.lines);
   qs2+=info;
   return qs2;
-}
-/**  */
-int QScanner::optionValueSize(int num)
-{
-	const SANE_Option_Descriptor *option_desc;
- 	option_desc=do_sane_get_option_descriptor(mDeviceHandle,num);
-  if(option_desc)
- 	  return option_desc->size;
-  return -1;
 }
 /**  */
 int QScanner::xResolutionOption()
@@ -1480,21 +1344,6 @@ void QScanner::reloadOptions (void)
 }
 
 
-/**  */
-int QScanner::optionNumberByName(QString name)
-{
-	int i;
-	i=0;
-  const SANE_Option_Descriptor *option_desc;
-	for(i = 1;i<mOptionNumber;i++)
-	{
-		option_desc=do_sane_get_option_descriptor(mDeviceHandle,i);
-    if(option_desc)//might be 0
- 		  if(QString(option_desc->name)==name)
-		  	return i;
-	}
-	return -1;
-}
 /**Returns the name of the selected device.
   */
 QString QScanner::name()
