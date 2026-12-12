@@ -447,6 +447,11 @@ public slots:
    /** indicate that a scan has ended */
    void scanComplete (void);
 
+   /** turn the scanned stacks which wait to be kept as PDFs into PDFs,
+       unless the user is still deciding about the pages of one. The page
+       view moves to the PDF of a stack it is showing */
+   void convertScans (void);
+
    /** the text in the Find box has changed: pick out the stacks whose
        names have it in, and select the first, or keep the one selected if
        it is still one of them */
@@ -841,6 +846,16 @@ private:
 private slots:
    //! the name box has closed: facts offered with a name lapse
    void nameBoxClosed ();
+
+   //! a scanned stack has been turned into a PDF
+   void scanConverted (const QString &from, const QModelIndex &to);
+
+private:
+   //! the path of a scanned stack shown, whose PDF is to be shown instead
+   QString _follow_from;
+
+   //! the PDF to show in its place, once converted
+   QPersistentModelIndex _follow_to;
 
 private:
 

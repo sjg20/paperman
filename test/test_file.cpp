@@ -2276,6 +2276,166 @@ void TestFile::testPdfStackProps()
    QVERIFY(!fileBytes(dir + "made.pdf").contains("/PieceInfo"));
 }
 
+/* a grey page of the given size in pixels, scanned at the given dots per
+   inch across and down */
+static void greyPage(Filepage &mp, int w, int h, int dpi_x, int dpi_y,
+                     int rotate = 0)
+{
+   QByteArray data(w * h, (char)0xc0);
+   QString name("page");
+
+   mp.addData(w, h, 8, w, name, false, false, 0, data, data.size());
+   mp.setDpi(dpi_x, dpi_y);
+   mp._rotate = rotate;
+}
+
+void TestFile::testPdfPageSize()
+{
+   QTemporaryDir tmp;
+   QVERIFY(tmp.isValid());
+   const QString dir = tmp.path() + "/";
+   Filepage letter, unknown, turned;
+
+   // US Letter at 100 dpi, one with no resolution and one turned as stored
+   greyPage(letter, 850, 1100, 100, 100);
+   greyPage(unknown, 850, 1100, 0, 0);
+   greyPage(turned, 400, 300, 100, 200, 90);
+
+   QImage image(170, 110, QImage::Format_RGB32);
+   image.fill(Qt::white);
+   QByteArray jpeg;
+   QBuffer buf(&jpeg);
+   QVERIFY(buf.open(QIODevice::WriteOnly));
+   QVERIFY(image.save(&buf, "JPEG"));
+
+   Filepdf *pdf = new Filepdf(dir, "sized.pdf", nullptr);
+   QVERIFY(!pdf->create());
+   QVERIFY(!pdf->addPage(&letter, false));
+   QVERIFY(!pdf->addPage(&unknown, false));
+   QVERIFY(!pdf->addPage(&turned, false));
+   QVERIFY(!pdf->addPageJpeg(jpeg, image.width(), image.height(), true,
+                             QSize(20, 20)));
+   QVERIFY(!pdf->addPageJpeg(jpeg, image.width(), image.height(), true));
+   QVERIFY(!pdf->flush());
+   delete pdf;
+
+   std::unique_ptr<Poppler::Document> doc(
+      Poppler::Document::load(dir + "sized.pdf"));
+   QVERIFY(doc);
+   QCOMPARE(doc->numPages(), 5);
+
+   /* a page scanned across at 200 dpi which was turned as it was stored
+      is 200 dpi down */
+   const QSizeF expect[] = {
+      QSizeF(612, 792), QSizeF(595, 842), QSizeF(144, 216),
+      QSizeF(612, 396), QSizeF(595, 842),
+   };
+   for (int i = 0; i < 5; i++) {
+      std::unique_ptr<Poppler::Page> page(doc->page(i));
+      QSizeF size = page->pageSizeF();
+
+      QVERIFY2(qAbs(size.width() - expect[i].width()) < 1 &&
+               qAbs(size.height() - expect[i].height()) < 1,
+               qPrintable(QString("page %1: %2 x %3").arg(i + 1)
+                          .arg(size.width()).arg(size.height())));
+   }
+
+   /* a stack turned into a PDF keeps the size of each page, without the
+      padding of a black-and-white one to a multiple of 32 pixels */
+   Filemaxpage grey, mono;
+   QByteArray white(106 * 1100, (char)0xff);
+   QString name("mono");
+
+   greyPage(grey, 850, 1100, 100, 100);
+   QVERIFY(!grey.compress());
+   mono.addData(848, 1100, 1, 106, name, false, false, 1, white,
+                white.size());
+   mono.setDpi(200, 200);
+   QVERIFY(!mono.compress());
+
+   Filemax max(dir, "sized.max", nullptr);
+   QVERIFY(!max.create());
+   QVERIFY(!max.addPage(&grey, false));
+   QVERIFY(!max.addPage(&mono, true));
+
+   File *conv = File::createFile(dir, "conv.pdf", nullptr, File::Type_pdf);
+   QVERIFY(!conv->create());
+   Operation op("Convert", 0, 0);
+   QVERIFY(!max.copyTo(conv, 3, op, false));
+   delete conv;
+
+   std::unique_ptr<Poppler::Document> conv_doc(
+      Poppler::Document::load(dir + "conv.pdf"));
+   QVERIFY(conv_doc);
+   QCOMPARE(conv_doc->numPages(), 2);
+
+   const QSizeF conv_expect[] = {QSizeF(612, 792), QSizeF(305.28, 396)};
+   for (int i = 0; i < 2; i++) {
+      std::unique_ptr<Poppler::Page> page(conv_doc->page(i));
+      QSizeF size = page->pageSizeF();
+
+      QVERIFY2(qAbs(size.width() - conv_expect[i].width()) < 1 &&
+               qAbs(size.height() - conv_expect[i].height()) < 1,
+               qPrintable(QString("converted page %1: %2 x %3").arg(i + 1)
+                          .arg(size.width()).arg(size.height())));
+   }
+}
+
+void TestFile::testPdfPageOcr()
+{
+   QTemporaryDir tmp;
+   QVERIFY(tmp.isValid());
+   const QString dir = tmp.path() + "/";
+   Filepage first, second;
+
+   greyPage(first, 850, 1100, 100, 100);
+   greyPage(second, 850, 1100, 100, 100);
+
+   Filepdf *pdf = new Filepdf(dir, "words.pdf", nullptr);
+   QVERIFY(!pdf->create());
+   QVERIFY(!pdf->addPage(&first, false));
+   QVERIFY(!pdf->addPage(&second, false));
+   QVERIFY(!pdf->flush());
+
+   // a page which has not been read has no words, so can be read
+   OcrPage ocr;
+   QVERIFY(!pdf->getPageOcr(0, ocr));
+   QVERIFY(ocr.isEmpty());
+
+   OcrPage read;
+   read.size = QSize(850, 1100);
+   read.words << OcrWord{QRect(100, 100, 400, 60), "Receipt", 90, 0, 0}
+              << OcrWord{QRect(100, 200, 300, 60), "caf\u00e9", 80, 1, 0};
+   QVERIFY(!pdf->putPageOcr(1, read));
+
+   // they are there at once, and are written out when asked
+   QVERIFY(!pdf->getPageOcr(1, ocr));
+   QCOMPARE(ocr.text(), read.text());
+   QVERIFY(!pdf->flushOcr());
+   delete pdf;
+
+   pdf = new Filepdf(dir, "words.pdf", nullptr);
+   auto drop = qScopeGuard([&pdf] { delete pdf; });
+   QVERIFY(!pdf->load());
+   QVERIFY(!pdf->getPageOcr(1, ocr));
+   QCOMPARE(ocr.words.size(), 2);
+   QCOMPARE(ocr.words[1].text, QString("caf\u00e9"));
+   QCOMPARE(ocr.words[0].box, QRect(100, 100, 400, 60));
+   QVERIFY(!pdf->getPageOcr(0, ocr));
+   QVERIFY(ocr.isEmpty());
+
+   // and they are in its text, for other programs
+   QString text;
+   QVERIFY(!pdf->getPageText(1, text));
+   QVERIFY2(text.contains("Receipt"), qPrintable(text));
+
+   // another program's PDF cannot keep them, so is not read
+   QVERIFY(!copyFixture("testpdf.pdf", tmp.path()).isEmpty());
+   Filepdf other(dir, "testpdf.pdf", nullptr);
+   QVERIFY(!other.load());
+   QVERIFY(other.getPageOcr(0, ocr));
+}
+
 /* Looking for the text of a page which has none used to leave the file
    open, which on Windows stops the stack being renamed */
 void TestFile::testMaxPageTextCloses()

@@ -7,6 +7,7 @@
 #include "../camera.h"
 #include "../mainwindow.h"
 #include "../ocrreader.h"
+#include "../scanformat.h"
 
 #include "test_desktopui.h"
 #include "test_dirmodel.h"
@@ -39,10 +40,12 @@
 #include "test_updatecheck.h"
 #include "test_crashreport.h"
 #include "test_assistant.h"
+#include "test_scanformat.h"
 
 //QTEST_MAIN(TestPaperman)
 
 static TestUtils TEST_UTILS("utils");
+static TestScanFormat TEST_SCANFORMAT("scanformat");
 static TestImagetrim TEST_IMAGETRIM("imagetrim");
 static TestPagecover TEST_PAGECOVER("pagecover");
 static TestDocfacts TEST_DOCFACTS("docfacts");
@@ -122,6 +125,10 @@ int test_run(int, char **in_argv, QApplication *,
    /* nor is anyone there to say whether to quit while pages are still
     * being read */
    Mainwindow::allowQuitQuestion(false);
+
+   /* Scans are kept as they are made, as .max files, which most tests
+    * look inside; those about keeping scans as PDFs ask for that */
+   ScanFormat::setPdf(false);
 
    // Split "Class::function" into class filter and function filter
    static char filterBuf[256];

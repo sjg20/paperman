@@ -182,9 +182,18 @@ public:
                            its depth)
       \param bpp           bits per pixel of the source image
       \param out_page_num  zero-based page number, used to name the page
+      \param dpi           dots per inch across and down, empty if not known
       \returns error, or NULL if none */
    err_info *addImageAsPage (File *fnew, QImage &image, int bpp,
-                             int out_page_num);
+                             int out_page_num, const QSize &dpi = QSize ());
+
+   /** cut off what a page's image has beyond the width of the page, such
+       as the padding of each line of a black-and-white page in a .max to
+       a multiple of 32 pixels
+
+      \param image  the image, changed in place
+      \param size   the size of the page, as getImage() gives it */
+   static void trimPadding (QImage &image, const QSize &size);
 
    /** work out the reading order for unfolding a saddle-stitched booklet
 
@@ -343,6 +352,13 @@ public:
                returns an error */
    virtual err_info *getPageOcr (int pagenum, OcrPage &page);
 
+   /** get the resolution a page was scanned at, in dots per inch, across
+       and down as the page is stored
+
+      \returns error, or NULL if ok; a file type which does not record it
+               returns an error */
+   virtual err_info *getDpi (int pagenum, QSize &dpi);
+
    /** the text of a page, however the file keeps it: the words which OCR
        read from it, or else the text the file itself has for it, such as
        a PDF's. Anything which wants what a page says should ask this, as
@@ -359,6 +375,12 @@ public:
       \param page     what was read, or an empty page to forget it
       \returns error, or NULL if ok */
    virtual err_info *putPageOcr (int pagenum, const OcrPage &page);
+
+   /** write out what putPageOcr() was given, for a file which holds it
+       until then, since writing it is slow; others have written it already
+
+      \returns error, or NULL if ok */
+   virtual err_info *flushOcr (void) { return NULL; }
 
    /** a page's properties, kept with the page as text, one 'key=value'
        line for each
@@ -575,9 +597,12 @@ eturns error, or NULL if ok */
    //FIXME: should remove 'flush' as we can just call flush()
    virtual err_info *addPage (const Filepage *mp, bool flush) = 0;
 
-   /** add a page from pre-encoded JPEG data; returns not_impl() by default */
+   /** add a page from pre-encoded JPEG data, at the given dots per inch
+       across and down (empty if not known); returns not_impl() by
+       default */
    virtual err_info *addPageJpeg (const QByteArray &jpegData, int width,
-                                  int height, bool colour);
+                                  int height, bool colour,
+                                  const QSize &dpi = QSize ());
 
    /** return true if this file type supports addPageJpeg() */
    virtual bool supportsJpeg () { return false; }

@@ -144,6 +144,7 @@ HEADERS += desktopwidget.h \
    qxmlconfig.h \
    qsanestatusmessage.h \
    paperstack.h \
+   scanformat.h \
    err.h \
    mem.h \
    op.h \
@@ -233,6 +234,7 @@ SOURCES += desktopwidget.cpp \
    qxmlconfig.cpp \
    qsanestatusmessage.cpp \
    paperstack.cpp \
+   scanformat.cpp \
    err.cpp \
    mem.cpp \
    op.cpp \
@@ -381,6 +383,7 @@ test {
       test/test_updatecheck.cpp \
       test/test_crashreport.cpp \
       test/test_assistant.cpp \
+      test/test_scanformat.cpp \
       test/test_async.cpp \
       test/test_traffic.cpp \
       test/remoteharness.cpp \
@@ -427,6 +430,7 @@ test {
       test/test_updatecheck.h \
       test/test_crashreport.h \
       test/test_assistant.h \
+      test/test_scanformat.h \
       test/test_async.h \
       test/test_traffic.h \
       test/remoteharness.h \

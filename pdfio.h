@@ -80,19 +80,25 @@ public :
 
    err_info *create (void);
 
+   /** add a page holding a page's image, with a thumbnail
+
+      The page is the size of the image at the resolution it was scanned
+      at, or A4 if that is not known, with the image scaled to fill it */
    err_info *addPage (const Filepage *mp);
 
    /** add a single page containing a pre-encoded JPEG image
     *
-    *  The image is scaled to fill an A4 page (preserving aspect ratio).
-    *  No thumbnail is created.
+    *  The page is the size of the image at the resolution given, or A4 if
+    *  that is not known, with the image scaled to fill it (preserving
+    *  aspect ratio). No thumbnail is created.
     *
     *  @param jpegData   JPEG-compressed image bytes
     *  @param width      image width in pixels
     *  @param height     image height in pixels
-    *  @param colour     true for RGB, false for greyscale */
+    *  @param colour     true for RGB, false for greyscale
+    *  @param dpi        dots per inch across and down, empty if not known */
    err_info *addPageJpeg(const QByteArray &jpegData, int width, int height,
-                         bool colour);
+                         bool colour, const QSize &dpi = QSize ());
 
    err_info *open (void);
 
@@ -205,6 +211,26 @@ public :
       \param ocr      the words read from the page's image
       \returns error, or NULL if ok */
    err_info *addTextLayer (int pagenum, const OcrPage &ocr);
+
+   /** \returns true if Paperman made the PDF, as its creator says */
+   bool madeByPaperman (void) const { return _ours; }
+
+   /** get the words which OCR read from a page, as putPageOcr() kept
+       them with the page
+
+      \param pagenum  page to look at (0-based)
+      \param ocr      returns the words, empty if none were kept
+      \returns error, or NULL if ok */
+   err_info *getPageOcr (int pagenum, OcrPage &ocr);
+
+   /** keep the words which OCR read from a page with it, in Paperman's own
+       part of the page, and add them as an invisible layer of text, as
+       addTextLayer() does. Use flush() to write the result
+
+      \param pagenum  page to add to (0-based)
+      \param ocr      the words read from the page's image
+      \returns error, or NULL if ok */
+   err_info *putPageOcr (int pagenum, const OcrPage &ocr);
 
    /** delete pages from a pdf file
 
@@ -333,5 +359,6 @@ private:
    std::unique_ptr<Poppler::Document> _pop;
 #endif
    QString _pathname;            //!< filename (full path)
+   bool _ours = false;           //!< true if Paperman made the PDF
    };
 

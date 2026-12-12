@@ -28,6 +28,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 
 #include "imagetrim.h"
 #include "filepdf.h"
+#include "ocrpage.h"
 #include "pdfio.h"
 
 
@@ -93,6 +94,7 @@ err_info *Filepdf::create (void)
 
 err_info *Filepdf::flush (void)
    {
+   _ocr_unsaved = false;
    return _pdfio->flush ();
    }
 
@@ -223,11 +225,29 @@ err_info *Filepdf::getPageText (int pagenum, QString &str)
    }
 
 
+err_info *Filepdf::getPageOcr (int pagenum, OcrPage &page)
+   {
+   if (!_pdfio)
+      return notOpen ();
+   if (!_pdfio->madeByPaperman ())
+      return File::getPageOcr (pagenum, page);
+   return _pdfio->getPageOcr (pagenum, page);
+   }
+
+
 err_info *Filepdf::putPageOcr (int pagenum, const OcrPage &page)
    {
    if (!_pdfio)
       return notOpen ();
-   return _pdfio->addTextLayer (pagenum, page);
+   CALL (_pdfio->putPageOcr (pagenum, page));
+   _ocr_unsaved |= !page.isEmpty ();
+   return NULL;
+   }
+
+
+err_info *Filepdf::flushOcr (void)
+   {
+   return _ocr_unsaved ? flush () : NULL;
    }
 
 
@@ -390,9 +410,9 @@ err_info *Filepdf::addPage (const Filepage *mp, bool do_flush)
 
 
 err_info *Filepdf::addPageJpeg (const QByteArray &jpegData, int width,
-                                int height, bool colour)
+                                int height, bool colour, const QSize &dpi)
    {
-   return _pdfio->addPageJpeg (jpegData, width, height, colour);
+   return _pdfio->addPageJpeg (jpegData, width, height, colour, dpi);
    }
 
 

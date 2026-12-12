@@ -34,6 +34,16 @@
           </widget>
          </item>
          <item>
+          <widget class="QCheckBox" name="scanAsPdf">
+           <property name="toolTip">
+            <string>Keep each new scan as a PDF, which other programs can open, once it is scanned and any blank pages are dealt with. Turn this off to keep scans as Paperman's own .max files. A scan into a folder on a server stays a .max file</string>
+           </property>
+           <property name="text">
+            <string>Keep new scans as &amp;PDF files</string>
+           </property>
+          </widget>
+         </item>
+         <item>
           <layout class="QHBoxLayout" name="readTextLayout">
            <item>
             <widget class="QCheckBox" name="readText">

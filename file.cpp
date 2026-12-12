@@ -1284,7 +1284,14 @@ err_info *File::changeCover (int pagenum,
    }
 
 
-err_info *File::addPageJpeg (const QByteArray &, int, int, bool)
+err_info *File::addPageJpeg (const QByteArray &, int, int, bool,
+                             const QSize &)
+   {
+   return not_impl ();
+   }
+
+
+err_info *File::getDpi (int, QSize &)
    {
    return not_impl ();
    }
@@ -1636,8 +1643,13 @@ err_info *File::copyTo (File *fnew, int odd_even, Operation &op, bool verbose,
       // if no image, do the next page
       if (image.isNull ())
          continue;
+      trimPadding (image, size);
 
-      CALL (addImageAsPage (fnew, image, bpp, out_page_count));
+      QSize dpi;
+
+      if (getDpi (pagenum, dpi))
+         dpi = QSize ();
+      CALL (addImageAsPage (fnew, image, bpp, out_page_count, dpi));
       copied << qMakePair (pagenum, out_page_count);
       out_page_count++;
 
@@ -1648,6 +1660,13 @@ err_info *File::copyTo (File *fnew, int odd_even, Operation &op, bool verbose,
    fnew->flush ();
    fnew->load ();
    return copyPageDataTo (fnew, copied);
+   }
+
+
+void File::trimPadding (QImage &image, const QSize &size)
+   {
+   if (size.width () > 0 && size.width () < image.width ())
+      image = image.copy (0, 0, size.width (), image.height ());
    }
 
 
@@ -1689,7 +1708,7 @@ err_info *File::copyPageDataTo (File *fnew,
 
 
 err_info *File::addImageAsPage (File *fnew, QImage &image, int bpp,
-                                int out_page_num)
+                                int out_page_num, const QSize &dpi)
    {
    // use JPEG encoding when the target supports it
    if (fnew->supportsJpeg () && bpp > 1)
@@ -1704,7 +1723,8 @@ err_info *File::addImageAsPage (File *fnew, QImage &image, int bpp,
          }
       else
          jpeg = encodeGreyJpeg (image, 75);
-      CALL (fnew->addPageJpeg (jpeg, image.width (), image.height (), colour));
+      CALL (fnew->addPageJpeg (jpeg, image.width (), image.height (), colour,
+                               dpi));
       }
    else
       {
@@ -1735,6 +1755,7 @@ err_info *File::addImageAsPage (File *fnew, QImage &image, int bpp,
       QString name = QString (tr ("Page %1")).arg (out_page_num + 1);
       fp->addData (image.width (), image.height (), image.depth (), stride,
             name, false, false, out_page_num, ba, ba.size ());
+      fp->setDpi (dpi.width (), dpi.height ());
 
       fp->compress ();
       CALL (fnew->addPage (fp, false));
@@ -1825,6 +1846,13 @@ err_info *File::unfoldBookletTo (const QString &pathname, Operation &op,
          break;
       if (image.isNull ())
          continue;
+      trimPadding (image, size);
+
+      // each half is at the resolution of the whole
+      QSize dpi;
+
+      if (getDpi (srcpage, dpi))
+         dpi = QSize ();
 
       int w = image.width ();
       int half = w / 2;
@@ -1832,7 +1860,7 @@ err_info *File::unfoldBookletTo (const QString &pathname, Operation &op,
          ? image.copy (0, 0, half, image.height ())
          : image.copy (half, 0, w - half, image.height ());
 
-      err = addImageAsPage (fnew, page, bpp, written++);
+      err = addImageAsPage (fnew, page, bpp, written++, dpi);
       if (err)
          break;
       if (!op.incProgress (1))
