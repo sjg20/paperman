@@ -56,6 +56,11 @@ Colours
 Files
 -----
 
+Name new stacks
+   How to name a stack scanned without a name, from the date and time it
+   is scanned, with an example of the name it gives beside it. Leave it
+   empty for the usual name (see :ref:`naming-new-stacks`).
+
 Keep a record of what is done to the papers
    Write down each thing done to the papers of a repository on this
    computer, in a file kept with them, so that it can be looked back over

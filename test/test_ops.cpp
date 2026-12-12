@@ -3,6 +3,8 @@
 #include <QMessageBox>
 #include <QPrinter>
 #include <QtTest/QtTest>
+#include <QSettings>
+#include <QScopeGuard>
 #include <QDir>
 
 #include "pagecover.h"
@@ -25,6 +27,7 @@
 #include "filemax.h"
 #include "ocrreader.h"
 #include "options.h"
+#include "stackname.h"
 #include "printopt.h"
 #include "xmlconfig.h"
 #include "test_ops.h"
@@ -1029,6 +1032,46 @@ void TestOps::testRenameStacks()
 
    // with nothing to do, nothing is done
    QCOMPARE(model->renameStacks(QModelIndexList(), QStringList()), 0);
+}
+
+void TestOps::testOptionsStackName()
+{
+   if (!xmlConfig)
+      new XmlConfig();
+
+   QString old = QSettings().value("files/stackName").toString();
+   auto restore = qScopeGuard([old] { StackName::setPattern(old); });
+
+   // with none chosen the box is empty, showing the default greyed out
+   StackName::setPattern(QString());
+   Options opt(nullptr, nullptr);
+
+   QCOMPARE(opt.stackPattern->text(), QString());
+   QCOMPARE(opt.stackPattern->placeholderText(), StackName::defaultPattern());
+   QCOMPARE(opt.stackPatternExample->text(), "e.g. " + StackName::make());
+
+   // typing a pattern shows the name it gives, and OK keeps it
+   opt.stackPattern->setText("yyyy-MM-dd hh:mm");
+   QVERIFY(opt.stackPatternExample->text().startsWith(
+      "e.g. " + QDate::currentDate().toString("yyyy-MM-dd ")));
+   QVERIFY(!opt.stackPatternExample->text().contains(':'));
+   opt.ok_clicked();
+   QCOMPARE(StackName::pattern(), QString("yyyy-MM-dd hh:mm"));
+
+   // it is shown when the dialog opens again; Cancel leaves it alone
+   Options opt2(nullptr, nullptr);
+
+   QCOMPARE(opt2.stackPattern->text(), QString("yyyy-MM-dd hh:mm"));
+   opt2.stackPattern->setText("yyyy");
+   opt2.cancel_clicked();
+   QCOMPARE(StackName::pattern(), QString("yyyy-MM-dd hh:mm"));
+
+   // emptying the box goes back to the default
+   Options opt3(nullptr, nullptr);
+
+   opt3.stackPattern->clear();
+   opt3.ok_clicked();
+   QCOMPARE(StackName::pattern(), StackName::defaultPattern());
 }
 
 void TestOps::testOptionsDialog()

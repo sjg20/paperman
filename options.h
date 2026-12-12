@@ -63,6 +63,9 @@ private:
 private slots:
     virtual void updateThreshold( int );
 
+    //! shows the name a new stack would take with the pattern being typed
+    void updateStackExample ();
+
 };
 
 #endif

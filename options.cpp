@@ -30,6 +30,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include "mainwidget.h"
 #include "ocrreader.h"
 #include "options.h"
+#include "stackname.h"
 #include "assistant.h"
 #include "crashdialog.h"
 #include "updatecheck.h"
@@ -133,6 +134,16 @@ void Options::init()
 
    group->setText(qs.value("files/group").toString());
 
+   // the pattern is shown as chosen, with an example of the name it gives
+   QString pattern = StackName::pattern ();
+
+   stackPattern->setPlaceholderText (StackName::defaultPattern ());
+   stackPattern->setText (pattern == StackName::defaultPattern () ? QString ()
+                                                                  : pattern);
+   connect (stackPattern, &QLineEdit::textChanged, this,
+            &Options::updateStackExample);
+   updateStackExample ();
+
    // the entries are in the order of Mailer::e_how
    emailHow->setCurrentIndex (Mailer::how ());
 
@@ -175,6 +186,11 @@ void Options::init()
 Help::Topic Options::helpTopic() const
 {
    QWidget *tab = tabWidget->currentWidget ();
+
+   // the pattern for new stacks has a section of its own
+   if (tab == files && stackPattern->hasFocus ())
+      return Help::topic (Help::StackNames);
+
    Help::Id id = tab == look ? Help::OptionsLook
                : tab == files ? Help::OptionsFiles
                : tab == updates ? Help::OptionsUpdates
@@ -205,6 +221,7 @@ void Options::ok_clicked()
    QSettings qs;
 
    qs.setValue("files/group", group->text());
+   StackName::setPattern (stackPattern->text ());
    Mailer::setHow ((Mailer::e_how)emailHow->currentIndex ());
 
    if (appearance->currentIndex () != Appearance::mode ())
@@ -225,6 +242,13 @@ void Options::ok_clicked()
 void Options::cancel_clicked()
 {
    close ();
+}
+
+
+void Options::updateStackExample ()
+{
+   stackPatternExample->setText (tr ("e.g. %1").arg (StackName::make (
+      stackPattern->text (), QDateTime::currentDateTime ())));
 }
 
 

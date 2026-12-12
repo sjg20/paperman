@@ -145,6 +145,9 @@ private slots:
 
    void testOptionsDialog();
 
+   //! The Options dialog shows, explains and keeps the stack-name pattern
+   void testOptionsStackName();
+
 private:
    //! Setup the test repo and return its model and root index
    void getTestRepo(Mainwindow *me, Desktopmodel*& model,

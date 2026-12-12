@@ -52,6 +52,7 @@ Help::Topic Help::topic (Id id)
       {"desktop", "what-has-been-done"},
       {"troubleshooting", "when-paperman-crashes"},
       {"network", "connecting-the-desktop"},
+      {"scanning", "naming-new-stacks"},
    };
 
    return id >= 0 && id < Count ? topics[id] : Topic ();
