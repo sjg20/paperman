@@ -275,6 +275,9 @@ private slots:
    //! a page added to a PDF is the size of its image at its resolution
    void testPdfPageSize();
 
+   //! a PDF which Paperman made keeps the words read from each page
+   void testPdfPageOcr();
+
 private:
    //! Copy a file from test/files into destDir; returns full path
    QString copyFixture(const QString &name, const QString &destDir);

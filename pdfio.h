@@ -212,6 +212,26 @@ public :
       \returns error, or NULL if ok */
    err_info *addTextLayer (int pagenum, const OcrPage &ocr);
 
+   /** \returns true if Paperman made the PDF, as its creator says */
+   bool madeByPaperman (void) const { return _ours; }
+
+   /** get the words which OCR read from a page, as putPageOcr() kept
+       them with the page
+
+      \param pagenum  page to look at (0-based)
+      \param ocr      returns the words, empty if none were kept
+      \returns error, or NULL if ok */
+   err_info *getPageOcr (int pagenum, OcrPage &ocr);
+
+   /** keep the words which OCR read from a page with it, in Paperman's own
+       part of the page, and add them as an invisible layer of text, as
+       addTextLayer() does. Use flush() to write the result
+
+      \param pagenum  page to add to (0-based)
+      \param ocr      the words read from the page's image
+      \returns error, or NULL if ok */
+   err_info *putPageOcr (int pagenum, const OcrPage &ocr);
+
    /** delete pages from a pdf file
 
       \param start   first page to delete
@@ -339,5 +359,6 @@ private:
    std::unique_ptr<Poppler::Document> _pop;
 #endif
    QString _pathname;            //!< filename (full path)
+   bool _ours = false;           //!< true if Paperman made the PDF
    };
 

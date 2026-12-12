@@ -236,6 +236,10 @@ static PdfPage *create_page (PdfMemDocument *doc, const QSizeF &size)
 #define PIECE_MODIFIED  "LastModified"
 #define PIECE_PRIVATE   "Private"
 #define PIECE_PROPS     "Props"
+#define PIECE_WORDS     "Words"
+
+//! what a PDF which Paperman makes gives as its creator
+#define CREATOR         "Paperman - manage your paper"
 
 //! the document's catalog
 static PdfDictionary &catalog_dict (PdfMemDocument *doc)
@@ -293,6 +297,25 @@ static PdfDictionary *dict_sub (PdfDictionary &parent, const char *key,
    parent.AddKey (PdfName (std::string (key)), PdfObject (PdfDictionary ()));
    obj = dict_find (parent, key);
    return obj && obj->IsDictionary () ? &obj->GetDictionary () : nullptr;
+   }
+
+//! the dictionary of a page, or nullptr if there is no such page
+static PdfDictionary *page_dict (PdfMemDocument *doc, int pagenum)
+   {
+#ifdef PODOFO_1X
+   PdfPageCollection &pages = doc->GetPages ();
+
+   if (pagenum < 0 || (unsigned)pagenum >= pages.GetCount ())
+      return nullptr;
+   return &pages.GetPageAt (pagenum).GetDictionary ();
+#else
+   if (pagenum < 0 || pagenum >= doc->GetPageCount ())
+      return nullptr;
+
+   PdfPage *page = doc->GetPage (pagenum);
+
+   return page ? &page->GetObject ()->GetDictionary () : nullptr;
+#endif
    }
 
 //! text as a PDF string, which can hold any character
@@ -392,6 +415,7 @@ err_info *Pdfio::open (void)
    if (_pop->isLocked ())
       return err_make (ERRFN, ERR_cannot_open_document_as_it_is_locked1,
                        _pathname.toLatin1 ().constData());
+   _ours = _pop->info ("Creator") == CREATOR;
 #endif
    PoDoFo::PdfMemDocument *doc = 0;
 
@@ -416,6 +440,7 @@ err_info *Pdfio::open (void)
 
 err_info *Pdfio::create (void)
    {
+   _ours = true;
    try
       {
 //       qDebug () << _pathname;
@@ -425,13 +450,13 @@ err_info *Pdfio::create (void)
 #ifdef PODOFO_1X
       PdfMetadata &meta = _doc->GetMetadata ();
 
-      meta.SetCreator (PdfString ("Paperman - manage your paper"));
+      meta.SetCreator (PdfString (CREATOR));
       meta.SetAuthor (PdfString ("Simon Glass"));
       meta.SetTitle (PdfString (""));
       meta.SetSubject (PdfString (""));
       meta.SetKeywords (std::vector<std::string> {"sep", "sep"});
 #else
-      _doc->GetInfo()->SetCreator ( PdfString("Paperman - manage your paper") );
+      _doc->GetInfo()->SetCreator ( PdfString(CREATOR) );
       _doc->GetInfo()->SetAuthor  ( PdfString("Simon Glass") );
       _doc->GetInfo()->SetTitle   ( PdfString("") );
       _doc->GetInfo()->SetSubject ( PdfString("") );
@@ -1285,6 +1310,71 @@ err_info *Pdfio::putStackProps (const QMap<QString, QString> &props)
 
    // write the change and reopen the renderer's view of the file
    return flush ();
+   }
+
+
+err_info *Pdfio::getPageOcr (int pagenum, OcrPage &ocr)
+   {
+   ocr = OcrPage ();
+   if (!_doc)
+      CALL (open ());
+   try
+      {
+      PdfDictionary *dict = page_dict (_doc, pagenum);
+
+      if (!dict)
+         return err_make (ERRFN, ERR_could_not_find_image_chunk_for_page1,
+                          pagenum + 1);
+      dict = dict_sub (*dict, PIECE_INFO, false);
+      if (dict)
+         dict = dict_sub (*dict, PIECE_APP, false);
+      if (dict)
+         dict = dict_sub (*dict, PIECE_PRIVATE, false);
+
+      PdfObject *obj = dict ? dict_find (*dict, PIECE_WORDS) : nullptr;
+
+      if (obj && obj->IsString ())
+         OcrPage::fromBytes (pdf_string_text (obj->GetString ()), ocr);
+      }
+   catch (const PdfError &eCode)
+      {
+      return make_error (eCode);
+      }
+   return NULL;
+   }
+
+
+err_info *Pdfio::putPageOcr (int pagenum, const OcrPage &ocr)
+   {
+   if (ocr.isEmpty ())
+      return NULL;
+   CALL (addTextLayer (pagenum, ocr));
+   try
+      {
+      PdfDictionary *dict = page_dict (_doc, pagenum);
+      PdfDictionary *info = dict ? dict_sub (*dict, PIECE_INFO, true)
+                                 : nullptr;
+      PdfDictionary *app = info ? dict_sub (*info, PIECE_APP, true) : nullptr;
+      PdfDictionary *priv = app ? dict_sub (*app, PIECE_PRIVATE, true)
+                                : nullptr;
+
+      if (!priv)
+         return err_make (ERRFN, ERR_could_not_find_image_chunk_for_page1,
+                          pagenum + 1);
+
+      QString when = QDateTime::currentDateTimeUtc ().toString (
+                           "'D:'yyyyMMddHHmmss'Z'");
+
+      priv->AddKey (PdfName (std::string (PIECE_WORDS)),
+                    PdfObject (pdf_string (ocr.toBytes ())));
+      app->AddKey (PdfName (std::string (PIECE_MODIFIED)),
+                   PdfObject (pdf_string (when.toLatin1 ())));
+      }
+   catch (const PdfError &eCode)
+      {
+      return make_error (eCode);
+      }
+   return NULL;
    }
 
 

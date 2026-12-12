@@ -376,6 +376,12 @@ public:
       \returns error, or NULL if ok */
    virtual err_info *putPageOcr (int pagenum, const OcrPage &page);
 
+   /** write out what putPageOcr() was given, for a file which holds it
+       until then, since writing it is slow; others have written it already
+
+      \returns error, or NULL if ok */
+   virtual err_info *flushOcr (void) { return NULL; }
+
    /** a page's properties, kept with the page as text, one 'key=value'
        line for each
 

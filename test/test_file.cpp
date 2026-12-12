@@ -2381,6 +2381,61 @@ void TestFile::testPdfPageSize()
    }
 }
 
+void TestFile::testPdfPageOcr()
+{
+   QTemporaryDir tmp;
+   QVERIFY(tmp.isValid());
+   const QString dir = tmp.path() + "/";
+   Filepage first, second;
+
+   greyPage(first, 850, 1100, 100, 100);
+   greyPage(second, 850, 1100, 100, 100);
+
+   Filepdf *pdf = new Filepdf(dir, "words.pdf", nullptr);
+   QVERIFY(!pdf->create());
+   QVERIFY(!pdf->addPage(&first, false));
+   QVERIFY(!pdf->addPage(&second, false));
+   QVERIFY(!pdf->flush());
+
+   // a page which has not been read has no words, so can be read
+   OcrPage ocr;
+   QVERIFY(!pdf->getPageOcr(0, ocr));
+   QVERIFY(ocr.isEmpty());
+
+   OcrPage read;
+   read.size = QSize(850, 1100);
+   read.words << OcrWord{QRect(100, 100, 400, 60), "Receipt", 90, 0, 0}
+              << OcrWord{QRect(100, 200, 300, 60), "caf\u00e9", 80, 1, 0};
+   QVERIFY(!pdf->putPageOcr(1, read));
+
+   // they are there at once, and are written out when asked
+   QVERIFY(!pdf->getPageOcr(1, ocr));
+   QCOMPARE(ocr.text(), read.text());
+   QVERIFY(!pdf->flushOcr());
+   delete pdf;
+
+   pdf = new Filepdf(dir, "words.pdf", nullptr);
+   auto drop = qScopeGuard([&pdf] { delete pdf; });
+   QVERIFY(!pdf->load());
+   QVERIFY(!pdf->getPageOcr(1, ocr));
+   QCOMPARE(ocr.words.size(), 2);
+   QCOMPARE(ocr.words[1].text, QString("caf\u00e9"));
+   QCOMPARE(ocr.words[0].box, QRect(100, 100, 400, 60));
+   QVERIFY(!pdf->getPageOcr(0, ocr));
+   QVERIFY(ocr.isEmpty());
+
+   // and they are in its text, for other programs
+   QString text;
+   QVERIFY(!pdf->getPageText(1, text));
+   QVERIFY2(text.contains("Receipt"), qPrintable(text));
+
+   // another program's PDF cannot keep them, so is not read
+   QVERIFY(!copyFixture("testpdf.pdf", tmp.path()).isEmpty());
+   Filepdf other(dir, "testpdf.pdf", nullptr);
+   QVERIFY(!other.load());
+   QVERIFY(other.getPageOcr(0, ocr));
+}
+
 /* Looking for the text of a page which has none used to leave the file
    open, which on Windows stops the stack being renamed */
 void TestFile::testMaxPageTextCloses()
