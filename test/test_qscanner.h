@@ -17,6 +17,9 @@ private slots:
 
    //! The fake scanner's options are described as its back end has them
    void testOptionInfo();
+
+   //! Starting and leaving SANE
+   void testDeviceList();
    void testOptionDialogLayout();
    void testAutoSize();
    void testAutoSizePanel();

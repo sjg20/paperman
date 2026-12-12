@@ -193,6 +193,25 @@ void TestQscanner::testOptionInfo()
 }
 
 
+void TestQscanner::testDeviceList()
+{
+   if (!Fakescan::available ())
+      QSKIP ("the fake scanner is not built");
+
+   QScanner scanner;
+
+   QVERIFY (scanner.isInit ());
+   QVERIFY (scanner.getDeviceList (true));
+
+   // leaving SANE closes the device and forgets the list
+   scanner.exitScanner ();
+   QVERIFY (!scanner.isOpen ());
+   QVERIFY (!scanner.isInit ());
+   QCOMPARE (scanner.deviceCount (), 0);
+   QVERIFY (!scanner.getDeviceList (true));
+}
+
+
 /* Drive a real GUI scan (shown window, live preview and thumbnails) and
    time how fast pages arrive, to compare the GUI path with headless.
    Device-gated; PAPERMAN_TEST_PAGES sets the count, PAPERMAN_TEST_AUTOSIZE
