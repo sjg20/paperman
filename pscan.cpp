@@ -38,7 +38,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include "pscan.h"
 #include <qvariant.h>
 #include "qxmlconfig.h"
-#include "sliderspin.h"
+#include "sliderbox.h"
 #include "papersizes.h"
 
 Preset::Preset(QString name, QScanner::format_t format, int dpi, bool duplex,
@@ -80,8 +80,8 @@ Pscan::Pscan(QWidget* parent, const char* name, bool modal, Qt::WindowFlags fl)
     setObjectName(name);
     setModal(modal);
     setupUi(this);
-    connect(bright, SIGNAL(signalValueChanged(int)), this, SLOT(brightChanged(int)));
-    connect(contrast, SIGNAL(signalValueChanged(int)), this, SLOT(contrastChanged(int)));
+    connect(bright, &SliderBox::valueChanged, this, &Pscan::brightChanged);
+    connect(contrast, &SliderBox::valueChanged, this, &Pscan::contrastChanged);
     connect(pageSize, SIGNAL(activated(int)), this, SLOT(size_activated(int)));
     connect(res, SIGNAL(activated(int)), this, SLOT(res_activated(int)));
     connect(duplex, SIGNAL(clicked()), this, SLOT(duplex_clicked()));
