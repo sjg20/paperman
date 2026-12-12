@@ -6,8 +6,8 @@
 #include "measure.h"
 
 Measure::Measure(QStyle *style, QFont font)
-    : _style(style)
 {
+   Q_UNUSED(style);
    _font = font;
 }
 

@@ -64,7 +64,7 @@ typedef struct _Epeg_Image
 	unsigned char                  *pixels;
 	unsigned char                 **lines;
 
-	char                            scaled : 1;
+	unsigned char                   scaled : 1;
 
 	int                             error;
 

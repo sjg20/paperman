@@ -1109,7 +1109,7 @@ void Dirmodel::loginToServer(const QUrl &baseUrl, const QString &user,
                                        : status.error);
          return;
       }
-      probe->login(user, password, this, [this, probe, serverId, finish](
+      probe->login(user, password, this, [probe, serverId, finish](
                                             const RemoteBackend::Result &r) {
          if (!r.ok) {
             finish(r.error.isEmpty() ? QStringLiteral("login failed")

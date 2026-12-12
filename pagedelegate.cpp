@@ -385,7 +385,7 @@ bool Pagedelegate::editorEvent (QEvent * event, QAbstractItemModel *model,
    {
    QMouseEvent *mouse = (QMouseEvent *)event;
 
-   model = model;
+   Q_UNUSED (model);
    if (event->type () == QEvent::MouseButtonPress
       || event->type () == QEvent::MouseButtonDblClick)
       {
