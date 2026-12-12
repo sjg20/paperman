@@ -324,6 +324,89 @@ void TestQscanner::testSetOption()
 }
 
 
+void TestQscanner::testSettingsByName()
+{
+   if (!Fakescan::available ())
+      QSKIP ("the fake scanner is not built");
+
+   ensureXmlConfig ();
+   QScanner scanner;
+
+   scanner.setDeviceName (FAKESCAN_DEVICE);
+   QVERIFY (scanner.openDevice ());
+
+   int mode = scanner.findOption (SANE_NAME_SCAN_MODE);
+   int res = scanner.findOption (SANE_NAME_SCAN_RESOLUTION);
+   int ald = scanner.findOption ("ald");
+   int threshold = scanner.findOption (SANE_NAME_THRESHOLD, false);
+
+   QVERIFY (mode > 0 && res > 0 && ald > 0 && threshold > 0);
+
+   QSignalSpy reload (&scanner, &QScanner::signalReloadOptions);
+
+   // a flag may be given as on the command line, and unknown names are
+   // passed over
+   scanner.setOptionsByName ({{SANE_NAME_SCAN_MODE, SANE_VALUE_SCAN_MODE_GRAY},
+                              {SANE_NAME_SCAN_RESOLUTION, "150"},
+                              {"ald", "Yes"},
+                              {"no-such-option", "1"}});
+   QCOMPARE (scanner.saneStringValue (mode),
+             QString (SANE_VALUE_SCAN_MODE_GRAY));
+   QCOMPARE (scanner.saneWordValue (res), 150);
+   QCOMPARE (scanner.saneWordValue (ald), 1);
+
+   // the reload is said once, at the end
+   QCOMPARE (reload.count (), 1);
+
+   // the threshold is inactive in grey, so is left alone
+   QVERIFY (!scanner.isOptionActive (threshold));
+   scanner.setOptionsByName ({{SANE_NAME_THRESHOLD, "200"}, {"ald", "off"}});
+   QCOMPARE (scanner.saneWordValue (ald), 0);
+
+   // setting the mode first makes it active, so it is set too
+   scanner.setOptionsByName ({{SANE_NAME_SCAN_MODE,
+                               SANE_VALUE_SCAN_MODE_LINEART},
+                              {SANE_NAME_THRESHOLD, "200"}});
+   QVERIFY (scanner.isOptionActive (threshold));
+   QCOMPARE (scanner.saneWordValue (threshold), 200);
+
+   // the settings come out as elements, each with its type
+   QDomDocument doc ("test");
+   QDomElement ele = doc.createElement ("sane_device");
+
+   ele.setAttribute ("username", "test");
+   scanner.settingsDomElement (doc, ele);
+
+   QMap<QString, QDomElement> opts;
+   QDomNodeList list = ele.elementsByTagName ("sane_option");
+
+   for (int i = 0; i < list.count (); i++)
+      opts[list.item (i).toElement ().attribute ("name")]
+         = list.item (i).toElement ();
+   QCOMPARE (opts[SANE_NAME_SCAN_RESOLUTION].attribute ("value"),
+             QString ("150"));
+   QCOMPARE (opts[SANE_NAME_SCAN_RESOLUTION].attribute ("type"),
+             QString::number (SANE_TYPE_INT));
+   QCOMPARE (opts[SANE_NAME_SCAN_MODE].attribute ("value"),
+             QString (SANE_VALUE_SCAN_MODE_LINEART));
+   QCOMPARE (opts[SANE_NAME_SCAN_MODE].attribute ("type"),
+             QString::number (SANE_TYPE_STRING));
+   QCOMPARE (opts[SANE_NAME_THRESHOLD].attribute ("value"), QString ("200"));
+   QCOMPARE (opts["ald"].attribute ("value"), QString ("0"));
+
+   // read-only sensors and inactive options are left out
+   QVERIFY (!opts.contains (SANE_NAME_EMAIL));
+   QVERIFY (!opts.contains ("compression-arg"));
+
+   // they match what settings() gives
+   QMap<QString, QString> settings = scanner.settings ();
+
+   QCOMPARE (opts.keys (), settings.keys ());
+   for (auto it = settings.cbegin (); it != settings.cend (); ++it)
+      QCOMPARE (opts[it.key ()].attribute ("value"), it.value ());
+}
+
+
 /* Drive a real GUI scan (shown window, live preview and thumbnails) and
    time how fast pages arrive, to compare the GUI path with headless.
    Device-gated; PAPERMAN_TEST_PAGES sets the count, PAPERMAN_TEST_AUTOSIZE

@@ -347,8 +347,15 @@ current settings. */
 
   //! the status of the last call to SANE which failed
   SANE_Status saneStatus();
-  /**Appends the currently active and settable options to a QDomElement
-  */
+  /** adds the device's settings to an element of the settings file, as a
+      'sane_option' element for each option which is active and settable,
+      apart from the transport options. A vector, such as a gamma table,
+      is written to a file of its own beside the settings file, which the
+      element names, taking the settings' name from the element's
+      'username'
+
+      \param doc    the document to make the elements in
+      \param domel  the element to add them to */
   void settingsDomElement(QDomDocument doc,QDomElement domel);
   //! the name under which the device's settings are kept: vendor and model
   QString deviceSettingsName();
@@ -696,6 +703,11 @@ private://methods
 
   //! the option with a name, settable or not, or -1 if none
   int optionNumberByName (const QString &name);
+
+  /** sets an option from its value as text, as setOptionsByName() takes
+      it: a number, a flag such as "yes" or "0", a string, or the name of
+      the file holding a vector */
+  void setOptionFromText (int opt, const QString &text);
   //! the settable option for the vertical resolution, or -1 if none
   int yResolutionOption();
 

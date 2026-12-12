@@ -23,6 +23,9 @@ private slots:
 
    //! Setting options keeps them in range and says what has changed
    void testSetOption();
+
+   //! Settings are set by name from text, and written out as elements
+   void testSettingsByName();
    void testOptionDialogLayout();
    void testAutoSize();
    void testAutoSizePanel();
