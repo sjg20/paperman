@@ -20,6 +20,9 @@ private slots:
 
    //! The device list, opening, closing and leaving SANE
    void testDeviceList();
+
+   //! Setting options keeps them in range and says what has changed
+   void testSetOption();
    void testOptionDialogLayout();
    void testAutoSize();
    void testAutoSizePanel();

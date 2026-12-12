@@ -230,27 +230,38 @@ eturns true if it is started, else false, with saneStatus()
 
   //! the settable option for the right of the scan area, or -1 if none
   int getBrxOption();
-  /**Set the option specified by num. v is a pointer to an
-    * approbiate datatype for this option. */
+  /** sets an option, emitting signals for what the back end says has
+      changed as a result, unless enableReloadSignal() holds them back. A
+      whole-number or fixed-point value outside the option's range is
+      brought within it
+
+      \param num        the option
+      \param v          the value, of the option's type, or NULL for a
+                        button
+      \param automatic  true to have the scanner choose the value itself,
+                        in which case v is not used
+      \returns the status from the back end */
   SANE_Status setOption(int num,void* v,bool automatic = false);
-  /**Call this function to cancel the currently pending operation of
-    * the device immediately or as quickly as possible.
-    */
+
+  /** cancels the scan, or the frame being read, as soon as the back end
+      can */
   void cancel();
-  /**Read image data from the device. Argument buf is a pointer to
-    * a memory area that can hold maxlen bytes at least. Argument
-    * len holds the number of bytes actually read if the call to read()
-    * succeeded, otherwise 0.
-    */
+
+  /** reads the next lot of the image being scanned
+
+      \param buf     where to put it
+      \param maxlen  the most to read
+      \param len     set to the number of bytes read
+      \returns SANE_STATUS_EOF at the end of the frame */
   SANE_Status read(SANE_Byte* buf,SANE_Int maxlen,SANE_Int* len);
-  /**This method initiates aquisition of an image from the device.
-    */
+
+  //! starts scanning a frame, which read() then fetches
   SANE_Status start();
   //! an option's description, which may be a sentence or two
   QString getOptionDescription(int num);
   /**  */
   SANE_Status getParameters(SANE_Parameters* par);
-  /**  */
+  //! true to emit the signals setOption() gives, false to hold them back
   void enableReloadSignal(bool status);
   /** Returns an info string which contains information
 about pixel size, colormode and byte size.
@@ -259,9 +270,11 @@ current settings. */
   QString imageInfo();
   //! the size of an option's value in bytes, or -1 if there is none
   int optionValueSize(int num);
-  /**  */
+  /** the vertical resolution in dots per inch, which is the horizontal
+      one if the back end has only one, or 0 if there is none */
   int yResolutionDpi();
-  /**  */
+
+  //! the horizontal resolution in dots per inch, or 0 if there is none
   int xResolutionDpi();
   //! closes the device if open, keeping SANE started
   void close();
@@ -683,10 +696,15 @@ private://methods
 
   //! the option with a name, settable or not, or -1 if none
   int optionNumberByName (const QString &name);
- /**  */
+  //! the settable option for the vertical resolution, or -1 if none
   int yResolutionOption();
-  /**  */
+
+  /** the settable option for the horizontal resolution, or for both, or
+      -1 if none */
   int xResolutionOption();
+
+  //! the value of a resolution option in dots per inch, 0 if inactive
+  int resolutionDpi(int opt);
 
   // set a single option
   void set256 (int opt, int value);
