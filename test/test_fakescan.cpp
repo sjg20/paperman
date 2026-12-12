@@ -1,5 +1,9 @@
 #include <QtTest/QtTest>
 #include <QScopeGuard>
+#include <QSettings>
+
+#include "../stackname.h"
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTreeWidget>
 
@@ -498,6 +502,7 @@ struct ScanRun
        which are put back afterwards */
    std::function<void ()> configure;
 
+   QString stack;             //!< the stack's file name, if one was made
    QList<QImage> pages;       //!< the pages of the stack, if one was made
    QStringList titles;        //!< and their titles
    QList<QSize> dpis;         //!< and the resolution each was stored at
@@ -574,6 +579,7 @@ static void scanStack (ScanRun &run)
    run.dpis.clear ();
    QVERIFY (stacks.size () <= 1);
    QVERIFY (!ActivityLog (path).read (run.activity));
+   run.stack = stacks.isEmpty () ? QString () : stacks [0];
    if (stacks.isEmpty ())
       return;
    Filemax max (path + "/", stacks [0], nullptr);
@@ -643,6 +649,27 @@ void TestFakescan::testScanShowsNoError ()
       to be reported as a page out of range */
    for (const QString &message : run.messages)
       QVERIFY2 (!message.contains ("out of range"), qPrintable (message));
+}
+
+
+/* A scan which the scan panel gives no name takes one from the pattern
+   chosen in the options */
+void TestFakescan::testScanNamePattern ()
+{
+   QVERIFY (Fakescan::loadSheet (plainSheet (qRgb (0xff, 0xff, 0xff)),
+                                 QImage (), 10));
+
+   QString old = QSettings ().value ("files/stackName").toString ();
+   auto restore = qScopeGuard ([old] { StackName::setPattern (old); });
+   ScanRun run;
+
+   run.configure = [] { StackName::setPattern ("'Scan' yyyy-MM-dd"); };
+   scanStack (run);
+   if (QTest::currentTestFailed ())
+      return;
+   QCOMPARE (run.pages.size (), 1);
+   QCOMPARE (run.stack,
+             "Scan " + QDate::currentDate ().toString ("yyyy-MM-dd") + ".max");
 }
 
 
@@ -944,8 +971,7 @@ void TestFakescan::testScanNameTaken ()
 
    // a scan is named for the day, when the scanner is not told otherwise
    QString dir = repo.path () + "/bills/2026/";
-   QString taken = QDateTime::currentDateTime ().toString ("dd-MMM-yy")
-                   + ".max";
+   QString taken = StackName::make () + ".max";
 
    QVERIFY (QFile::copy (Test::testSrc + "/testfile.max", dir + taken));
 

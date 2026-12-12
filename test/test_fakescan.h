@@ -111,6 +111,9 @@ private slots:
    void testSheetOnBacking ();
 
    //! Paperman scans a hopper of sheets into a stack, in order
+   //! A scan with no name given takes the pattern chosen in the options
+   void testScanNamePattern ();
+
    void testScanIntoStack ();
 
    //! a scan goes in the record of activity, with its pages under it
