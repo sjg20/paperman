@@ -26,6 +26,7 @@ The manual is also available as a `PDF
    viewer
    sharing
    network
+   options
    keys
    troubleshooting
    scanning

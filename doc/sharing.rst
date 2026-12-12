@@ -43,6 +43,8 @@ added:
 
 Press **Save** in the print dialog to keep these settings for next time.
 
+.. _emailing:
+
 Emailing
 --------
 

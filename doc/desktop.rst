@@ -80,6 +80,8 @@ which can stay open while Paperman is used:
 - Below, the stacks waiting to have their text read, where the reading
   can be paused or stopped.
 
+.. _what-has-been-done:
+
 What has been done
 ------------------
 
@@ -375,11 +377,14 @@ desktop view.
 .. image:: images/page-view.png
    :alt: The page view, showing the signature page of a long agreement
 
+.. _light-or-dark:
+
 Light or dark
 -------------
 
 Paperman follows the desktop's light or dark theme. To choose one or the
-other whatever the desktop does, use **File > Options**, *Appearance*.
+other whatever the desktop does, use **Colours** in the **Look** tab of
+**File > Options** (see :doc:`options`).
 
 .. image:: images/desktop-dark.png
    :alt: The Paperman window in the dark theme
