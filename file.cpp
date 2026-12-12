@@ -1097,10 +1097,17 @@ QImage File::transformImage (const QImage &image, e_transform op)
          return image.transformed (QTransform ().rotate (180));
       case Transform_rotate270 :
          return image.transformed (QTransform ().rotate (270));
+#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
+      case Transform_hflip :
+         return image.flipped (Qt::Horizontal);
+      case Transform_vflip :
+         return image.flipped (Qt::Vertical);
+#else
       case Transform_hflip :
          return image.mirrored (true, false);
       case Transform_vflip :
          return image.mirrored (false, true);
+#endif
       }
    return image;
    }

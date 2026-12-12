@@ -326,7 +326,7 @@ err_info *Filejpeg::create_annot (void)
                   .arg (_annot_data [annot]);
 
    // Try to preserve original timestamp
-#if defined(Q_OS_MAC) || defined(Q_OS_WIN32)
+#if defined(Q_OS_MACOS) || defined(Q_OS_WIN32)
    args << "-overwrite_original_in_place";
 #else
    args << "-overwrite_original" << "-preserve";

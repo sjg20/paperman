@@ -1635,8 +1635,14 @@ Dirproxy::~Dirproxy()
 
 void Dirproxy::setActive(bool active)
 {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
+   beginFilterChange();
+   _active = active;
+   endFilterChange();
+#else
    _active = active;
    invalidateFilter();
+#endif
 }
 
 bool Dirproxy::filterAcceptsRow(int source_row,
