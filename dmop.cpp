@@ -467,7 +467,6 @@ err_info *Desktopmodel::opUntrashStacks (QStringList &trashlist, QModelIndex par
    Desk *desk = getDesk (parent);
    QModelIndexList list;
    QString trashname;
-   QModelIndex ind;
    File *fnew;
    err_info *e = NULL;
    QList<File *> flist;
@@ -2506,8 +2505,9 @@ void Desktopmodel::workCopiesLater (const QModelIndexList &list,
       QString dest = dir + util_findNextFilename (want.leaf, dir, want.ext)
                      + want.ext;
 
-      // hold the file's name, so the next copy does not take it
-      QFile (dest).open (QIODevice::WriteOnly);
+      /* hold the file's name, so the next copy does not take it; should
+         that fail, the download says why */
+      (void) QFile (dest).open (QIODevice::WriteOnly);
       copies->insert (want.pathname, dest);
       server->downloadFile (want.repo, want.path, dest, this,
                             [copies, done, self] (

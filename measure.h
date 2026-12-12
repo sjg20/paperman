@@ -17,7 +17,6 @@ public:
    int getWidth(const QString& text);
 
 private:
-   QStyle *_style;
    QFont _font;
 };
 

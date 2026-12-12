@@ -666,7 +666,7 @@ bool PPage::isBlank (void)
 
 static void init_source(j_decompress_ptr cinfo)
    {
-   cinfo = cinfo;
+   Q_UNUSED (cinfo);
    }
 
 
@@ -701,7 +701,7 @@ static void skip_input_data (j_decompress_ptr cinfo, long num_bytes)
 
 static void term_source (j_decompress_ptr cinfo)
    {
-   cinfo = cinfo;
+   Q_UNUSED (cinfo);
    }
 
 
@@ -2514,8 +2514,7 @@ void Paperscan::scan ()
          emit stackPageStarting (expected_bytes, _stack->curPage ());
 //          qDebug () << "emit stackPageStarting page" << _stack->curPage ()->pagenum ();
 
-         int i, steps = 0;
-         for (i = 0; status == SANE_STATUS_GOOD && !isCancelled (); i++)
+         while (status == SANE_STATUS_GOOD && !isCancelled ())
             {
             todo = size;
             _op = "sane_read";
@@ -2532,7 +2531,6 @@ void Paperscan::scan ()
             _mutex.unlock ();
             _t_data += QDateTime::currentMSecsSinceEpoch () - tr1;
             total += len;
-            steps++;
 //             qDebug () << "thread up to " << total;
             notifyProgress (_stack->curPage ());
             checkStopFeed ();

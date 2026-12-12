@@ -199,7 +199,7 @@ typedef struct jpeg_dest_info
 
 static void init_source(j_decompress_ptr cinfo)
    {
-   cinfo = cinfo;
+   Q_UNUSED (cinfo);
    }
 
 
@@ -230,7 +230,7 @@ static void skip_input_data(j_decompress_ptr cinfo, long num_bytes)
 
 static void term_source(j_decompress_ptr cinfo)
    {
-   cinfo = cinfo;
+   Q_UNUSED (cinfo);
    }
 
 
@@ -596,7 +596,7 @@ static boolean empty_output_buffer (j_compress_ptr cinfo)
 
 static void term_destination (j_compress_ptr cinfo)
    {
-   cinfo = cinfo;
+   Q_UNUSED (cinfo);
    }
 
 

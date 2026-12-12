@@ -147,7 +147,6 @@ private:
    QPersistentModelIndex _parent;      //!< parent desk
    QList<QPersistentModelIndex> _slist;     //!< list of items to move
    QModelIndex parent;
-   int _parent_row;           //!< desk number within model containing rot
    QList<int> _rows;          //!< rows to send from parent (each is a stack)
    QList<User> _users;        //!< list of users we know about
    QList<Target> _targets;    //!< list of targets we know about

@@ -2392,6 +2392,7 @@ protected:
 
        \param flist  list of files to add */
    void insertRows (QList<File *> &flist, QModelIndex parent);
+   using QAbstractItemModel::insertRows;
 
    /** save persistent model indexes in preparation for a change to the model.
        This function isn't useful yet... */

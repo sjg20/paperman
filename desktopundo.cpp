@@ -439,8 +439,6 @@ UCMove::UCMove (Desktopmodel *model, QModelIndexList &list, QModelIndex &parent,
       QList<QPoint> &oldpos, QList<QPoint> &newpos, bool nudge)
       : Desktopundocmd (model), _nudge (nudge)
    {
-   QModelIndex ind;
-
    _dir = model->deskToDirname (parent);
    _filenames = model->listToFilenames (list);
    _oldpos = oldpos;
@@ -485,8 +483,6 @@ UCDuplicate::UCDuplicate (Desktopmodel *model, QModelIndexList &list,
       QModelIndex &parent, File::e_type type, int odd_even)
       : Desktopundocmd (model)
    {
-   QModelIndex ind;
-
    _dir = model->deskToDirname (parent);
    _filenames = model->listToFilenames (list);
    _newnames = std::make_shared<QStringList> ();
@@ -849,8 +845,6 @@ UCUnstackStacks::UCUnstackStacks (Desktopmodel *model, QModelIndexList &list,
       QModelIndex &parent)
       : Desktopundocmd (model)
    {
-   QModelIndex ind;
-
    _dir = model->deskToDirname (parent);
    _filenames = model->listToFilenames (list);
    _newnames = std::make_shared<QList<QStringList> > ();

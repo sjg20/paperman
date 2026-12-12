@@ -4487,7 +4487,8 @@ err_info *encode_tile (chunk_info &chunk, encode_info &encode, int *sizep,
    int size;
 //   int y;
 
-   end = end; ptr = ptr;
+   Q_UNUSED (end);
+   Q_UNUSED (ptr);
 
    debug2 (("tile_line_bytes=%d, chunk->line_bytes=%d, stride=%d\n",
           tile_line_bytes, chunk.line_bytes, stride));
@@ -4680,7 +4681,7 @@ static int add_preview (chunk_info &chunk, part_info &part)
 
 static int add_notes (chunk_info &chunk, part_info &part)
    {
-   chunk = chunk;
+   Q_UNUSED (chunk);
    if (!alloc_part_buf (part, 0x66))
       return ERR (-ENOMEM);
    *(int *)part.buf = 0x66;
@@ -7451,12 +7452,12 @@ err_info *Filemax::getPreviewImage (int pagenum, QImage &out, bool blank)
       not, so hold the file open here.  The guard gives the count back
       on every path out, including the ones CALL() returns on: leaving
       it open stops the file being deleted on Windows. */
-      {
+   {
       Open open (this);
 
       CALL (open.err ());
       CALL (find_page_chunk (pagenum, chunk, &temp, NULL));
-      }
+   }
 
    // Rebuild stub greyscale previews on the fly
    if (chunk->bits == 8
