@@ -325,21 +325,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Poppler's command-line tools and Ghostscript are only for the
-      # server tests; the library paperman uses is built below
+      # with Poppler's command-line tools and Ghostscript for the server
+      # tests; the library paperman uses is built below
       - name: Install the dependencies
-        run: |
-          brew install qt podofo libtiff jpeg-turbo libusb pkgconf cmake \
-             ninja openjpeg little-cms2 fontconfig autoconf automake \
-             libtool gettext autoconf-archive poppler ghostscript
-          echo "$(brew --prefix qt)/bin" >> $GITHUB_PATH
+        run: scripts/mac-deps.sh --tools
 
-      # Homebrew's Poppler has no Qt bindings
+      # Homebrew's Poppler has no Qt bindings. It is built against the Qt
+      # which the script installs
       - uses: actions/cache@v4
         id: poppler
         with:
           path: ~/poppler
-          key: poppler-qt6-${{ env.POPPLER }}-${{ matrix.arch }}
+          key: poppler-qt6-${{ env.POPPLER }}-${{ matrix.arch }}-${{ hashFiles('scripts/mac-deps.sh') }}
 
       - name: Build Poppler with its Qt bindings
         if: steps.poppler.outputs.cache-hit != 'true'
@@ -348,7 +345,8 @@ jobs:
           tar xf poppler-$POPPLER.tar.xz
           cmake -S poppler-$POPPLER -B pbuild -G Ninja \
              -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=$HOME/poppler \
-             -DCMAKE_PREFIX_PATH="$(brew --prefix qt);$(brew --prefix)" \
+             -DCMAKE_PREFIX_PATH="$QT_PREFIX;$(brew --prefix)" \
+             -DCMAKE_INSTALL_RPATH=$HOME/poppler/lib \
              -DENABLE_QT5=OFF -DENABLE_GLIB=OFF -DENABLE_NSS3=OFF \
              -DENABLE_GPGME=OFF -DENABLE_LIBCURL=OFF -DENABLE_BOOST=OFF \
              -DENABLE_HARFBUZZ=OFF -DBUILD_QT6_TESTS=OFF \
@@ -375,6 +373,8 @@ jobs:
           qmake CONFIG+=test paperman.pro -o Makefile
           make -f Makefile -j$(sysctl -n hw.ncpu)
           python3 scripts/make_test_files.py
+          # Poppler's own tools, where Homebrew has none
+          export PATH=$PATH:$HOME/poppler/bin
           # the client-server suites run on Linux only, as on Windows
           QT_QPA_PLATFORM=offscreen QTEST_FUNCTION_TIMEOUT=60000 \
             PAPERMAN_TEST_SKIP=TestAsync,TestTraffic ./paperman -t
