@@ -1171,95 +1171,164 @@ QString QScanner::imageInfo()
   return qs2;
 }
 /**  */
-/**  */
-void QScanner::setOptionsByName(QMap <QString,QString> omap,
-                                bool allowTransport)
-{
-  if (!allowTransport)
-    {
-    foreach (const QString &name, omap.keys ())
-      if (isTransportOption (name))
-        omap.remove (name);
-    }
-  //We can only set active and settable options, otherwise
-  //most backends return an error.
-  //The following approach is used
-  //--set the active+settable options and mark them in
-  //  the map
-  //--iterate over the map again, until all options have been set
-  //  or the map contains inactive options only
-  bool inactive_only;
-  SANE_Word sw;
-  QString qs;
-  int optnum;
-  if(omap.isEmpty()) return;
-  if (deferWhileScanning ([this, omap] { setOptionsByName (omap, true); }))
-    return;
-  inactive_only = false;
-  QMap<QString,QString>::Iterator it;
-  enableReloadSignal(false);
-  while(!inactive_only)
-  {
-    inactive_only = true;
-    for( it = omap.begin(); it != omap.end(); ++it )
-    {
-      optnum = optionNumberByName(it.key());
-      if(optnum<0) continue;
-      if(isOptionSettable(optnum) && isOptionActive(optnum) &&
-         omap[it.key()] != "---set")
+void QScanner::setOptionFromText (int opt, const QString &text)
+   {
+   int size = optionValueSize (opt);
+
+   switch (getOptionType (opt))
       {
-        inactive_only = false;
-        switch(getOptionType(optnum))
-        {
-          case SANE_TYPE_INT:
-          case SANE_TYPE_FIXED:
-           if(optionValueSize(optnum)==sizeof(SANE_Word))
-           {
-             sw = it.value().toInt();
-             setOption(optnum,&sw);
-           }
-           if((unsigned int)optionValueSize(optnum)>sizeof(SANE_Word))
-           {
-             QString fname;
-             QFile qf(it.value());
-             if(qf.open(QIODevice::ReadOnly))
-             {
-               QDataStream ds(&qf);
-               QVector <SANE_Word> a;
-               a.resize(optionValueSize(optnum)/sizeof(SANE_Word));
-               int i = 0;
-               qint32 data;
-               while(i<a.size() && !ds.atEnd())
+      case SANE_TYPE_INT:
+      case SANE_TYPE_FIXED:
+         if (size == (int)sizeof (SANE_Word))
+            {
+            SANE_Word word = text.toInt ();
+
+            setOption (opt, &word);
+            }
+         else if (size > (int)sizeof (SANE_Word))
+            {
+            // a vector is kept in a file of its own, which the text names
+            QFile file (text);
+
+            if (file.open (QIODevice::ReadOnly))
                {
-                 ds >> data;
-                 a[i] = (SANE_Word) data;
-                 i += 1;
+               QDataStream in (&file);
+               QVector<SANE_Word> words (size / sizeof (SANE_Word));
+
+               for (SANE_Word &word : words)
+                  {
+                  if (in.atEnd ())
+                     break;
+
+                  qint32 value;
+
+                  in >> value;
+                  word = value;
+                  }
+               setOption (opt, words.data ());
                }
-               qf.close();
-               setOption(optnum,a.data());
-             }
-           }
-           break;
-          case SANE_TYPE_BOOL:
-           /* as on the command line: yes/no, true/false, on/off or 1/0 */
-           qs = it.value().trimmed().toLower();
-           sw = qs == "yes" || qs == "true" || qs == "on" || qs.toInt();
-           setOption(optnum,&sw);
-           break;
-          case SANE_TYPE_STRING:
-           qs = it.value();
-             setOption(optnum,(SANE_String*)qs.toLatin1().constData());
-           break;
-          default:;
-        }
-        omap[it.key()] = "---set";
+            }
+         break;
+
+      case SANE_TYPE_BOOL:
+         {
+         // as on the command line: yes/no, true/false, on/off or 1/0
+         QString flag = text.trimmed ().toLower ();
+         SANE_Word word = flag == "yes" || flag == "true" || flag == "on" ||
+                          flag.toInt ();
+
+         setOption (opt, &word);
+         break;
+         }
+
+      case SANE_TYPE_STRING:
+         {
+         /* the back end may read as much as the option's size, so give it
+            that much, padded with nuls */
+         QByteArray value = text.toUtf8 ();
+
+         value.append (QByteArray (qMax (1, size - int (value.size ())), '\0'));
+         setOption (opt, value.data ());
+         break;
+         }
+
+      default:
+         break;
       }
-      if(!inactive_only) break;//break for loop
-    }
-  }
-  enableReloadSignal(true);
-  emit signalReloadOptions();
-}
+   }
+
+
+void QScanner::setOptionsByName (QMap<QString, QString> omap,
+                                 bool allowTransport)
+   {
+   if (!allowTransport)
+      for (auto it = omap.begin (); it != omap.end (); )
+         it = isTransportOption (it.key ()) ? omap.erase (it) : std::next (it);
+   if (omap.isEmpty ())
+      return;
+   if (deferWhileScanning ([this, omap] { setOptionsByName (omap, true); }))
+      return;
+
+   /* A back end refuses to set an option which is inactive, and setting
+      one can make another active, as choosing lineart does the threshold.
+      So set one which can be set now, then look through the rest again,
+      until none is left which can be set */
+   enableReloadSignal (false);
+   for (bool found = true; found; )
+      {
+      found = false;
+      for (auto it = omap.begin (); it != omap.end (); ++it)
+         {
+         int opt = optionNumberByName (it.key ());
+
+         if (opt > 0 && isOptionSettable (opt) && isOptionActive (opt))
+            {
+            setOptionFromText (opt, it.value ());
+            omap.erase (it);
+            found = true;
+            break;
+            }
+         }
+      }
+   enableReloadSignal (true);
+   emit signalReloadOptions ();
+   }
+
+
+void QScanner::settingsDomElement (QDomDocument doc, QDomElement domel)
+   {
+   for (int opt = 1; opt < mOptionNumber; opt++)
+      {
+      SANE_String_Const name = getOptionName (opt);
+
+      if (!name || !isOptionActive (opt) || !isOptionSettable (opt) ||
+          isTransportOption (name))
+         continue;
+
+      SANE_Value_Type type = getOptionType (opt);
+      int size = optionValueSize (opt);
+      QString value;
+
+      if (type == SANE_TYPE_STRING)
+         value = saneStringValue (opt);
+      else if (type != SANE_TYPE_INT && type != SANE_TYPE_FIXED &&
+               type != SANE_TYPE_BOOL)
+         continue;
+      else if (size == (int)sizeof (SANE_Word))
+         value = QString::number (saneWordValue (opt));
+      else if (size > (int)sizeof (SANE_Word))
+         {
+         /* a vector, such as a gamma table, goes in a file of its own
+            beside the settings, named for the device, the option and the
+            settings' name */
+         QString file = QString ("%1-%2-%3.vec")
+                           .arg (mDeviceName, QString::fromLatin1 (name),
+                                 domel.attribute ("username"));
+
+         file.replace (QRegularExpression ("[/:]"), "_");
+         value = xmlConfig->absConfDirPath () + file;
+
+         QFile out_file (value);
+
+         if (out_file.open (QIODevice::WriteOnly))
+            {
+            QDataStream out (&out_file);
+
+            for (SANE_Word word : saneWordArray (opt))
+               out << qint32 (word);
+            }
+         }
+      else
+         continue;
+
+      QDomElement ele = doc.createElement ("sane_option");
+
+      ele.setAttribute ("name", name);
+      ele.setAttribute ("type", int (type));
+      ele.setAttribute ("value", value);
+      domel.appendChild (ele);
+      }
+   }
 
 
 QMap<QString, QString> QScanner::settings()
@@ -1324,73 +1393,6 @@ QList<int> QScanner::mainOptions()
 }
 
 
-/**Appends the currently active and settable options to a QDomElement
-*/
-void QScanner::settingsDomElement(QDomDocument doc,QDomElement domel)
-{
-  int type;
-  QString sval;
-  for(int i=0;i<mOptionNumber;i++)
-  {
-    //only append active & settable options
-    if(isOptionActive(i) && isOptionSettable(i)
-       && !isTransportOption(getOptionName(i)))
-    {
-      type = getOptionType(i);
-      //we don't save vectors here
-      if((type==SANE_TYPE_INT || type==SANE_TYPE_FIXED ||
-          type==SANE_TYPE_BOOL))
-      {
-         if(optionValueSize(i)==sizeof(SANE_Word))
-         {//a normal fixed or int value
-           QDomElement newelement = doc.createElement("sane_option");
-           newelement.setAttribute("name",getOptionName(i));
-           newelement.setAttribute("type",sval.setNum(type));
-           newelement.setAttribute("value",sval.setNum(saneWordValue(i)));
-           domel.appendChild(newelement);
-         }
-         if((unsigned int)optionValueSize(i)>sizeof(SANE_Word))
-         { //a vector
-           //Vector data isn't stored in the XML file. We create
-           //a file instead, with a name like:
-           //device_name-optionname-username.vec
-           //The attribute value is set to the filename under which
-           //the vector has been stored
-           QDomElement newelement = doc.createElement("sane_option");
-           newelement.setAttribute("name",getOptionName(i));
-           newelement.setAttribute("type",sval.setNum(type));
-           QString fname;
-           QString fname2;
-           fname  = xmlConfig->absConfDirPath();
-           fname2 = mDeviceName+"-"+getOptionName(i)+"-"+
-                   domel.attribute("username")+".vec";
-           //we replace ":" and "/" with "_"
-           fname2.replace(QRegularExpression("[/:]"),"_");
-           fname += fname2;
-           newelement.setAttribute("value",fname);
-           QFile qf(fname);
-           if(qf.open(QIODevice::WriteOnly))
-           {
-             QDataStream ds(&qf);
-             QVector <SANE_Word> a = saneWordArray(i);
-             for(int i=0;i<a.size();i++)
-               ds << (qint32)a[i];
-           }
-           domel.appendChild(newelement);
-         }
-      }
-      if(type==SANE_TYPE_STRING)
-      {
-         QDomElement newelement = doc.createElement("sane_option");
-         newelement.setAttribute("name",getOptionName(i));
-         newelement.setAttribute("type",sval.setNum(type));
-         sval = saneStringValue(i);
-         newelement.setAttribute("value",sval);
-         domel.appendChild(newelement);
-      }
-    }
-  }
-}
 void QScanner::qis_authorization(SANE_String_Const resource,
                        SANE_Char username[SANE_MAX_USERNAME_LEN],
                        SANE_Char password[SANE_MAX_PASSWORD_LEN])
