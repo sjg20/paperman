@@ -29,6 +29,7 @@ License: GPL-2
 #include <QVBoxLayout>
 
 #include "foldersdialog.h"
+#include "help.h"
 
 namespace {
 
@@ -93,6 +94,7 @@ Foldersdialog::Foldersdialog (QWidget *parent)
    _move = box->addButton (QString (), QDialogButtonBox::AcceptRole);
    _move->setObjectName ("move");
    _move->setDefault (true);
+   Help::addButton (box, Help::Folders);
    layout->addWidget (box);
    connect (box, &QDialogButtonBox::accepted, this, &QDialog::accept);
    connect (box, &QDialogButtonBox::rejected, this, &QDialog::reject);

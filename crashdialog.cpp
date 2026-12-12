@@ -41,6 +41,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include "crashdialog.h"
 #include "crashreport.h"
 #include "crashsend.h"
+#include "help.h"
 
 /* Paperman Viewer keeps settings of its own, so both programs look for
    this one in Paperman's */
@@ -143,6 +144,7 @@ CrashDialog::CrashDialog (const QStringList &reports, QWidget *parent)
    _skip_button = buttons->addButton (tr ("&Don't send"),
                                       QDialogButtonBox::RejectRole);
    _send_button->setDefault (true);
+   Help::addButton (buttons, Help::Crash);
    lay->addWidget (buttons);
 
    connect (_send_button, &QPushButton::clicked, this,

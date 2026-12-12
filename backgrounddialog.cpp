@@ -34,6 +34,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 
 #include "backgrounddialog.h"
 #include "backgroundwork.h"
+#include "help.h"
 #include "ocrreader.h"
 
 //! the columns of the list
@@ -140,6 +141,7 @@ Backgrounddialog::Backgrounddialog (OcrReader *reader, QWidget *parent)
 
    QDialogButtonBox *box = new QDialogButtonBox (QDialogButtonBox::Close,
                                                  this);
+   Help::addButton (box, Help::Background);
 
    buttons->addWidget (box);
    layout->addLayout (buttons);

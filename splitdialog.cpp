@@ -29,6 +29,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include <QTableWidget>
 #include <QVBoxLayout>
 
+#include "help.h"
 #include "splitdialog.h"
 
 enum
@@ -74,6 +75,7 @@ Splitdialog::Splitdialog (QWidget *parent)
       QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
 
    buttons->button (QDialogButtonBox::Ok)->setText (tr ("&Split"));
+   Help::addButton (buttons, Help::Split);
 
    // joining is kept apart from the buttons which close the window
    QHBoxLayout *row = new QHBoxLayout;

@@ -34,6 +34,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include <QtConcurrent>
 
 #include "devicesettings.h"
+#include "help.h"
 #include "qscanner.h"
 #include "qxmlconfig.h"
 #include "scannerchooser.h"
@@ -102,6 +103,7 @@ ScannerChooser::ScannerChooser (QWidget *parent)
    _use = buttons->addButton (tr ("&Use this scanner"),
                               QDialogButtonBox::AcceptRole);
    _use->setDefault (true);
+   Help::addButton (buttons, Help::ChooseScanner);
    bottom->addWidget (buttons);
    layout->addLayout (bottom);
 
