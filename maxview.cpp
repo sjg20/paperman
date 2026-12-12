@@ -2,7 +2,6 @@
 
 Paper filing system GUI based on scanner
 
-Large chunks of code taken from quiteinsane
 Used and tested a lot with the Fujitsu backend
 
 

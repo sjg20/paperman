@@ -83,7 +83,6 @@ Project Layout
 ::
 
    *.cpp / *.h           Desktop app sources (Qt Widgets)
-   qi/                   The slider-and-number widget from QuiteInsane
    test/                 Test sources and generated test data
    scripts/              Helper scripts (test-file generation, etc.)
    doc/                  Sphinx documentation
