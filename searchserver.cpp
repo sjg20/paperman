@@ -2966,16 +2966,18 @@ QByteArray SearchServer::handleMakeFolder(const QString &path,
     for (const QString &other : nestedWith(repoName))
         _folderLists[other].age.invalidate();
 
-    // the folders kept for listing have it at once, with any made above it
+    /* the folders kept for listing have it at once, with any made above
+       it, as does a listing under way, which may already be past it */
     FolderList &list = _folderLists[repoName];
 
-    if (list.age.isValid())
-        for (int i = 1; i <= parts.size(); i++) {
-            QString made = QStringList(parts.mid(0, i)).join('/');
+    for (int i = 1; i <= parts.size(); i++) {
+        QString made = QStringList(parts.mid(0, i)).join('/');
 
-            if (!list.folders.contains(made))
-                list.folders.append(made);
-        }
+        if (list.age.isValid() && !list.folders.contains(made))
+            list.folders.append(made);
+        if (list.listing)
+            list.madeWhileListing << made;
+    }
 
     QJsonObject out;
     out["success"] = true;
@@ -3144,22 +3146,8 @@ void SearchServer::listFoldersLater(const QString &repoName,
 
     connect(watcher, &QFutureWatcherBase::finished, this,
             [this, watcher, repoName]() {
-        FolderList &done = _folderLists[repoName];
-
-        done.folders = watcher->result();
-        done.age.start();
-        done.listing = false;
+        foldersListed(repoName, watcher->result());
         watcher->deleteLater();
-
-        QByteArray reply = buildHttpResponse(200, "OK", "application/json",
-                                             foldersReply(done.folders));
-        const QList<QPointer<QTcpSocket>> waiters = done.waiters;
-
-        done.waiters.clear();
-        for (const QPointer<QTcpSocket> &client : waiters)
-            if (client && client->state() == QAbstractSocket::ConnectedState)
-                sendReply(client, compressResponse(reply,
-                    client->property("__request__").toByteArray()));
     });
     watcher->setFuture(QtConcurrent::run([root]() {
         QJsonArray folders;
@@ -3167,6 +3155,32 @@ void SearchServer::listFoldersLater(const QString &repoName,
         addFolders(root, QString(), folders);
         return folders;
     }));
+}
+
+void SearchServer::foldersListed(const QString &repoName,
+                                 const QJsonArray &folders)
+{
+    FolderList &done = _folderLists[repoName];
+
+    /* a folder made while the folders were being walked may have been
+       made after the walk went past where it is */
+    done.folders = folders;
+    for (const QString &made : done.madeWhileListing)
+        if (!done.folders.contains(made))
+            done.folders.append(made);
+    done.madeWhileListing.clear();
+    done.age.start();
+    done.listing = false;
+
+    QByteArray reply = buildHttpResponse(200, "OK", "application/json",
+                                         foldersReply(done.folders));
+    const QList<QPointer<QTcpSocket>> waiters = done.waiters;
+
+    done.waiters.clear();
+    for (const QPointer<QTcpSocket> &client : waiters)
+        if (client && client->state() == QAbstractSocket::ConnectedState)
+            sendReply(client, compressResponse(reply,
+                client->property("__request__").toByteArray()));
 }
 
 QByteArray SearchServer::handleFolders(const QString &path,
