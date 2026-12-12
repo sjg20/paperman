@@ -44,6 +44,7 @@
 #include "test_scanstatus.h"
 #include "test_xmlconfig.h"
 #include "test_stackname.h"
+#include "test_scanformat.h"
 
 //QTEST_MAIN(TestPaperman)
 
@@ -52,6 +53,7 @@ static TestSliderBox TEST_SLIDERBOX("sliderbox");
 static TestScanStatus TEST_SCANSTATUS("scanstatus");
 static TestXmlConfig TEST_XMLCONFIG("xmlconfig");
 static TestStackName TEST_STACKNAME("stackname");
+static TestScanFormat TEST_SCANFORMAT("scanformat");
 static TestImagetrim TEST_IMAGETRIM("imagetrim");
 static TestPagecover TEST_PAGECOVER("pagecover");
 static TestDocfacts TEST_DOCFACTS("docfacts");
