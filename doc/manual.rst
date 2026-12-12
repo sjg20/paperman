@@ -16,6 +16,7 @@ Paperman User Manual
    finding
    sharing
    network
+   options
    keys
    troubleshooting
    scanning

@@ -198,6 +198,8 @@ To rename a stack, select it and press **F2**. To rename the page shown,
 press **Shift+F2**. Give a stack a name which says what it is, such as
 *power bill*: searching by name looks at these names.
 
+.. _suggesting-a-name:
+
 Suggesting a name
 ~~~~~~~~~~~~~~~~~
 
