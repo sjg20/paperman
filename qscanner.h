@@ -127,24 +127,18 @@ public:
     * @returns true if the reopen succeeded
     */
   bool reconnect();
-  /** Return a QString if option num exists and is of
-    * type SANE_TYPE_STRING, otherwise QString() is returned.
-    */
+  //! the value of a string option, or a null string if it has none
   QString saneStringValue(int num);
-  /**Return the value of option number num if the option exists and
-    * is of type SANE_BOOL, SANE_INT or SANE_FIXED. Otherwise
-    * INT_MIN is returned.
-    */
+
+  /** the value of a flag, whole number or fixed-point option, the first
+      if it holds several, or INT_MIN if it has none */
   int saneWordValue(int num);
-  /**Return the value of option number num if the option exists and
-    * is of type SANE_INT or SANE_FIXED with an option size >
-    * sizeof(SANE_Word>.
-    */
+
+  /** all the values of a whole-number or fixed-point option which holds
+      more than one, such as a gamma table, or none if it holds one */
   QVector<SANE_Word> saneWordArray(int num);
-  /**Return an array wich hold the possible values for this option if the
-    * option exists and is has a constraint_type SANE_CONSTRYINT_WORD_LIST.
-    * Otherwise an empty array is returned
-    */
+
+  //! the values an option may take, if it is limited to a list of words
   QVector<SANE_Word> saneWordList(int num);
 
   //! an option's type, SANE_TYPE_GROUP if there is no such option
@@ -187,35 +181,24 @@ public:
     * related options in groups.
     */
   int getGroupCount();
-  /**Returns the range quant if the option descriptor of option number
-  * num has a SANE_Constraint_Type of SANE_Range attached.
-  * Legal values for this option can be calculated like:
-  * <p><code>optvalue = k*q + minvalue</code>,</p>
-  * where k is a non-negative integer value such that
-  * <p><code>optvalue<=maxvalue</code>.</p>
-  * A return value of 0 means, that all values between minvalue and
-  * maxvalue are valid.
-  * INT_MIN is returned if this option doesn't have a SANE_Range
-  * attached.
-  */
+
+  /** the step between the values in an option's range, 0 if any value in
+      the range will do, or INT_MIN if it has no range */
   SANE_Word getRangeQuant(int num);
-  /**Returns the minimum range if the option descriptor of option number
-  * num has a SANE_Constraint_Type of SANE_Range attached.
-  * Otherwise INT_MIN is returned.
-  */
+
+  /** the least value an option may take, from its range or list, or
+      INT_MIN if it has neither */
   SANE_Word getRangeMin(int num);
-  /**Returns the maximum range if the option descriptor of option number
-  * num has a SANE_Constraint_Type of SANE_Range attached.
-  * Otherwise INT_MIN is returned.
-  */
+
+  /** the greatest value an option may take, from its range or list, or
+      INT_MIN if it has neither */
   SANE_Word getRangeMax(int num);
 
   //! the unit of an option's value
   SANE_Unit getUnit(int num);
-  /**Returns a string list option number num if
-    * the option has a SANE_CONSTRAINT_STRING_LIST attached,
-    * otherwise an empty list is returned.  */
-  QStringList getStringList(int option);
+
+  //! the strings an option may take, if it is limited to a list of them
+  QStringList getStringList(int num);
   /**Returns the title of the group specified by num
     */
   QString getGroupTitle(int num);
