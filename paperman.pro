@@ -148,6 +148,7 @@ HEADERS += desktopwidget.h \
    op.h \
    sliderbox.h \
    scanstatus.h \
+   xmlconfig.h \
    desktopmodel.h \
    epeglite.h \
         options.h \
@@ -237,6 +238,7 @@ SOURCES += desktopwidget.cpp \
    op.cpp \
    sliderbox.cpp \
    scanstatus.cpp \
+   xmlconfig.cpp \
    desktopmodel.cpp \
    epeglite.cpp \
         options.cpp \
@@ -383,6 +385,7 @@ test {
       test/test_assistant.cpp \
       test/test_sliderbox.cpp \
       test/test_scanstatus.cpp \
+      test/test_xmlconfig.cpp \
       test/test_async.cpp \
       test/test_traffic.cpp \
       test/remoteharness.cpp \
@@ -431,6 +434,7 @@ test {
       test/test_assistant.h \
       test/test_sliderbox.h \
       test/test_scanstatus.h \
+      test/test_xmlconfig.h \
       test/test_async.h \
       test/test_traffic.h \
       test/remoteharness.h \
