@@ -222,8 +222,6 @@ first though.
 
 =head1 MISSING FEATURES
 
-The integration of Quite Insane is hap-hazard and needs work.
-
 JPEG support should be improved to allow preview of JPEGs and display of directories
 full of images. More generally, display of any type of image format would be nice.
 
