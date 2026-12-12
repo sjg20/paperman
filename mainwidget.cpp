@@ -58,7 +58,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include "scannerchooser.h"
 #include "scanstatus.h"
 #include "qtimer.h"
-#include "qxmlconfig.h"
+#include "xmlconfig.h"
 
 #include "desktopmodel.h"
 #include "desktopview.h"
@@ -113,7 +113,7 @@ Mainwidget::Mainwidget (QWidget *parent, const char *name)
    {
    setObjectName(name);
    if (!xmlConfig)
-      new QXmlConfig();
+      new XmlConfig ();
    xmlConfig->setVersion(config_version);
    xmlConfig->setFilePath(QDir::homePath()+
                       "/.maxview/maxview_config.xml");

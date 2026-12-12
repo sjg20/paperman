@@ -88,7 +88,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include "crashdialog.h"
 #include "updatecheck.h"
 #include "utils.h"
-#include "qxmlconfig.h"
+#include "xmlconfig.h"
 
 
 /*
@@ -447,7 +447,7 @@ int Mainwindow::runScan(const QString& repo, const QString& subdir,
    /* the scanner and page limit are taken from the saved scanner
       settings; override them for this run only */
    if (!xmlConfig)
-      new QXmlConfig();
+      new XmlConfig ();
    QString old_device = xmlConfig->stringValue("LAST_DEVICE", QString());
    int old_single = xmlConfig->intValue("SCAN_SINGLE");
    bool old_auto_colour = xmlConfig->boolValue("SCAN_AUTO_COLOUR");

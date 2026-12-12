@@ -29,7 +29,7 @@ extern "C"
 
 #include "err.h"
 #include "qscanner.h"
-#include "qxmlconfig.h"
+#include "xmlconfig.h"
 #include "utils.h"
 
 extern "C"

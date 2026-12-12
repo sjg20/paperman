@@ -38,7 +38,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include <qimage.h>
 #include <qpixmap.h>
 
-#include "qxmlconfig.h"
+#include "xmlconfig.h"
 #include "sliderbox.h"
 
 #include "ui_printopt.h"

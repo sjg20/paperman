@@ -141,7 +141,6 @@ HEADERS += desktopwidget.h \
    measure.h \
    pagewidget.h \
    qscanner.h \
-   qxmlconfig.h \
    paperstack.h \
    err.h \
    mem.h \
@@ -231,7 +230,6 @@ SOURCES += desktopwidget.cpp \
    pagewidget.cpp \
    md5.c \
    qscanner.cpp \
-   qxmlconfig.cpp \
    paperstack.cpp \
    err.cpp \
    mem.cpp \
