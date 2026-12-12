@@ -90,6 +90,10 @@ pattern: name the month folders ``01jan`` to ``12dec`` and
 Next steps
 ----------
 
+This guide is on the web, and Paperman opens it for you: **Help > User
+guide**, or F1, opens it at the start, and the **Help** button in a
+window such as **Options** opens it at the part about that window.
+
 - :doc:`desktop`: finding your way around the window
 - :doc:`scanning`: everything the scan panel can do
 - :doc:`server` and :doc:`app`: reaching your papers from other

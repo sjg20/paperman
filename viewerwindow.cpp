@@ -55,6 +55,7 @@ License: GPL-2
 #include <QVBoxLayout>
 
 #include "config.h"
+#include "help.h"
 #include "svgicon.h"
 #include "viewerdoc.h"
 #include "viewerpages.h"
@@ -199,6 +200,12 @@ void Viewerwindow::setupActions ()
                       {QKeySequence (Qt::ALT | Qt::Key_Return)}, true);
    connect (_act_props, &QAction::triggered, this,
             &Viewerwindow::showProperties);
+
+   _act_guide = make (tr ("&User guide"), QString (),
+                      keys (QKeySequence::HelpContents), false);
+   _act_guide->setObjectName ("guide");
+   connect (_act_guide, &QAction::triggered, this,
+            [] { Help::show (Help::Viewer); });
 
    _act_find = make (tr ("&Find..."), "search", keys (QKeySequence::Find),
                      true);
@@ -349,6 +356,8 @@ void Viewerwindow::setupToolbar ()
    menu->addAction (_act_full);
    menu->addSeparator ();
    menu->addAction (_act_props);
+   menu->addSeparator ();
+   menu->addAction (_act_guide);
    menu->addAction (tr ("A&bout Paperman Viewer"), this,
                     &Viewerwindow::showAbout);
 

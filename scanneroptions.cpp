@@ -45,6 +45,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include "devicesettings.h"
 #include "qscanner.h"
 #include "scanneroptions.h"
+#include "help.h"
 
 // where the open groups are kept, by title
 static const char *const OPEN_KEY = "scanneroptions/open/";
@@ -105,6 +106,7 @@ ScannerOptions::ScannerOptions(QScanner *scanner, QWidget *parent)
    connect(_revert, &QPushButton::clicked, this, &ScannerOptions::revert);
    buttons->addWidget(_revert);
    buttons->addStretch();
+   buttons->addWidget(Help::makeButton(this, Help::ScannerOptions));
 
    QPushButton *close = new QPushButton(tr("&Close"), this);
    close->setDefault(true);

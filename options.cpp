@@ -160,6 +160,10 @@ void Options::init()
    assistantCommand->setText (Assistant::command ());
    assistantModel->setText (Assistant::model ());
 
+   connect (help, &QPushButton::clicked, this,
+            [this] { Help::show (helpTopic ()); });
+   Help::addShortcut (this, [this] { return helpTopic (); });
+
    connect (threshold, SIGNAL (signalValueChanged(int)), this, SLOT (updateThreshold (int)));
    connect (limit, SIGNAL (toggled(bool)), single, SLOT (setEnabled(bool)));
    connect (stackLimit, SIGNAL (toggled(bool)), stackCount, SLOT (setEnabled(bool)));
@@ -167,6 +171,18 @@ void Options::init()
    _main = 0;
 }
 
+
+Help::Topic Options::helpTopic() const
+{
+   QWidget *tab = tabWidget->currentWidget ();
+   Help::Id id = tab == look ? Help::OptionsLook
+               : tab == files ? Help::OptionsFiles
+               : tab == updates ? Help::OptionsUpdates
+               : tab == assistantTab ? Help::OptionsAssistant
+               : Help::OptionsScan;
+
+   return Help::topic (id);
+}
 
 void Options::ok_clicked()
 {

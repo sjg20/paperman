@@ -94,6 +94,8 @@ see where Paperman looks for it, and see the server's own
 the news of changes made by others has stopped arriving. Click the light
 for the details (see :doc:`network`).
 
+.. _when-paperman-crashes:
+
 When Paperman crashes
 ---------------------
 

@@ -113,6 +113,10 @@
     <property name="title">
      <string>Help</string>
     </property>
+    <addaction name="actionGuide"/>
+    <addaction name="actionKeys"/>
+    <addaction name="actionTroubleshooting"/>
+    <addaction name="separator"/>
     <addaction name="actionAbout"/>
    </widget>
    <widget class="QMenu" name="menuEdit">
@@ -244,6 +248,33 @@
    </property>
    <property name="statusTip">
     <string>Arrange stacks by Name</string>
+   </property>
+  </action>
+  <action name="actionGuide">
+   <property name="text">
+    <string>&amp;User guide</string>
+   </property>
+   <property name="toolTip">
+    <string>Open the user guide in the web browser</string>
+   </property>
+   <property name="shortcut">
+    <string>F1</string>
+   </property>
+  </action>
+  <action name="actionKeys">
+   <property name="text">
+    <string>&amp;Keyboard shortcuts</string>
+   </property>
+   <property name="toolTip">
+    <string>Open the list of keyboard shortcuts in the web browser</string>
+   </property>
+  </action>
+  <action name="actionTroubleshooting">
+   <property name="text">
+    <string>&amp;Troubleshooting</string>
+   </property>
+   <property name="toolTip">
+    <string>Open the user guide's help with problems, and how to report one, in the web browser</string>
    </property>
   </action>
   <action name="actionAbout">

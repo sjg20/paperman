@@ -33,6 +33,7 @@ License: GPL-2
 #include <QVBoxLayout>
 
 #include "activitydialog.h"
+#include "help.h"
 #include "err.h"
 
 enum
@@ -115,6 +116,7 @@ Activitydialog::Activitydialog (QWidget *parent)
       "it, each of their stacks is put back. This is a step like any "
       "other, which can be undone"));
    row->addWidget (_put_back);
+   row->addWidget (Help::makeButton (this, Help::Activity));
    layout->addLayout (row);
    connect (_show, QOverload<int>::of (&QComboBox::currentIndexChanged), this,
             [this] (int index) { setWho (_show->itemData (index).toInt ()); });

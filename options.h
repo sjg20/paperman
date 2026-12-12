@@ -28,6 +28,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include <QPrinter>
 
 
+#include "help.h"
 #include "ui_options.h"
 
 class Mainwidget;
@@ -42,6 +43,9 @@ public:
     ~Options();
 
     virtual void setMainwidget( Mainwidget * main );
+
+    /** the part of the user guide which describes the tab shown */
+    Help::Topic helpTopic() const;
 
 public slots:
     virtual void ok_clicked();
