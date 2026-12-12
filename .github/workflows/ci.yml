@@ -329,6 +329,10 @@ jobs:
       # server tests; the library paperman uses is built below
       - name: Install the dependencies
         run: |
+          # the runner's own Python, from python.org, has links such as
+          # bin/idle3.15 which stop Homebrew linking the Python that a
+          # dependency brings in, so drop them
+          sudo find /usr/local/bin -lname '*/Python.framework/*' -delete
           brew install qt podofo libtiff jpeg-turbo libusb pkgconf cmake \
              ninja openjpeg little-cms2 fontconfig autoconf automake \
              libtool gettext autoconf-archive poppler ghostscript
