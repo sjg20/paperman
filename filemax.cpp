@@ -617,7 +617,7 @@ static void dprintf (const char *fmt, ...)
    char str [250];
 
    va_start (ptr, fmt);
-   vsprintf (str, fmt, ptr);
+   vsnprintf (str, sizeof (str), fmt, ptr);
    va_end (ptr);
 
    if (debugf)
@@ -627,7 +627,7 @@ static void dprintf (const char *fmt, ...)
 
 static const char *chunk_namestr (int type)
    {
-   static char str [8];
+   static char str [16];
 
    switch (type)
       {
@@ -642,7 +642,7 @@ static const char *chunk_namestr (int type)
       case CT_ocr      : return "Ocr";
       case CT_props    : return "Props";
       default :
-         sprintf (str, "t%-4x:", type);
+         snprintf (str, sizeof (str), "t%-4x:", type);
          return str;
          break;
       }
@@ -796,13 +796,15 @@ err_info *Filemax::merr_make (const char *func_name, int errnum, ...)
    {
    va_list ptr;
    err_info *e;
-   char str [260];
 
    va_start (ptr, errnum);
    e = err_vmake (func_name, errnum, ptr);
    va_end (ptr);
-   sprintf (str, "%s: %s", _filename.toLatin1 ().constData(), e->errstr);
-   strcpy (e->errstr, str);
+
+   // the stack's name first, cut short if the whole will not fit
+   QByteArray str = _filename.toLatin1 () + ": " + e->errstr;
+
+   qstrncpy (e->errstr, str.constData (), sizeof (e->errstr));
    err_report (e);
 
    return e;

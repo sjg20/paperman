@@ -169,6 +169,9 @@ err_info *err_make_new (const char *func_name, int errnum, ...);
 
 void err_fix_filename (const char *in, char *out);
 
+//! the room util_bytes_to_user() needs, with the nul
+#define UTIL_BYTES_LEN  8
+
 char *util_bytes_to_user (char *buff, unsigned bytes);
 
 #define UNUSED(c) (void)(c)

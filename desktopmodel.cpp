@@ -1715,7 +1715,7 @@ void Desktopmodel::progress (const char *fmt, ...)
    va_list ptr;
 
    va_start (ptr, fmt);
-   vsprintf (str, fmt, ptr);
+   vsnprintf (str, sizeof (str), fmt, ptr);
    va_end (ptr);
    emit newContents (str);
    }

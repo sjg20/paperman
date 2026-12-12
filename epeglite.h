@@ -29,10 +29,6 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include <stdlib.h>
 #include <setjmp.h>
 
-#define snprintf _snprintf
-#define HAVE_SNPRINTF 1
-#define HAVE_VSNPRINTF 1
-
 #define MIN(__x,__y) ((__x) < (__y) ? (__x) : (__y))
 #define MAX(__x,__y) ((__x) > (__y) ? (__x) : (__y))
 

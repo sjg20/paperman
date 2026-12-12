@@ -191,7 +191,8 @@ err_info *err_vmake (const char *func_name, int errnum, va_list ptr)
    {
    static_err.func_name = func_name;
    static_err.errnum = errnum;
-   vsprintf (static_err.errstr, err_msg [errnum], ptr);
+   vsnprintf (static_err.errstr, sizeof (static_err.errstr), err_msg [errnum],
+              ptr);
    return &static_err;
    }
 
@@ -251,7 +252,7 @@ int err_systemf (const char *cmd, ...)
    va_list ptr;
 
    va_start (ptr, cmd);
-   vsprintf (str, cmd, ptr);
+   vsnprintf (str, sizeof (str), cmd, ptr);
    va_end (ptr);
 //   printf ("cmd: %s.\n", str);
    return system (str);
@@ -278,21 +279,21 @@ void err_fix_filename (const char *in, char *out)
 
 /* util_bytes_to_user: convert a number of bytes to a more useful string
 representation. Eg 5653 becomes 5k. Similar (I hope) to the way the filer
-does it */
+does it. buff must hold at least UTIL_BYTES_LEN characters */
 
 char *util_bytes_to_user (char *buff, unsigned bytes)
     {
     if (bytes < 0x1000)
-       sprintf (buff, "%4d ", bytes);
+       snprintf (buff, UTIL_BYTES_LEN, "%4d ", bytes);
     else
        {
        bytes = (bytes + 512) >> 10;
        if (bytes < 0x1000)
-          sprintf (buff, "%4dK", bytes);
+          snprintf (buff, UTIL_BYTES_LEN, "%4dK", bytes);
        else
           {
           bytes = (bytes + 512) >> 10;
-          sprintf (buff, "%4dM", bytes);
+          snprintf (buff, UTIL_BYTES_LEN, "%4dM", bytes);
           }
        }
     return buff;
