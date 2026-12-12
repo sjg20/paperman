@@ -99,9 +99,37 @@ public:
       \returns true if both are there and libsane now looks there */
   static bool useSaneIn(const QString &backends, const QString &conf,
                         const QString &user = QString());
+  /** gives SANE the login for a device which needs one, from the SANE
+      password file if it has one for the device, else by asking the
+      user. msAuthorizationCancelled is set if the user cancels
+
+      \param resource  the device, followed by $MD5$ and a salt if the
+                       back end takes the password as an MD5 hash
+      \param username  set to the user name
+      \param password  set to the password, or its hash */
   static void qis_authorization(SANE_String_Const resource,
                        SANE_Char username[SANE_MAX_USERNAME_LEN],
                        SANE_Char password[SANE_MAX_PASSWORD_LEN]);
+
+  /** looks in the SANE password file, ~/.sane/pass, for a login for a
+      device, ignoring the file if others can read or change it
+
+      \param resource  the device, as qis_authorization() has it
+      \param user      set to the user name, if found
+      \param password  set to the password, if found
+      \returns true if found */
+  static bool passFileLogin(const QString &resource, QString *user,
+                            QString *password);
+
+  /** asks the user for the login for a device
+
+      \param device    the device's name
+      \param secure    true if the password is sent as a hash
+      \param user      set to the user name given
+      \param password  set to the password given
+      \returns false if the user cancels, or there is no one to ask */
+  static bool askLogin(const QString &device, bool secure, QString *user,
+                       QString *password);
 
   /** asks SANE for the devices it can find, which deviceCount(), name()
       and the like then give
@@ -263,11 +291,6 @@ eturns true if it is started, else false, with saneStatus()
   SANE_Status getParameters(SANE_Parameters* par);
   //! true to emit the signals setOption() gives, false to hold them back
   void enableReloadSignal(bool status);
-  /** Returns an info string which contains information
-about pixel size, colormode and byte size.
-This string can be used to inform the user about the
-current settings. */
-  QString imageInfo();
   //! the size of an option's value in bytes, or -1 if there is none
   int optionValueSize(int num);
   /** the vertical resolution in dots per inch, which is the horizontal

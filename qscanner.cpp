@@ -14,15 +14,17 @@
  *                                                                         *
  ***************************************************************************/
 
+#include <QCryptographicHash>
+#include <QDialogButtonBox>
 #include <QDir>
 #include <QFile>
+#include <QFormLayout>
 #include <QPainter>
 #include <QRegularExpression>
 #include <QTextStream>
 
 extern "C"
 {
-#include "md5.h"
 }
 
 #include "config.h"
@@ -1126,50 +1128,146 @@ SANE_Status QScanner::getParameters(SANE_Parameters* par)
       return SANE_STATUS_INVAL;
    return do_sane_get_parameters(mDeviceHandle, par);
 }
-/** Returns an info string which contains information
-about pixel size, colormode and byte size.
-This string can be used to inform the user about the
-current settings. */
-QString QScanner::imageInfo()
-{
-	SANE_Status status;
-  SANE_Parameters parameters;
-  QString info;
-  double bytesize;
-  QString qs;
-  QString qs2;
-  qs = tr("byte");
-  status = getParameters(&parameters);
-  if(status != SANE_STATUS_GOOD)
-  {  //we couldn't get the parameters, return status
-     info = tr("Image size: not available");
-		 return info;
-  }
-  bytesize = fabs((double)(parameters.lines * parameters.bytes_per_line));
-  if((parameters.format != SANE_FRAME_RGB) &&
-     (parameters.format != SANE_FRAME_GRAY))
-    bytesize *= 3;
-  if(bytesize > 1024.0 * 1024.0)
-  {
-    bytesize = bytesize / (1024.0*1024.0);
-    qs = tr("MB");
-  }
-  else if (bytesize > 1024.0)
-  {
-    bytesize = bytesize / 1024.0;
-    qs = tr("kB");
-  }
-  qs2 = tr("Image size: ");
-  if(parameters.lines != -1)
-    info.asprintf("%d x %d, %.2f %s",abs(parameters.pixels_per_line),
-                                    abs(parameters.lines),
-                                    bytesize,
-                                    qs.toLatin1().constData());
-  else
-    info.asprintf("%d x %d",abs(parameters.pixels_per_line),parameters.lines);
-  qs2+=info;
-  return qs2;
-}
+
+
+bool QScanner::passFileLogin (const QString &resource, QString *user,
+                              QString *password)
+   {
+   // as scanimage does, look in $HOME, not the Windows profile folder
+   QString path = qEnvironmentVariable ("HOME", QDir::homePath ()) +
+         "/.sane/pass";
+   QFileInfo info (path);
+
+   if (!info.exists ())
+      return false;
+
+#ifndef Q_OS_WIN
+   /* as scanimage does, ignore a file which others can read or change; Qt
+      cannot tell this on Windows, where the file is always used */
+   QFile::Permissions others = QFile::ReadGroup | QFile::WriteGroup |
+         QFile::ExeGroup | QFile::ReadOther | QFile::WriteOther |
+         QFile::ExeOther;
+
+   if (info.permissions () & others)
+      {
+      if (utilHeadless ())
+         qWarning () << "Ignoring" << path << "as others can read it";
+      else
+         QMessageBox::warning (nullptr, tr ("Password file not used"),
+            tr ("Others can read or change the SANE password file %1, so "
+                "Paperman does not use it. Make it readable only by you, "
+                "with 'chmod 600', to have the login taken from it.")
+               .arg (path));
+      return false;
+      }
+#endif
+
+   QFile file (path);
+
+   if (!file.open (QIODevice::ReadOnly))
+      return false;
+
+   /* each line is user:password:device, the device matching the start of
+      the resource, so that an empty one matches any */
+   QTextStream in (&file);
+
+   while (!in.atEnd ())
+      {
+      QStringList parts = in.readLine ().split (':');
+
+      if (parts.size () < 3)
+         continue;
+
+      QString device = parts.mid (2).join (':');
+
+      if (resource.startsWith (device))
+         {
+         *user = parts[0];
+         *password = parts[1];
+         return true;
+         }
+      }
+   return false;
+   }
+
+
+bool QScanner::askLogin (const QString &device, bool secure, QString *user,
+                         QString *password)
+   {
+   // with no one to ask, the login cannot be had
+   if (utilHeadless ())
+      {
+      qWarning () << "Scanner" << device << "needs a login";
+      return false;
+      }
+
+   QDialog dialog;
+   QFormLayout *form = new QFormLayout (&dialog);
+   QLabel *text = new QLabel (&dialog);
+   QLineEdit *user_edit = new QLineEdit (&dialog);
+   QLineEdit *pass_edit = new QLineEdit (&dialog);
+   QDialogButtonBox *buttons = new QDialogButtonBox (QDialogButtonBox::Ok |
+         QDialogButtonBox::Cancel, &dialog);
+
+   dialog.setWindowTitle (tr ("Scanner login"));
+   text->setWordWrap (true);
+   text->setText (secure
+      ? tr ("The scanner <b>%1</b> needs a user name and password.")
+         .arg (device.toHtmlEscaped ())
+      : tr ("The scanner <b>%1</b> needs a user name and password. The "
+            "password is sent as it is, so others on the network may see "
+            "it.").arg (device.toHtmlEscaped ()));
+   form->addRow (text);
+   user_edit->setObjectName ("user");
+   user_edit->setMaxLength (SANE_MAX_USERNAME_LEN - 1);
+   form->addRow (tr ("&User name:"), user_edit);
+   pass_edit->setObjectName ("password");
+   pass_edit->setMaxLength (SANE_MAX_PASSWORD_LEN - 1);
+   pass_edit->setEchoMode (QLineEdit::Password);
+   form->addRow (tr ("&Password:"), pass_edit);
+   form->addRow (buttons);
+   connect (buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+   connect (buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+   user_edit->setFocus ();
+
+   if (dialog.exec () != QDialog::Accepted)
+      return false;
+   *user = user_edit->text ();
+   *password = pass_edit->text ();
+   return true;
+   }
+
+
+void QScanner::qis_authorization (SANE_String_Const resource,
+                                  SANE_Char username[SANE_MAX_USERNAME_LEN],
+                                  SANE_Char password[SANE_MAX_PASSWORD_LEN])
+   {
+   /* A back end which can keep the password from the network sends a
+      resource of the form device$MD5$salt, and takes back the MD5 hash of
+      the salt and password rather than the password itself */
+   QString res = QString::fromUtf8 (resource);
+   int md5 = res.indexOf ("$MD5$");
+   bool secure = md5 != -1;
+   QString device = secure ? res.left (md5) : res;
+   QString user, pass;
+
+   msAuthorizationCancelled = false;
+   if (!passFileLogin (res, &user, &pass) &&
+       !askLogin (device, secure, &user, &pass))
+      msAuthorizationCancelled = true;
+
+   QByteArray answer = pass.toUtf8 ();
+
+   if (secure)
+      answer = "$MD5$" + QCryptographicHash::hash (res.mid (md5 + 5).toUtf8 ()
+                                                   + answer,
+                                                   QCryptographicHash::Md5)
+                          .toHex ();
+   qstrncpy (username, user.toUtf8 ().constData (), SANE_MAX_USERNAME_LEN);
+   qstrncpy (password, answer.constData (), SANE_MAX_PASSWORD_LEN);
+   }
+
+
 /**  */
 void QScanner::setOptionFromText (int opt, const QString &text)
    {
@@ -1393,191 +1491,6 @@ QList<int> QScanner::mainOptions()
 }
 
 
-void QScanner::qis_authorization(SANE_String_Const resource,
-                       SANE_Char username[SANE_MAX_USERNAME_LEN],
-                       SANE_Char password[SANE_MAX_PASSWORD_LEN])
-{
-  QDialog* pd = 0L;
-  QFile passfile;
-  QFileInfo fileinfo;
-  unsigned char md5digest[16];
-  QString buf;
-  bool is_secure = false;
-  bool pass_file_insecure = false;
-  bool ask_user = true;
-  QString qs;
-  QString string_username;
-  QString string_password;
-  QString res_string;
-  QString dev_name;
-
-  buf = QString();
-  qs = QString();
-  res_string = QString();
-  dev_name = QString();
-  string_username = QString();
-  string_password = QString();
-
-  res_string = resource;
-
-  if(res_string.indexOf("$MD5$") > -1) //secure
-  {
-    is_secure = true;
-    dev_name = res_string.left(res_string.indexOf("$MD5$"));
-  }
-  else //insecure
-  {
-    dev_name = res_string;
-    is_secure = false;
-  }
-  //If password transmission is secure, we can try to read
-  //the password file; if it exists, it's located under
-  //~/.sane/pass
-  qs = QDir::homePath();
-  if(qs.right(1) != "/") qs += "/";
-  qs += ".sane/pass";
-  fileinfo.setFile(qs);
-  if(fileinfo.exists())
-  {
-     pass_file_insecure = true;
-     if(!fileinfo.permission(QFile::WriteGroup)  &&
-        !fileinfo.permission(QFile::ReadGroup)   &&
-        !fileinfo.permission(QFile::ExeGroup)   &&
-        !fileinfo.permission(QFile::WriteOther) &&
-        !fileinfo.permission(QFile::ReadOther)  &&
-        !fileinfo.permission(QFile::ExeOther))
-     {
-       if(fileinfo.permission(QFile::ReadUser))
-         pass_file_insecure = false;
-     }
-     //If passfile insecure print error message, else
-     //try to find username and password for the chosen device
-     if(pass_file_insecure)
-     {
-       QMessageBox::warning(nullptr,
-                    QObject::tr("Warning - Insecure password file"),
-                    QObject::tr("<html>A password file with insecure "
-                    "permissions has been found. You should change the "
-                    "permissions of the file<br>"
-                    "<center><code><b>~/.sane/pass</b></code></center><br>"
-                    "to 0600 or stricter. That means, that only the "
-                    "owner may have read/write permission. If you don't "
-                    "change the permissions, you will be prompted for your "
-                    "username and password.</html>"),
-                    QMessageBox::Ok);
-     }
-     else
-     {
-       passfile.setFileName(qs);
-       if(passfile.open(QIODevice::ReadOnly))
-       {
-         QTextStream ts(&passfile);
-         QString s;
-         int n = 0;
-         //A valid entry in the pass file looks like this:
-         //<user>:<password>:<device>
-         //See e.g. "man scanimage" for reference
-         while(!ts.atEnd())
-         {
-           s = ts.readLine();
-           //get username
-           n = s.indexOf(":");
-           string_username = s.left(n);
-           s = s.right(s.length()-n-1);
-           n = s.indexOf(":");
-           string_password = s.left(n);
-           s = s.right(s.length()-n-1);
-           if(s == res_string.left(s.length()))
-           {
-             ask_user = false;
-             break;
-           }
-         }
-         passfile.close();
-       }
-     }
-  }
-  //If we couldn't load password from pass file or if password
-  //transmission is insecure, then we have to prompt the user.
-  if(ask_user)
-  {
-    pd = new QDialog();
-    pd->setModal(true);
-    pd->setWindowTitle(QObject::tr("Scanner login"));
-    QGridLayout* mainlayout = new QGridLayout(pd);
-    mainlayout->setContentsMargins(12, 12, 12, 12);
-    mainlayout->setSpacing(5);
-
-    qs = QObject::tr("<center>The device</center>"
-                     "<center><b>%1</b></center>"
-                     "<center>requires authorization.</center><br>").arg(dev_name);
-    if(is_secure)
-      qs += QObject::tr("<center>Password transmission is secure.</center>");
-    else
-      qs += QObject::tr("<center>Password transmission is <b>insecure</b>!</center>");
-    QLabel* infolabel = new QLabel(qs,pd);
-    mainlayout->addWidget(infolabel,0,0,0,3);
-
-    QLabel* userlabel = new QLabel(QObject::tr("Username:"),pd);
-    mainlayout->addWidget(userlabel,1,1,0,1);
-
-    QLineEdit* userle = new QLineEdit(pd);
-    userle->setMaxLength(SANE_MAX_USERNAME_LEN-1);
-    mainlayout->addWidget(userle,1,1,2,3);
-    userle->setFocus();
-
-    QLabel* passlabel = new QLabel(QObject::tr("Password:"),pd);
-    mainlayout->addWidget(passlabel,2,2,0,1);
-
-    QLineEdit* passle = new QLineEdit(pd);
-    passle->setMaxLength(SANE_MAX_PASSWORD_LEN-1);
-    passle->setEchoMode(QLineEdit::NoEcho);
-    mainlayout->addWidget(passle,2,2,2,3);
-
-    QPushButton* okbutton = new QPushButton(QObject::tr("&OK"),pd);
-    mainlayout->addWidget(okbutton,3,0);
-    okbutton->setDefault(true);
-
-    QPushButton* cancelbutton = new QPushButton(QObject::tr("&Cancel"),pd);
-    mainlayout->addWidget(cancelbutton,3,3);
-
-    QObject::connect(okbutton,SIGNAL(clicked()),pd,SLOT(accept()));
-    QObject::connect(cancelbutton,SIGNAL(clicked()),pd,SLOT(reject()));
-
-    QScanner::msAuthorizationCancelled = false;
-    if(!pd->exec())
-    {
-      QScanner::msAuthorizationCancelled = true;
-    }
-    string_username  =  userle->text();
-    string_password  =  passle->text();
-  }
-
-  sprintf(username,"%s",string_username.toLatin1().constData());
-  if(is_secure)
-  {
-    buf = res_string.mid(res_string.indexOf("$MD5$")+5);
-    buf += string_password.toLatin1();
-    md5_buffer(buf.toLatin1().constData(),buf.length(), md5digest);
-    memset(password, 0, SANE_MAX_PASSWORD_LEN); /* clear password */
-    sprintf(password, "$MD5$%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x",
-            md5digest[0],  md5digest[1],  md5digest[2],  md5digest[3],
-            md5digest[4],  md5digest[5],  md5digest[6],  md5digest[7],
-            md5digest[8],  md5digest[9],  md5digest[10], md5digest[11],
-            md5digest[12], md5digest[13], md5digest[14], md5digest[15]);
-  }
-  else
-  {
-    sprintf(password,"%s",string_password.toLatin1().constData());
-  }
-  buf = QString();
-  qs = QString();
-  res_string = QString();
-  dev_name = QString();
-  string_password = QString();
-  string_username = QString();
-  if (pd) delete pd;
-}
 bool QScanner::useAdf (void)
 {
    return mOptionSource != -1

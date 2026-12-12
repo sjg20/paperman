@@ -1,4 +1,7 @@
 #include <QtTest/QtTest>
+#include <QCryptographicHash>
+#include <QMessageBox>
+#include <QScopeGuard>
 
 #include <sane/saneopts.h>
 
@@ -404,6 +407,120 @@ void TestQscanner::testSettingsByName()
    QCOMPARE (opts.keys (), settings.keys ());
    for (auto it = settings.cbegin (); it != settings.cend (); ++it)
       QCOMPARE (opts[it.key ()].attribute ("value"), it.value ());
+}
+
+
+/* Answer the login prompt once it is up: fill it in and press OK, or press
+   Cancel if no user is given, noting what it said */
+static void answerLogin (const QString &user, const QString &pass,
+                         QString *said)
+{
+   QTimer::singleShot (0, [=] {
+      QDialog *dialog = qobject_cast<QDialog *> (
+         QApplication::activeModalWidget ());
+
+      QVERIFY (dialog);
+      for (QLabel *label : dialog->findChildren<QLabel *> ())
+         *said += label->text ();
+      if (user.isEmpty ())
+         {
+         dialog->reject ();
+         return;
+         }
+      dialog->findChild<QLineEdit *> ("user")->setText (user);
+      dialog->findChild<QLineEdit *> ("password")->setText (pass);
+      dialog->accept ();
+   });
+}
+
+
+void TestQscanner::testLogin()
+{
+   QTemporaryDir home;
+   QByteArray old_home = qgetenv ("HOME");
+   char user[SANE_MAX_USERNAME_LEN];
+   char pass[SANE_MAX_PASSWORD_LEN];
+   QString said;
+
+   bool headless = utilHeadless ();
+
+   // put things back however the test ends
+   auto restore = qScopeGuard ([=] {
+      utilSetHeadless (headless);
+      qputenv ("HOME", old_home);
+   });
+
+   QVERIFY (home.isValid ());
+   qputenv ("HOME", home.path ().toUtf8 ());
+
+   // the prompts are only shown when there is someone to see them
+   utilSetHeadless (false);
+   QVERIFY (QDir (home.path ()).mkpath (".sane"));
+
+   // no file, so the user is asked; a back end taking a hash gets one
+   answerLogin ("bob", "c", &said);
+   QScanner::qis_authorization ("net:host:fujitsu$MD5$ab", user, pass);
+   QVERIFY (!QScanner::msAuthorizationCancelled);
+   QCOMPARE (QString (user), QString ("bob"));
+   QCOMPARE (QString (pass),
+             QString ("$MD5$900150983cd24fb0d6963f7d28e17f72"));
+   QVERIFY (said.contains ("net:host:fujitsu"));
+   QVERIFY (!said.contains ("others on the network"));
+
+   // one taking the password as it is says so
+   said.clear ();
+   answerLogin ("bob", "plain", &said);
+   QScanner::qis_authorization ("net:host:fujitsu", user, pass);
+   QCOMPARE (QString (pass), QString ("plain"));
+   QVERIFY (said.contains ("others on the network"));
+
+   // the user may cancel
+   answerLogin (QString (), QString (), &said);
+   QScanner::qis_authorization ("net:host:fujitsu", user, pass);
+   QVERIFY (QScanner::msAuthorizationCancelled);
+
+   // the file gives the login for a device whose name it starts
+   QFile file (home.path () + "/.sane/pass");
+
+   QVERIFY (file.open (QIODevice::WriteOnly));
+   file.write ("carol:other:net:otherhost\n"
+               "alice:secret:net:host:fujitsu\n");
+   file.close ();
+   QVERIFY (file.setPermissions (QFile::ReadOwner | QFile::WriteOwner));
+   QScanner::qis_authorization ("net:host:fujitsu:fi-8170", user, pass);
+   QVERIFY (!QScanner::msAuthorizationCancelled);
+   QCOMPARE (QString (user), QString ("alice"));
+   QCOMPARE (QString (pass), QString ("secret"));
+   QScanner::qis_authorization ("net:host:fujitsu$MD5$ab", user, pass);
+   QCOMPARE (QString (pass), "$MD5$" + QCryptographicHash::hash (
+      "absecret", QCryptographicHash::Md5).toHex ());
+
+#ifndef Q_OS_WIN
+   // but not if others can read it, which the user is told about
+   QVERIFY (file.setPermissions (QFile::ReadOwner | QFile::WriteOwner |
+                                 QFile::ReadOther));
+   said.clear ();
+   QTimer::singleShot (0, [&] {
+      QMessageBox *box = qobject_cast<QMessageBox *> (
+         QApplication::activeModalWidget ());
+
+      QVERIFY (box);
+      said = box->text ();
+      answerLogin ("dave", "x", &said);
+      box->accept ();
+   });
+   QScanner::qis_authorization ("net:host:fujitsu", user, pass);
+   QVERIFY (said.contains ("chmod 600"));
+   QCOMPARE (QString (user), QString ("dave"));
+#endif
+
+   // with no one to ask, the login is cancelled
+   QVERIFY (file.remove ());
+   utilSetHeadless (true);
+   QTest::ignoreMessage (QtWarningMsg,
+                         "Scanner \"net:host:fujitsu\" needs a login");
+   QScanner::qis_authorization ("net:host:fujitsu", user, pass);
+   QVERIFY (QScanner::msAuthorizationCancelled);
 }
 
 
