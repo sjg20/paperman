@@ -247,8 +247,8 @@ This builds the test binary with gcov instrumentation in
 untouched), runs the whole suite headless and writes an annotated
 per-file report to ``build-coverage/report/index.html`` plus a plain-text
 summary to ``build-coverage/coverage.txt``.  The report covers the
-application code only: the tests themselves, generated moc/qrc/ui files
-and the widget left over from QuiteInsane under ``qi/`` are excluded.
+application code only: the tests themselves and generated moc/qrc/ui
+files are excluded.
 
 The report needs `gcovr <https://gcovr.com/>`_ (``apt install gcovr``).
 ``scripts/coverage.sh`` accepts ``QMAKE``, ``JOBS`` and ``SUITE``
