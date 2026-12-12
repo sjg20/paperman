@@ -107,6 +107,7 @@ void TestQscanner::testOptionInfo()
 
    // nothing is open, so there are no options to ask about
    QVERIFY (!scanner.getOptionName (1));
+   QCOMPARE (scanner.getGroupCount (), 0);
 
    scanner.setDeviceName (FAKESCAN_DEVICE);
    QVERIFY (scanner.openDevice ());
@@ -116,6 +117,14 @@ void TestQscanner::testOptionInfo()
    QCOMPARE (scanner.getOptionType (0), SANE_TYPE_INT);
    QVERIFY (!scanner.isOptionSettable (0));
    QCOMPARE (scanner.saneWordValue (0), scanner.optionCount ());
+
+   // the groups, counting from one
+   QCOMPARE (scanner.getGroupCount (), 5);
+   QCOMPARE (scanner.getGroupTitle (1), QString (SANE_TITLE_STANDARD));
+   QCOMPARE (scanner.getGroupTitle (2), QString (SANE_TITLE_GEOMETRY));
+   QCOMPARE (scanner.getGroupTitle (5), QString (SANE_TITLE_SENSORS));
+   QVERIFY (scanner.getGroupTitle (0).isNull ());
+   QVERIFY (scanner.getGroupTitle (6).isNull ());
 
    // a string limited to a list
    int source = scanner.findOption (SANE_NAME_SCAN_SOURCE);
@@ -151,6 +160,15 @@ void TestQscanner::testOptionInfo()
    QVERIFY (scanner.getStringList (res).isEmpty ());
    QVERIFY (scanner.isOptionActive (res));
    QVERIFY (scanner.isOptionSettable (res));
+
+   // the corners of the scan area
+   QCOMPARE (scanner.getTlxOption (), scanner.findOption (SANE_NAME_SCAN_TL_X));
+   QCOMPARE (scanner.getTlyOption (), scanner.findOption (SANE_NAME_SCAN_TL_Y));
+   QCOMPARE (scanner.getBrxOption (), scanner.findOption (SANE_NAME_SCAN_BR_X));
+   QCOMPARE (scanner.getBryOption (), scanner.findOption (SANE_NAME_SCAN_BR_Y));
+   QVERIFY (scanner.getBrxOption () > 0);
+   QCOMPARE (scanner.getOptionType (scanner.getBrxOption ()), SANE_TYPE_FIXED);
+   QCOMPARE (scanner.getUnit (scanner.getBrxOption ()), SANE_UNIT_MM);
 
    // a sensor can be read but not set
    int email = scanner.findOption (SANE_NAME_EMAIL, false);
