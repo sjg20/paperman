@@ -1126,50 +1126,6 @@ SANE_Status QScanner::getParameters(SANE_Parameters* par)
       return SANE_STATUS_INVAL;
    return do_sane_get_parameters(mDeviceHandle, par);
 }
-/** Returns an info string which contains information
-about pixel size, colormode and byte size.
-This string can be used to inform the user about the
-current settings. */
-QString QScanner::imageInfo()
-{
-	SANE_Status status;
-  SANE_Parameters parameters;
-  QString info;
-  double bytesize;
-  QString qs;
-  QString qs2;
-  qs = tr("byte");
-  status = getParameters(&parameters);
-  if(status != SANE_STATUS_GOOD)
-  {  //we couldn't get the parameters, return status
-     info = tr("Image size: not available");
-		 return info;
-  }
-  bytesize = fabs((double)(parameters.lines * parameters.bytes_per_line));
-  if((parameters.format != SANE_FRAME_RGB) &&
-     (parameters.format != SANE_FRAME_GRAY))
-    bytesize *= 3;
-  if(bytesize > 1024.0 * 1024.0)
-  {
-    bytesize = bytesize / (1024.0*1024.0);
-    qs = tr("MB");
-  }
-  else if (bytesize > 1024.0)
-  {
-    bytesize = bytesize / 1024.0;
-    qs = tr("kB");
-  }
-  qs2 = tr("Image size: ");
-  if(parameters.lines != -1)
-    info.asprintf("%d x %d, %.2f %s",abs(parameters.pixels_per_line),
-                                    abs(parameters.lines),
-                                    bytesize,
-                                    qs.toLatin1().constData());
-  else
-    info.asprintf("%d x %d",abs(parameters.pixels_per_line),parameters.lines);
-  qs2+=info;
-  return qs2;
-}
 /**  */
 void QScanner::setOptionFromText (int opt, const QString &text)
    {
