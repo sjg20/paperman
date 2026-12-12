@@ -52,11 +52,11 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include "qdir.h"
 #include "qmessagebox.h"
 #include "qpainter.h"
-#include "qsanestatusmessage.h"
 #include "scanneroptions.h"
 #include "papersizes.h"
 #include "qscanner.h"
 #include "scannerchooser.h"
+#include "scanstatus.h"
 #include "qtimer.h"
 #include "qxmlconfig.h"
 
@@ -1106,11 +1106,7 @@ void Mainwidget::slotScanComplete (SANE_Status status, const QString &msg, const
                               "for a misfeed, clear the paper path and "
                               "start the scan again", "", _scan_pages));
       else
-         {
-         QSaneStatusMessage fred (status, this, msg);
-
-         fred.exec ();
-         }
+         ScanStatus::show (this, status, msg);
       }
 
    progress (msg);
