@@ -116,35 +116,58 @@ private:
    bool _owner;
    };
 
-QScanner::QScanner() : QObject()
-{
-  mOptionNumber = -1;
-  mOptionBufferSize = -1;
-  mSaneStatus = SANE_STATUS_GOOD;
-  mCancelled = false;
-  mNoReadDup = false;
-  mOpenOk = false;
-  mInitOk = false;
-  mDeviceCnt = 0;
-  mpDeviceList = 0L;
-  mDeviceName  = "";
-  mDeviceHandle   = 0L;
-  mEmitSignals = true;
-  mScanning = false;
-  mCall = nullptr;
-  mCallInterruptible = false;
-	initScanner();
-}
-QScanner::~QScanner()
-{
-//     qDebug () << "~QScanner";
-  exitScanner();
-}
-/**  */
-bool QScanner::isInit()
-{
-  return mInitOk;
-}
+
+QScanner::QScanner ()
+   {
+   std::fill (std::begin (mOptionButton), std::end (mOptionButton), -1);
+   initScanner ();
+   }
+
+
+QScanner::~QScanner ()
+   {
+   exitScanner ();
+   }
+
+
+bool QScanner::initScanner ()
+   {
+   if (mInitOk)
+      return true;
+
+   SANE_Status status = sane_init (nullptr, qis_authorization);
+
+   /* the back ends are loaded by sane_init(), so this is the first point
+      at which the log can say which ones are in use */
+   utilLogBuild ("sane:");
+   mInitOk = status == SANE_STATUS_GOOD;
+   if (!mInitOk)
+      mSaneStatus = status;
+   return mInitOk;
+   }
+
+
+bool QScanner::isInit ()
+   {
+   return mInitOk;
+   }
+
+
+void QScanner::exitScanner ()
+   {
+   close ();
+   if (mInitOk)
+      {
+      sane_exit ();
+      mInitOk = false;
+
+      // the list belongs to SANE, which has now freed it
+      mpDeviceList = nullptr;
+      mDeviceCnt = 0;
+      }
+   }
+
+
 bool QScanner::useBundledSane(const QString &exe_dir)
 {
   return useSaneIn(QDir::cleanPath(exe_dir + "/../PlugIns/sane"),
@@ -173,32 +196,6 @@ bool QScanner::useSaneIn(const QString &backends, const QString &conf,
 }
 
 
-/**Initializes the scanner with a call to sane_init(). If this action
-  * was successfull, true is returned, otherwise false.
-  * Call saneStatus() to get the exact error.
-  * Use isInit() to see, whether Sane is initialized already.
-  */
-bool QScanner::initScanner()
-{
-  if(mInitOk == true) return true;
-	SANE_Status status;
-  status = sane_init(0,qis_authorization);//authorize
-
-  /* the back ends are loaded by sane_init(), so this is the first point
-     at which the log can say which ones are in use */
-  utilLogBuild ("sane:");
-	if(status == SANE_STATUS_GOOD)
-  {
-		mInitOk = true;
-    return true;
-  }
-	else
-  {
-    mSaneStatus = status;
-  	mInitOk = false;
-  }
-  return false;
-}
 /**  */
 bool QScanner::getDeviceList(bool local_only)
 {
@@ -687,24 +684,6 @@ int QScanner::getBryOption ()
    {
    return findOption (SANE_NAME_SCAN_BR_Y);
    }
-/**  */
-void QScanner::exitScanner()
-   {
-   if(mOpenOk)
-      {
-      do_sane_close(mDeviceHandle);
-//    mDeviceHandle = 0;
-      mOpenOk       = false;
-      }
-   if(mInitOk)
-      {
-      sane_exit();
-      mInitOk     = false;
-      mpDeviceList = 0;
-      }
-   }
-
-
 /**  */
 int QScanner::deviceCount()
 {

@@ -66,8 +66,11 @@ public:
    };
 
 
-	QScanner();
-	~QScanner();
+  //! starts SANE, which the scanner needs before it can find a device
+  QScanner();
+
+  //! closes the device if open, and leaves SANE
+  ~QScanner();
 
   /** Point libsane at the back ends and configuration packed into the
       application bundle, when it is run from one: a Mac package carries
@@ -143,7 +146,7 @@ public:
 
   //! an option's type, SANE_TYPE_GROUP if there is no such option
   SANE_Value_Type getOptionType(int num);
-  /**  */
+  //! closes the device if open, and leaves SANE
   void exitScanner();
   /**  */
   SANE_String_Const name(int num);
@@ -156,15 +159,14 @@ public:
   /**Returns the number of available devices.
     */
   int deviceCount();
-  /**Initialises the scanner with a call to sane_init(). If this action
-    * was successfull, true is returned, otherwise false.
-    * Call saneStatus() to get the exact error.
-    * Use isInit() to see, whether Sane is initialized already.
-    */
+
+  /** starts SANE, if not started already, which loads the back ends
+
+      \returns true if it is started, else false, with saneStatus()
+               saying why */
   bool initScanner();
-  /**Returns true, if the device eas successfully initialised,
-    * otherwise false.
-    */
+
+  //! true if SANE is started
   bool isInit();
   //! how an option's values are limited: by a range, a list or not at all
   SANE_Constraint_Type getConstraintType(int num);
@@ -569,9 +571,9 @@ private: // Private attributes
   class CallScope;
 
   /** see callTime(): the call being made, or NULL if none */
-  const char *mCall;
+  const char *mCall = nullptr;
   /** true if interrupt() may cancel it */
-  bool mCallInterruptible;
+  bool mCallInterruptible = false;
   /** time since it was made */
   QElapsedTimer mCallTimer;
   /** guards the three above, and is held while interrupt() cancels so
@@ -585,59 +587,65 @@ private: // Private attributes
   void findOptions (void);
 
   /** option numbers for common options */
-  int mOptionSource;   // option number of 'source'
-  int mOptionDuplex;   // option number of 'duplex'
-  int mOptionXRes;     // option number of DPI x
-  int mOptionYRes;     // option number of DPI y
-  int mOptionFormat;   // option number of format
-  int mOptionCompression; // option number of compression (for JPEG)
-  int mOptionThreshold;
-  int mOptionBrightness;
-  int mOptionContrast;
+  int mOptionSource = -1;   // option number of 'source'
+  int mOptionDuplex = -1;   // option number of 'duplex'
+  int mOptionXRes = -1;     // option number of DPI x
+  int mOptionYRes = -1;     // option number of DPI y
+  int mOptionFormat = -1;   // option number of format
+  int mOptionCompression = -1; // option number of compression (for JPEG)
+  int mOptionThreshold = -1;
+  int mOptionBrightness = -1;
+  int mOptionContrast = -1;
 
-  // option number of topleft and bottom right of image
-  int mOptionX0, mOptionY0, mOptionX1, mOptionY1;
 
   /** sane option numbers for the buttons */
   int mOptionButton [BUT_count];
-  int mOptionFunction;  // function number selector
-  int mOptionDoubleFeed; // double-feed hardware status (for Fujitsu)
-  int mOptionBufferSize; // backend chunk-size knob (patched fujitsu backend)
+  int mOptionFunction = -1;  // function number selector
+  int mOptionDoubleFeed = -1; // double-feed hardware status (for Fujitsu)
+  int mOptionBufferSize = -1; // backend chunk-size knob (patched fujitsu backend)
 
-  /** set to true if the call to sane_init was
-successfull */
-  bool mInitOk;
-  const SANE_Device** mpDeviceList;
-  bool mEmitSignals;
-  /**  */
-  bool mOpenOk;
-  /**  */
+  //! true once sane_init() has worked, until sane_exit()
+  bool mInitOk = false;
+
+  //! the devices from sane_get_devices(), which SANE owns
+  const SANE_Device** mpDeviceList = nullptr;
+
+  //! false to hold back signalReloadOptions(), see enableReloadSignal()
+  bool mEmitSignals = true;
+
+  //! true while the device is open
+  bool mOpenOk = false;
+
+  //! the chosen device: its name and what the device list says of it
   QString mDeviceName;
   QString mDeviceVendor;
   QString mDeviceType;
   QString mDeviceModel;
-  /**  */
-  SANE_Handle mDeviceHandle;
-  /** */
-	int mDeviceCnt;
-  /**The number of options is guaranteed to be valid between calls to sane_open()
-     and sane_close(). We only have to query the number of options once after a call
-     to sane_open. */
-	int mOptionNumber;
+
+  //! the open device's handle
+  SANE_Handle mDeviceHandle = nullptr;
+
+  //! the number of devices in mpDeviceList
+  int mDeviceCnt = 0;
+
+  /** the number of options, or -1 if not yet known. A device keeps the
+      same number from when it is opened until it is closed */
+  int mOptionNumber = -1;
 
    /** where each option name sits in the list, so that looking one up
        by name does not mean asking the scanner about every option it
        has. Built when first needed and thrown away when the option
        list changes */
    QMultiHash<QString, int> mOptionByName;
-  /**  */
-  SANE_Status mSaneStatus;
-  /**  */
-  bool mCancelled;
-  bool mNoReadDup;         //!< the back end refused sane_read_dup()
+  //! see saneStatus()
+  SANE_Status mSaneStatus = SANE_STATUS_GOOD;
+
+  //! see cancelled()
+  bool mCancelled = false;
+  bool mNoReadDup = false; //!< the back end refused sane_read_dup()
 
   /** true if we are currently scanning. This inhibits updating the options */
-  bool mScanning;
+  bool mScanning = false;
 
   //! the settings the scanner had when opened, from defaults()
   QMap<QString, QString> mDefaults;
