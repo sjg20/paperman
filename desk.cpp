@@ -57,6 +57,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #endif
 #include "measure.h"
 #include "paperstack.h"
+#include "stackname.h"
 #include "utils.h"
 
 extern "C" {
@@ -1503,14 +1504,8 @@ err_info *Desk::addPaperstack (const QString &stack_name, File *&fnew, int &item
 
 //   memtest ("1");
 
-   name = stack_name;
-   if (name.isEmpty ())
-      {
-      QDateTime dt = QDateTime::currentDateTime ();
-
-      // use today's date
-      name = dt.toString ("dd-MMM-yy");
-      }
+   // with no name given, use the pattern chosen in the options
+   name = stack_name.isEmpty () ? StackName::make () : stack_name;
 //   memtest ("2");
 //   qDebug () << "name" << name;
 
