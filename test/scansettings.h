@@ -3,12 +3,12 @@
 
 #include <QString>
 
-#include "qxmlconfig.h"
+#include "xmlconfig.h"
 
 static inline void ensureXmlConfig ()
 {
    if (!xmlConfig)
-      new QXmlConfig ();
+      new XmlConfig ();
 }
 
 

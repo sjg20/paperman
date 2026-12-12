@@ -21,7 +21,7 @@
 #include <QTemporaryDir>
 #include "qscanner.h"
 #include "filemax.h"
-#include "qxmlconfig.h"
+#include "xmlconfig.h"
 #include "test_qscanner.h"
 #include "scansettings.h"
 #include "test_fakescan.h"
