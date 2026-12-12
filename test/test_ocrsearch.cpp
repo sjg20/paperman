@@ -18,6 +18,7 @@
 #include "reporeader.h"
 #include "repoindex.h"
 #include "filemax.h"
+#include "op.h"
 #include <QBitArray>
 #include <QScopeGuard>
 #include <QSettings>
@@ -460,6 +461,85 @@ void TestOcrSearch::testReaderReadsPages()
    reader.addFile(max.data());
    QVERIFY(idle.count() == 2 || idle.wait(10000));
    QCOMPARE(int(calls), count - 1);
+}
+
+
+/* A PDF which Paperman made, such as a scan kept as one, has its pages read
+   and keeps what is read with them; one from elsewhere is left alone */
+void TestOcrSearch::testReaderPdf()
+{
+   QTemporaryDir tmp;
+   QScopedPointer<Filemax> max(openStack(testSrc, tmp));
+   QVERIFY(max);
+
+   const QString path = tmp.path() + "/made.pdf";
+   File *made = File::createFile(tmp.path() + "/", "made.pdf", nullptr,
+                                 File::Type_pdf);
+   QVERIFY(!made->create());
+   Operation op("Convert", 0, 0);
+   QVERIFY(!max->copyTo(made, 3, op, false));
+   delete made;
+
+   const QString other = tmp.path() + "/other.pdf";
+   QVERIFY(QFile::copy(testSrc + "/testpdf.pdf", other));
+   QFile::setPermissions(other, QFile::ReadOwner | QFile::WriteOwner);
+   const QByteArray before = [&] {
+      QFile f(other);
+      return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+   }();
+
+   OcrReader reader;
+   QAtomicInt calls = 0;
+
+   // a word across the top of the page, wide enough to stay whole
+   reader.setEngine([&calls](QImage &image, OcrPage &page) {
+      calls++;
+      page = OcrPage();
+      page.size = image.size();
+      page.words << OcrWord{QRect(0, 0, image.width(), image.height() / 10),
+                            imageName(image), 90, 0, 0};
+      return QString();
+   });
+   QSignalSpy idle(&reader, &OcrReader::idle);
+
+   reader.addPath(path);
+   QVERIFY(idle.wait(10000));
+
+   // the words are in the file, read afresh, as words and as its text
+   File *pdf = File::createFile(tmp.path() + "/", "made.pdf", nullptr,
+                                File::Type_pdf);
+   auto drop = qScopeGuard([pdf] { delete pdf; });
+   QVERIFY(!pdf->load());
+   int count = pdf->pagecount();
+   QVERIFY(count >= 2);
+   QCOMPARE(int(calls), count);
+
+   // each page has a word of its own, which is in its text
+   QSet<QString> words;
+
+   for (int i = 0; i < count; i++) {
+      QString word = pageWord(pdf, i), text;
+
+      QVERIFY2(!word.isEmpty(), qPrintable(QString::number(i)));
+      words << word;
+      QVERIFY(!pdf->getPageText(i, text));
+      QVERIFY2(text.contains(word), qPrintable(text + " / " + word));
+   }
+   QCOMPARE(int(words.size()), count);
+
+   // so reading it again reads nothing
+   reader.addPath(path);
+   QTRY_VERIFY(!reader.isBusy());
+   QCOMPARE(int(calls), count);
+
+   // and another program's PDF is not touched
+   reader.addPath(other);
+   QTRY_VERIFY(!reader.isBusy());
+   QCOMPARE(int(calls), count);
+
+   QFile f(other);
+   QVERIFY(f.open(QIODevice::ReadOnly));
+   QVERIFY(f.readAll() == before);
 }
 
 
