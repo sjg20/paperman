@@ -1079,6 +1079,25 @@ public:
                        std::shared_ptr<QStringList> trashlist,
                        const QString &dest, bool copy, OpDone done);
 
+   /** send stacks on this machine to the folder @p dest on a server,
+       putting the names they get there in @p sent. Unless @p copy, each
+       which went is then put in this folder's trash, with the name it gets
+       there in @p kept, so that it can come back */
+   void opSendStacks (const QModelIndexList &list, const QModelIndex &parent,
+                      std::shared_ptr<QStringList> sent,
+                      std::shared_ptr<QStringList> kept,
+                      const QString &dest, bool copy, OpDone done);
+
+   /** take back what opSendStacks() did: delete the stacks @p sent from
+       the folder @p dest on the server and, unless @p copy, bring those
+       @p kept in this folder's trash back as @p filenames, where
+       @p pagepos says */
+   void opUnsendStacks (const QStringList &sent, const QStringList &kept,
+                        const QModelIndex &parent,
+                        std::shared_ptr<QStringList> filenames,
+                        const QList<pagepos_info> &pagepos,
+                        const QString &dest, bool copy, OpDone done);
+
    /** delete pages, as the other opDeletePages() does, filling in
        @p del_info and @p count for the undelete */
    void opDeletePages (const QModelIndex &ind, const QBitArray &pages,
@@ -1610,6 +1629,17 @@ public:
 
    //! true if the desk for @p dir is a folder on a server
    bool isRemoteDir (const QString &dir);
+
+   /** the server which holds the folder @p dir, if it is on one, setting
+       @p repo to the name of its repository and @p rel to the folder
+       within that, else nullptr */
+   class RemoteBackend *serverForDir (const QString &dir, QString &repo,
+                                      QString &rel) const;
+
+   /** true if stacks moved from the folder @p from to the folder @p to
+       must go up to a server: @p from is on this machine and @p to is on
+       a server */
+   bool sendsToServer (const QString &from, const QString &to);
 
    //! true while operations are queued or running
    bool opsPending (void) const { return _opBusy || !_ops.isEmpty (); }

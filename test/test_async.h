@@ -161,6 +161,13 @@ private slots:
    void testSearchName ();
    void testMoveKey ();
    void testCopyKey ();
+
+   //! Ctrl-M sends stacks on this machine up to a folder on a server
+   void testMoveKeyToServer ();
+   void testCopyKeyToServer ();
+
+   //! dragging stacks on this machine onto a folder on a server
+   void testDragToServer ();
    void testMoveToNewFolder ();
    void testNewSubdirectory ();
 
@@ -202,6 +209,11 @@ private:
 
    //! open the folder holding the test stack, waiting until it is shown
    void openFolder ();
+
+   /** show a folder on this machine, in @p local, holding a stack, with
+       the folder tree on the server; returns the stack's path, or an
+       empty string if something did not work */
+   QString showLocalStack (QTemporaryDir &local);
 
    //! the test stack, as an index in the desktop model
    QModelIndex stackIndex ();

@@ -1130,6 +1130,28 @@ Backend *Dirmodel::backendForRoot(const QString &rootPath) const
 }
 
 
+QString Dirmodel::rootForPath(const QString &path) const
+{
+   QString best;
+   int bestLen = 0;
+
+   for (Diritem *item : _item) {
+      QString root = item->dir();
+
+      while (root.endsWith('/'))
+         root.chop(1);
+      if (root.isEmpty())
+         continue;
+      if ((path == root || path.startsWith(root + "/"))
+          && root.size() > bestLen) {
+         best = item->dir();
+         bestLen = root.size();
+      }
+   }
+   return best;
+}
+
+
 QStringList Dirmodel::localRoots() const
 {
    QStringList roots;
