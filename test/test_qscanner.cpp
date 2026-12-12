@@ -98,6 +98,66 @@ void TestQscanner::testOpen()
 }
 
 
+void TestQscanner::testOptionInfo()
+{
+   if (!Fakescan::available ())
+      QSKIP ("the fake scanner is not built");
+
+   QScanner scanner;
+
+   // nothing is open, so there are no options to ask about
+   QVERIFY (!scanner.getOptionName (1));
+
+   scanner.setDeviceName (FAKESCAN_DEVICE);
+   QVERIFY (scanner.openDevice ());
+
+   // option 0 says how many there are, and has the empty name
+   QCOMPARE (QString (scanner.getOptionName (0)), QString ());
+   QCOMPARE (scanner.getOptionType (0), SANE_TYPE_INT);
+   QVERIFY (!scanner.isOptionSettable (0));
+
+   // a string limited to a list
+   int source = scanner.findOption (SANE_NAME_SCAN_SOURCE);
+
+   QVERIFY (source > 0);
+   QCOMPARE (scanner.getOptionType (source), SANE_TYPE_STRING);
+   QCOMPARE (scanner.getConstraintType (source), SANE_CONSTRAINT_STRING_LIST);
+   QCOMPARE (scanner.optionValueSize (source), int (sizeof ("ADF Duplex")));
+   QCOMPARE (scanner.getOptionTitle (source),
+             QString (SANE_TITLE_SCAN_SOURCE));
+   QCOMPARE (scanner.getOptionDescription (source),
+             QString (SANE_DESC_SCAN_SOURCE));
+
+   // a whole number limited to a range
+   int res = scanner.findOption (SANE_NAME_SCAN_RESOLUTION);
+
+   QVERIFY (res > 0);
+   QCOMPARE (scanner.getOptionType (res), SANE_TYPE_INT);
+   QCOMPARE (scanner.getConstraintType (res), SANE_CONSTRAINT_RANGE);
+   QCOMPARE (scanner.getUnit (res), SANE_UNIT_DPI);
+   QVERIFY (scanner.isOptionActive (res));
+   QVERIFY (scanner.isOptionSettable (res));
+
+   // a sensor can be read but not set
+   int email = scanner.findOption (SANE_NAME_EMAIL, false);
+
+   QVERIFY (email > 0);
+   QCOMPARE (scanner.getOptionType (email), SANE_TYPE_BOOL);
+   QVERIFY (!scanner.isOptionSettable (email));
+
+   // an option which is not there
+   int none = scanner.optionCount () + 10;
+
+   QVERIFY (!scanner.getOptionName (none));
+   QCOMPARE (scanner.getOptionType (none), SANE_TYPE_GROUP);
+   QVERIFY (!scanner.isOptionActive (none));
+   QCOMPARE (scanner.optionValueSize (none), -1);
+
+   scanner.close ();
+   QVERIFY (!scanner.getOptionName (source));
+}
+
+
 /* Drive a real GUI scan (shown window, live preview and thumbnails) and
    time how fast pages arrive, to compare the GUI path with headless.
    Device-gated; PAPERMAN_TEST_PAGES sets the count, PAPERMAN_TEST_AUTOSIZE

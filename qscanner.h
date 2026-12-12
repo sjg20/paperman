@@ -100,7 +100,7 @@ public:
                        SANE_Char username[SANE_MAX_USERNAME_LEN],
                        SANE_Char password[SANE_MAX_PASSWORD_LEN]);  /**  */
   bool getDeviceList(bool local_only);
-  /**  */
+  //! true if an option can be set by the front end
   bool isOptionSettable(int num);
   /**Returns the number of options for the device, including
     * option 0.
@@ -146,7 +146,8 @@ public:
     * Otherwise an empty array is returned
     */
   QVector<SANE_Word> saneWordList(int num);
-  /**  */
+
+  //! an option's type, SANE_TYPE_GROUP if there is no such option
   SANE_Value_Type getOptionType(int num);
   /**  */
   void exitScanner();
@@ -171,17 +172,16 @@ public:
     * otherwise false.
     */
   bool isInit();
-  /**Returns the SANE_Constraint_Type for option number num.
-    */
+  //! how an option's values are limited: by a range, a list or not at all
   SANE_Constraint_Type getConstraintType(int num);
-  /**Returns the name of option number num.
-    */
+
+  //! an option's name, such as "resolution", or NULL if there is none
   SANE_String_Const getOptionName(int num);
-  /**Returns true if option number num is active, otherwise false.
-    */
+
+  //! true if an option applies with the other settings as they are
   bool isOptionActive(int num);
-  /**Returns the title of option number num.
-    */
+
+  //! an option's title, as the user sees it
   QString getOptionTitle(int num);
   /** Returns the number of groups. A backend may decide to place
     * related options in groups.
@@ -209,7 +209,8 @@ public:
   * Otherwise INT_MIN is returned.
   */
   SANE_Word getRangeMax(int num);
-  /** Returns the unit of the option specified by num. */
+
+  //! the unit of an option's value
   SANE_Unit getUnit(int num);
   /**Returns a string list option number num if
     * the option has a SANE_CONSTRAINT_STRING_LIST attached,
@@ -242,7 +243,7 @@ public:
   /**This method initiates aquisition of an image from the device.
     */
   SANE_Status start();
-  /** Return the description for option number num.*/
+  //! an option's description, which may be a sentence or two
   QString getOptionDescription(int num);
   /**  */
   SANE_Status getParameters(SANE_Parameters* par);
@@ -253,7 +254,7 @@ about pixel size, colormode and byte size.
 This string can be used to inform the user about the
 current settings. */
   QString imageInfo();
-  /**  */
+  //! the size of an option's value in bytes, or -1 if there is none
   int optionValueSize(int num);
   /**  */
   int yResolutionDpi();
@@ -656,6 +657,9 @@ successfull */
   QMap<QString, QString> mDefaults;
 
 private://methods
+  /** the descriptor of an option, or NULL if the device is not open or
+      has no such option */
+  const SANE_Option_Descriptor *descriptor (int num);
   /**  */
   int optionNumberByName(QString name);
  /**  */
