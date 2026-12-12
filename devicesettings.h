@@ -35,7 +35,7 @@ class QScanner;
     Each scanner, by vendor and model, has its settings kept under a name.
     The settings in use when the program last closed are kept as "Last
     settings", and given back to the scanner when it is next opened. The
-    file is the one QuiteInsane kept, so settings saved by an older
+    file keeps the form it has always had, so settings saved by an older
     Paperman are read as before */
 namespace DeviceSettings {
 
