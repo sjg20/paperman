@@ -30,7 +30,6 @@ extern "C"
 #include "err.h"
 #include "qscanner.h"
 #include "qxmlconfig.h"
-#include "resource.h"
 #include "utils.h"
 
 extern "C"
@@ -1994,7 +1993,7 @@ void QScanner::qis_authorization(SANE_String_Const resource,
   {
     pd = new QDialog();
     pd->setModal(true);
-    pd->setWindowTitle(QObject::tr("QuiteInsane Authorization"));
+    pd->setWindowTitle(QObject::tr("Scanner login"));
     QGridLayout* mainlayout = new QGridLayout(pd);
     mainlayout->setContentsMargins(12, 12, 12, 12);
     mainlayout->setSpacing(5);
