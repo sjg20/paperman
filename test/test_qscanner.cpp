@@ -224,6 +224,25 @@ void TestQscanner::testDeviceList()
    QCOMPARE (scanner.type (), QString ("scanner"));
    QCOMPARE (scanner.deviceSettingsName (), QString ("FUJITSUfi-8170 (fake)"));
 
+   QVERIFY (!scanner.isOpen ());
+   QCOMPARE (scanner.optionCount (), -1);
+   QVERIFY (scanner.openDevice ());
+   QVERIFY (scanner.isOpen ());
+   QVERIFY (scanner.optionCount () > 10);
+   QVERIFY (scanner.openDevice ());
+
+   int count = scanner.optionCount ();
+
+   scanner.close ();
+   QVERIFY (!scanner.isOpen ());
+   QCOMPARE (scanner.optionCount (), -1);
+   QVERIFY (scanner.isInit ());
+
+   // it opens again, with the same options
+   QVERIFY (scanner.openDevice ());
+   QCOMPARE (scanner.optionCount (), count);
+   QVERIFY (scanner.findOption (SANE_NAME_SCAN_RESOLUTION) > 0);
+
    // leaving SANE closes the device and forgets the list
    scanner.exitScanner ();
    QVERIFY (!scanner.isOpen ());
@@ -231,6 +250,12 @@ void TestQscanner::testDeviceList()
    QCOMPARE (scanner.deviceCount (), 0);
    QVERIFY (!scanner.name (found));
    QVERIFY (!scanner.getDeviceList (true));
+
+   // a device with no name cannot be opened
+   QScanner other;
+
+   QVERIFY (!other.openDevice ());
+   QCOMPARE (other.saneStatus (), SANE_STATUS_INVAL);
 }
 
 

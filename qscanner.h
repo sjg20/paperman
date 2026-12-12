@@ -112,22 +112,22 @@ public:
   bool getDeviceList(bool local_only);
   //! true if an option can be set by the front end
   bool isOptionSettable(int num);
-  /**Returns the number of options for the device, including
-    * option 0.
-    */
+  /** the number of options the open device has, option 0 among them,
+      or -1 if none is open */
   int optionCount();
-  /** Returns true if the scanner was opened successfully,
-    * otherwise false
-    */
+
+  //! true if a device is open
   bool isOpen();
 
   /** chooses the device for openDevice() to open, taking its vendor,
       model and type from the device list if it is there */
   void setDeviceName(SANE_String_Const dev_name);
-  /**Opens the device. Returns true, if the action
-    * was successfull, otherwise false is returned.
-    * Use saneStatus() to get the exact error.
-    */
+
+  /** opens the device chosen by setDeviceName(), and notes the settings
+      it starts with, which defaults() gives
+
+      \returns true if it is open, else false, with saneStatus() saying
+               why */
   bool openDevice();
 
   /** Close the device handle and reopen it. Useful for recovering when
@@ -260,11 +260,12 @@ current settings. */
   int yResolutionDpi();
   /**  */
   int xResolutionDpi();
-  /**  */
+  //! closes the device if open, keeping SANE started
   void close();
-  /**  */
+
+  //! true if the last scan was cancelled
   bool cancelled();
-  /**  */
+
   /** set options from a name/value map, as saved settings and --set do,
       after the scan if one is going
 
@@ -327,7 +328,8 @@ current settings. */
 
   //! the model of the chosen device
   QString model();
-  /**  */
+
+  //! the status of the last call to SANE which failed
   SANE_Status saneStatus();
   /**Appends the currently active and settable options to a QDomElement
   */
@@ -343,7 +345,8 @@ current settings. */
 
   //! sets the vendor, for a device not in the list
   void setVendor(QString vendor);
-  /** */
+
+  //! true if the user cancelled the login for the device being opened
   static bool msAuthorizationCancelled;
 
   /** true if using the auto document feeder */
