@@ -4930,7 +4930,9 @@ err_info *Filemaxpage::compress (void)
    err |= add_tileinfo (_chunk, _chunk.parts [3]);
    err |= add_tiledata (_chunk, _chunk.parts [4]);
 
-   //! should check err each time above
+   // each step fails only if it cannot get the memory it needs
+   if (err)
+      return err_make (ERRFN, ERR_out_of_memory_bytes1, _size);
 
    // work out the total data size
    _size = POS_part0 + 8 * _chunk.parts.size ();
