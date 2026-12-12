@@ -1045,6 +1045,10 @@ void TestSearchServer::testRemoteBackendTimeout()
 
 void TestSearchServer::testRemoteBackendThumbnail()
 {
+   // the server makes thumbnails with pdftocairo
+   if (QStandardPaths::findExecutable("pdftocairo").isEmpty())
+      QSKIP("pdftocairo is not installed");
+
    /* Spin up a server with a PDF the test fixtures already create,
     * then ask RemoteBackend for its thumbnail.  We don't decode the
     * JPEG — confirming non-empty bytes with the JPEG magic bytes is
@@ -1089,6 +1093,10 @@ void TestSearchServer::testRemoteBackendThumbnail()
 
 void TestSearchServer::testCacheWriteFails()
 {
+   // the server makes thumbnails with pdftocairo
+   if (QStandardPaths::findExecutable("pdftocairo").isEmpty())
+      QSKIP("pdftocairo is not installed");
+
    QStandardPaths::setTestModeEnabled(true);
    auto restoreStdPaths = qScopeGuard([] {
       QStandardPaths::setTestModeEnabled(false);
@@ -1137,6 +1145,10 @@ void TestSearchServer::testCacheWriteFails()
 
 void TestSearchServer::testCacheWhileWriting()
 {
+   // the server makes thumbnails with pdftocairo
+   if (QStandardPaths::findExecutable("pdftocairo").isEmpty())
+      QSKIP("pdftocairo is not installed");
+
    QStandardPaths::setTestModeEnabled(true);
    auto restoreStdPaths = qScopeGuard([] {
       QStandardPaths::setTestModeEnabled(false);
@@ -1884,6 +1896,10 @@ void TestSearchServer::testFilePageCount()
 
 void TestSearchServer::testFilePageExtract()
 {
+    // the server takes a page out of a PDF with Ghostscript
+    if (QStandardPaths::findExecutable("gs").isEmpty())
+        QSKIP("gs is not installed");
+
     QTemporaryDir tmpDir;
     QVERIFY(tmpDir.isValid());
 
@@ -1932,6 +1948,10 @@ void TestSearchServer::verifyPageFetch(ServerLog &slog,
 
 void TestSearchServer::testLargePdfProgressive()
 {
+    // the server takes a page out of a PDF with Ghostscript
+    if (QStandardPaths::findExecutable("gs").isEmpty())
+        QSKIP("gs is not installed");
+
     // Test progressive loading with a 100-page PDF
     QTemporaryDir tmpDir;
     QVERIFY(tmpDir.isValid());
