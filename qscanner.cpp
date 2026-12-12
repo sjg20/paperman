@@ -45,7 +45,6 @@ extern "C"
 #include <unistd.h>
 
 #include <QDebug>
-#include <QProgressDialog>
 
 #include <qapplication.h>
 //s #include <qarray.h>
@@ -121,8 +120,6 @@ QScanner::QScanner() : QObject()
   mOptionNumber = -1;
   mOptionBufferSize = -1;
   mSaneStatus = SANE_STATUS_GOOD;
-  mNonBlockingIo = SANE_FALSE;
-  mAppCancel = false;
   mCancelled = false;
   mNoReadDup = false;
   mOpenOk = false;
@@ -130,11 +127,9 @@ QScanner::QScanner() : QObject()
   mDeviceCnt = 0;
   mpDeviceList = 0L;
   mDeviceName  = "";
-  mpProgress = 0L;
   mDeviceHandle   = 0L;
   mEmitSignals = true;
   mScanning = false;
-  mTempFilePath = "";
   mCall = nullptr;
   mCallInterruptible = false;
 	initScanner();
@@ -657,109 +652,15 @@ int QScanner::getGroupCount()
 	}
 	return cnt;
 }
-/**Returns the index of the first item in the specified group
-	 or -1 if an error occurs  */
-int QScanner::firstGroupItem(int num)
-{
-	if(num>getGroupCount()) return -1;
-	int cnt;
-	int i;
-  cnt = 0;
-	i = 0;
-  const SANE_Option_Descriptor *option_desc;
-	for(i = 1;i<mOptionNumber;i++)
-	{
-		option_desc=do_sane_get_option_descriptor(mDeviceHandle,i);
-    if(option_desc)
-    {
-   		if(option_desc->type == SANE_TYPE_GROUP) cnt+=1;
-  		if(cnt == num) //group found
-  		{
-  			//get next option, if there is one
-        i+=1;
-  			if(i<mOptionNumber)
-  				  option_desc=do_sane_get_option_descriptor(mDeviceHandle,i);
-  			if(option_desc->type != SANE_TYPE_GROUP)
-  			{
-  				return i;//return number of first item
-  			}
-  			else
-  			{
-  				return -1;//error; a group without an item?
-  			}
-  		}
-    }
-	}
-	return -1;//error
-}
 /**Return the index of the last item in the specified group
   *or -1 if an error occurs
 */
-int QScanner::lastGroupItem(int num)
-{
-	if(num>getGroupCount()) return -1;//error
-	int cnt;
-	int i;
-  cnt = getGroupCount();
-	i = 0;
-  const SANE_Option_Descriptor *option_desc;
-	for(i=mOptionNumber-1;i>0;i--)//start with last option
-	{
-	  option_desc=do_sane_get_option_descriptor(mDeviceHandle,i);
-    if(option_desc)
-    {
-  		if(cnt == num) //group found
-  		{
-  			//in group ?
-  			if(option_desc->type != SANE_TYPE_GROUP)
-  			{
-  				return (i);//return number of last item
-  			}
-  			else
-  			{
-  				return -1;//error; a group without an item?
-  			}
-      }
-  		if(option_desc->type == SANE_TYPE_GROUP)cnt -=1;//previous group
-    }
-	}
-	return -1;//error
-}
 /**Returns the number of items in the specified
   *group.
 */
-int QScanner::itemsInGroup(int num)
-{
-	int i;
-	i = 0;
-	i= lastGroupItem(num) - firstGroupItem(num);
-	return i+1;
-}
 /**Checks whether there are active and settable
   *items in the specified group.
 */
-bool QScanner::groupHasActiveItems(int num)
-{
-  const SANE_Option_Descriptor *option_desc;
-	bool b;
-  int  i;
-	b = false;
-	i = 0;
-	for(i=firstGroupItem(num);i<=lastGroupItem(num);i++)
-	{
-	  option_desc=do_sane_get_option_descriptor(mDeviceHandle,i);
-    if(option_desc)
-    {
-  		if((SANE_OPTION_IS_ACTIVE(option_desc->cap) == SANE_TRUE) &&
-         (SANE_OPTION_IS_SETTABLE(option_desc->cap) == SANE_TRUE))
-  		{
-  			b = true;
-  			break;
-  		}
-    }
-	}
-	return b;
-}
 
 SANE_Word QScanner::getRangeMax(int num)
 {
@@ -842,29 +743,6 @@ SANE_Unit QScanner::getUnit(int num)
   return SANE_UNIT_NONE;
 }
 /**  */
-SANE_String_Const QScanner::getStringListItem(int num, int item)
-{
-  int c;
-	c = 0;
-	const SANE_Option_Descriptor *option_desc;
-  if(item>=0)
-  {
-    option_desc=do_sane_get_option_descriptor(mDeviceHandle,num);
-    if(option_desc)
-    {
-      if(option_desc->constraint_type == SANE_CONSTRAINT_STRING_LIST)
-      {
-	      for(c=0;c<item;c++)
-	      {
-  	    	if(!option_desc->constraint.string_list[c]) return 0L;
-  	    }
-   	    return option_desc->constraint.string_list[c];
-      }
-    }
-  }
-  return 0L;
-}
-/**  */
 QStringList QScanner::getStringList(int option)
 {
   QStringList slist;
@@ -915,71 +793,6 @@ QString QScanner::getGroupTitle(int num)
 		}
 	}
 	return qs;//error
-}
-/**  */
-bool QScanner::isTlxSettable()
-{
-	int i;
-	i=0;
-  const SANE_Option_Descriptor *option_desc;
-	for(i = 1;i<mOptionNumber;i++)
-	{
-		option_desc=do_sane_get_option_descriptor(mDeviceHandle,i);
-    if(option_desc)
-   		if((QString(option_desc->name)=="tl-x") &&
-	  		 (isOptionSettable(i) == SANE_TRUE))
-        return true;
-	}
-	return false;
-}
-/**  */
-bool QScanner::isTlySettable()
-{
-	int i;
-	i=0;
-  const SANE_Option_Descriptor *option_desc;
-	for(i = 1;i<mOptionNumber;i++)
-	{
-		option_desc=do_sane_get_option_descriptor(mDeviceHandle,i);
-    if(option_desc)
-   		if((QString(option_desc->name)=="tl-y") &&
-	  		 (isOptionSettable(i) == SANE_TRUE))
-        return true;
-	}
-	return false;
-
-}
-/**  */
-bool QScanner::isBrxSettable()
-{
-	int i;
-	i=0;
-  const SANE_Option_Descriptor *option_desc;
-	for(i = 1;i<mOptionNumber;i++)
-	{
-		option_desc=do_sane_get_option_descriptor(mDeviceHandle,i);
-    if(option_desc)
-   		if((QString(option_desc->name)=="br-x") &&
-  			 (isOptionSettable(i) == SANE_TRUE))
-        return true;
-	}
-	return false;
-}
-/**  */
-bool QScanner::isBrySettable()
-{
-	int i;
-	i=0;
-  const SANE_Option_Descriptor *option_desc;
-	for(i = 1;i<mOptionNumber;i++)
-	{
-		option_desc=do_sane_get_option_descriptor(mDeviceHandle,i);
-    if(option_desc)
-   		if((QString(option_desc->name)=="br-y") &&
-  			 (isOptionSettable(i) == SANE_TRUE))
-        return true;
-	}
-	return false;
 }
 /**  */
 int QScanner::getBrxOption()
@@ -1126,7 +939,8 @@ SANE_Status QScanner::start()
   st = do_sane_start(mDeviceHandle);
   if (st == SANE_STATUS_GOOD)
     {
-    st = do_sane_set_io_mode(mDeviceHandle, mNonBlockingIo);
+    // reads always block
+    st = do_sane_set_io_mode(mDeviceHandle, SANE_FALSE);
     if (st == SANE_STATUS_UNSUPPORTED)
        st = SANE_STATUS_GOOD;
     }
@@ -1332,33 +1146,6 @@ void QScanner::noteCallsLeft (int change)
    }
 
 
-/**  */
-void QScanner::setAppCancel(bool app)
-{
-  if(mpProgress)
-  {
-    mpProgress->cancel();
-    qApp->processEvents();
-  }
-  mAppCancel = app;
-}
-/**returns the number of the resolution option or 0 if
-	 the resolution isn't settable. */
-int QScanner::resolutionOption()
-{
-	int i;
-	i=0;
-  const SANE_Option_Descriptor *option_desc;
-	for(i = 1;i<mOptionNumber;i++)
-	{
-		option_desc=do_sane_get_option_descriptor(mDeviceHandle,i);
-    if(option_desc)
- 		  if((QString(option_desc->name)==SANE_NAME_SCAN_RESOLUTION) &&
-		  	 (isOptionSettable(i) == true))
-		  	return i;
-	}
-	return 0;
-}
   /**Returns the number of the preview option or 0 if
 	 there is no preview option. */
 /**  */
@@ -1372,11 +1159,6 @@ QString QScanner::getOptionDescription(int num)
 }
 
 
-/**  */
-void QScanner::setIOMode(bool b)
-{
-  mNonBlockingIo = (b == true) ? SANE_TRUE : SANE_FALSE;
-}
 
 
 /**  */
@@ -1390,62 +1172,6 @@ SANE_Status QScanner::getParameters(SANE_Parameters* par)
 void QScanner::enableReloadSignal(bool status)
 {
   mEmitSignals = status;
-}
-/** Creates an QImage from the file specified by
- * path. If path is empty, the QImage is created
- * from the last temporary file created during the
- * last scan. Returns NULL if the Image creation fails.
- * The caller is responsible for the deletion of the image.*/
-QImage* QScanner::createImage(QString path)
-{
-  QImage* image;
-  image = 0L;
-  //first, try to open the image under path
-  if((path.isNull() != true) && (path.isEmpty() != true))
-  {
-    image = new QImage(path);
-  } //no path given, try to open the image last scanned
-  else if ((mTempFilePath.isNull() != true) &&
-           (mTempFilePath.isEmpty() != true))
-  {
-    image = new QImage(path);
-  }
-  if(image)
-  {
-    if(image->isNull() != true)
-      return image; //we have a valid image
-    else
-      delete image;//the image is a null image
-  }
-  return 0L;
-}
-/** Creates an QPixmap from the file specified by
-  * path. If path is empty, the QPixmap is created
-  * from the last temporary file created during the
-  * last scan. Returns NULL if the pixmap creation fails.
-  * The caller is responsible for the deletion of the pixmap.*/
-QPixmap* QScanner::createPixmap(QString path)
-{
-  QPixmap* pixmap;
-  pixmap = 0L;
-  //first, try to open the image under path
-  if((path.isNull() != true) && (path.isEmpty() != true))
-  {
-    pixmap = new QPixmap(path);
-  } //no path given, try to open the image last scanned
-  else if ((mTempFilePath.isNull() != true) &&
-           (mTempFilePath.isEmpty() != true))
-  {
-    pixmap = new QPixmap(path);
-  }
-  if(pixmap)
-  {
-    if(pixmap->isNull() != true)
-      return pixmap; //we have a valid pixmap
-    else
-      delete pixmap;//the pixmap is a null pixmap
-  }
-  return 0L;
 }
 /** Returns an info string which contains information
 about pixel size, colormode and byte size.
@@ -1591,26 +1317,9 @@ void QScanner::close()
 	}
 }
 /**  */
-bool QScanner::appCancel()
-{
-  return mAppCancel;
-}
-/**  */
 bool QScanner::cancelled()
 {
   return mCancelled;
-}
-/**  */
-bool QScanner::isReadOnly(int num)
-{
-	const SANE_Option_Descriptor *option_desc;
- 	option_desc=do_sane_get_option_descriptor(mDeviceHandle,num);
- 	if((option_desc->cap & SANE_CAP_SOFT_DETECT) &&
-     !(option_desc->cap & SANE_CAP_SOFT_SELECT))// &&
-//     !(option_desc->cap & SANE_CAP_HARD_SELECT))
-    return true;
-  else
-    return false;
 }
 /**  */
 void QScanner::setOptionsByName(QMap <QString,QString> omap,
