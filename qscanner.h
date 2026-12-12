@@ -260,11 +260,6 @@ public:
   SANE_Status getParameters(SANE_Parameters* par);
   //! true to emit the signals setOption() gives, false to hold them back
   void enableReloadSignal(bool status);
-  /** Returns an info string which contains information
-about pixel size, colormode and byte size.
-This string can be used to inform the user about the
-current settings. */
-  QString imageInfo();
   //! the size of an option's value in bytes, or -1 if there is none
   int optionValueSize(int num);
   /** the vertical resolution in dots per inch, which is the horizontal
