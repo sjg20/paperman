@@ -33,6 +33,9 @@ struct DirectoryEntry
     bool isDir = false;
     QString modified;    //!< ISO-8601 (files only)
     int count = 0;       //!< File count for directory entries (recursive)
+    /** For a directory, whether it has folders in it: 1 if so, 0 if not,
+     *  -1 if the backend does not say */
+    int subfolders = -1;
     int pages = 0;       //!< Pages in a stack, if the server says (else 0)
     bool placed = false; //!< True if the server says where it is on the desk
     QPoint pos;          //!< Where it is on the desk, if @c placed

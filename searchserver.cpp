@@ -72,6 +72,21 @@ static QString cacheDirPath(const QString &name)
     return QDir::tempPath() + "/paperman-" + name;
 }
 
+/* Whether the folder @p path has a folder in it which the desktop shows,
+   one whose name does not start with a dot. It stops at the first */
+static bool hasFolders(const QString &path)
+{
+    QDirIterator it(path, QDir::Dirs | QDir::NoDotAndDotDot);
+
+    while (it.hasNext()) {
+        it.next();
+        if (!it.fileName().startsWith('.'))
+            return true;
+    }
+    return false;
+}
+
+
 static QString formatSize(qint64 bytes)
 {
     if (bytes < 1024)
@@ -1072,6 +1087,8 @@ QByteArray SearchServer::handleRequest(const QString &method, const QString &pat
                 d["name"]  = e.name;
                 d["path"]  = e.path;
                 d["count"] = e.count;
+                if (!fullDir.isEmpty())
+                    d["folders"] = hasFolders(fullDir + "/" + e.name);
                 dirs.append(d);
             } else {
                 QJsonObject f;

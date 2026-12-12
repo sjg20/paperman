@@ -336,6 +336,9 @@ DirectoryListing RemoteBackend::parseBrowseReply(QNetworkReply *reply)
       e.path  = d.value("path").toString();
       e.isDir = true;
       e.count = d.value("count").toInt();
+      // an older server does not say whether there are folders in it
+      if (d.contains("folders"))
+         e.subfolders = d.value("folders").toBool() ? 1 : 0;
       out.entries.append(e);
    }
    for (const QJsonValue &v : obj.value("files").toArray()) {

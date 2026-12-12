@@ -1025,6 +1025,14 @@ disk.  A server which keeps it up to date lists ``layout`` in
    {"name": "water.max", "path": "bills/water.max", "size": 81234,
     "modified": "2026-10-01T09:12:00", "x": 165, "y": 35}
 
+Each folder it lists says, as ``folders``, whether there are folders in
+it, so that a desktop's folder tree shows an arrow only on a folder which
+can be opened. An older server leaves it out:
+
+.. code:: json
+
+   {"name": "2026", "path": "bills/2026", "count": 12, "folders": false}
+
 A desktop uploads the whole ``.paperdesk`` with ``/upload?overwrite=true``
 as it last read it.  The server takes the position of each stack the
 upload mentions and keeps the stacks it does not, such as one which
