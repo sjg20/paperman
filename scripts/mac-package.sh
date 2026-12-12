@@ -174,6 +174,23 @@ copy_libs () {
 copy_libs "$app"
 copy_libs "$viewer"
 
+# Qt from qt.io holds the code for both kinds of Mac in each library, which
+# doubles its size, so keep only the code for this one
+#
+# \param $1  the bundle
+thin () {
+   local f
+   for f in $(machos "$1"); do
+      if [ "$(lipo -archs "$f")" != "$arch" ]; then
+         lipo -thin "$arch" "$f" -output "$f.thin"
+         mv "$f.thin" "$f"
+      fi
+   done
+}
+
+thin "$app"
+thin "$viewer"
+
 # Changing a library spoils its signature, so sign everything again: what
 # is inside first, then the bundle, which signs the program. The program
 # cannot be signed on its own while what it holds is not. A Developer ID
