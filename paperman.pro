@@ -148,6 +148,7 @@ HEADERS += desktopwidget.h \
    mem.h \
    op.h \
    qi/sliderspin.h \
+   sliderbox.h \
    desktopmodel.h \
    epeglite.h \
         options.h \
@@ -238,6 +239,7 @@ SOURCES += desktopwidget.cpp \
    mem.cpp \
    op.cpp \
    qi/sliderspin.cpp \
+   sliderbox.cpp \
    desktopmodel.cpp \
    epeglite.cpp \
         options.cpp \
@@ -384,6 +386,7 @@ test {
       test/test_crashreport.cpp \
       test/test_help.cpp \
       test/test_assistant.cpp \
+      test/test_sliderbox.cpp \
       test/test_async.cpp \
       test/test_traffic.cpp \
       test/remoteharness.cpp \
@@ -431,6 +434,7 @@ test {
       test/test_crashreport.h \
       test/test_help.h \
       test/test_assistant.h \
+      test/test_sliderbox.h \
       test/test_async.h \
       test/test_traffic.h \
       test/remoteharness.h \
