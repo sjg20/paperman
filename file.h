@@ -575,9 +575,12 @@ eturns error, or NULL if ok */
    //FIXME: should remove 'flush' as we can just call flush()
    virtual err_info *addPage (const Filepage *mp, bool flush) = 0;
 
-   /** add a page from pre-encoded JPEG data; returns not_impl() by default */
+   /** add a page from pre-encoded JPEG data, at the given dots per inch
+       across and down (empty if not known); returns not_impl() by
+       default */
    virtual err_info *addPageJpeg (const QByteArray &jpegData, int width,
-                                  int height, bool colour);
+                                  int height, bool colour,
+                                  const QSize &dpi = QSize ());
 
    /** return true if this file type supports addPageJpeg() */
    virtual bool supportsJpeg () { return false; }

@@ -127,7 +127,8 @@ public:
    err_info *addPage (const Filepage *mp, bool flush) override;
 
    err_info *addPageJpeg (const QByteArray &jpegData, int width,
-                          int height, bool colour) override;
+                          int height, bool colour,
+                          const QSize &dpi = QSize ()) override;
 
    bool supportsJpeg () override { return true; }
 
