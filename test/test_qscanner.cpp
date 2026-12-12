@@ -259,6 +259,71 @@ void TestQscanner::testDeviceList()
 }
 
 
+void TestQscanner::testSetOption()
+{
+   if (!Fakescan::available ())
+      QSKIP ("the fake scanner is not built");
+
+   QScanner scanner;
+
+   scanner.setDeviceName (FAKESCAN_DEVICE);
+   QVERIFY (scanner.openDevice ());
+
+   // the fake has one resolution for both directions
+   int res = scanner.findOption (SANE_NAME_SCAN_RESOLUTION);
+   SANE_Word value = 200;
+
+   QVERIFY (res > 0);
+   QCOMPARE (scanner.setOption (res, &value), SANE_STATUS_GOOD);
+   QCOMPARE (scanner.xResolutionDpi (), 200);
+   QCOMPARE (scanner.yResolutionDpi (), 200);
+
+   // a value out of range is brought within it
+   QSignalSpy inexact (&scanner, &QScanner::signalInfoInexact);
+
+   value = 9999;
+   QCOMPARE (scanner.setOption (res, &value), SANE_STATUS_GOOD);
+   QCOMPARE (scanner.saneWordValue (res), 600);
+   value = 1;
+   QCOMPARE (scanner.setOption (res, &value), SANE_STATUS_GOOD);
+   QCOMPARE (scanner.saneWordValue (res), 50);
+   QCOMPARE (inexact.count (), 0);
+
+   // so is a fixed-point one
+   int brx = scanner.getBrxOption ();
+
+   value = SANE_FIX (-5);
+   QCOMPARE (scanner.setOption (brx, &value), SANE_STATUS_GOOD);
+   QCOMPARE (scanner.saneWordValue (brx), scanner.getRangeMin (brx));
+
+   // changing the source has the back end reload its options
+   QSignalSpy reload (&scanner, &QScanner::signalReloadOptions);
+   QSignalSpy params (&scanner, &QScanner::signalReloadParams);
+   QSignalSpy set (&scanner, &QScanner::signalSetOption);
+   int source = scanner.findOption (SANE_NAME_SCAN_SOURCE);
+   char back[] = "ADF Back";
+
+   QCOMPARE (scanner.setOption (source, back), SANE_STATUS_GOOD);
+   QCOMPARE (scanner.saneStringValue (source), QString ("ADF Back"));
+   QCOMPARE (reload.count (), 1);
+   QCOMPARE (params.count (), 1);
+   QCOMPARE (set.count (), 1);
+   QCOMPARE (set.at (0).at (0).toInt (), source);
+
+   // which can be held back
+   char front[] = "ADF Front";
+
+   scanner.enableReloadSignal (false);
+   QCOMPARE (scanner.setOption (source, front), SANE_STATUS_GOOD);
+   QCOMPARE (scanner.saneStringValue (source), QString ("ADF Front"));
+   QCOMPARE (reload.count (), 1);
+   scanner.enableReloadSignal (true);
+
+   scanner.reloadOptions ();
+   QCOMPARE (reload.count (), 2);
+}
+
+
 /* Drive a real GUI scan (shown window, live preview and thumbnails) and
    time how fast pages arrive, to compare the GUI path with headless.
    Device-gated; PAPERMAN_TEST_PAGES sets the count, PAPERMAN_TEST_AUTOSIZE

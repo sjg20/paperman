@@ -804,97 +804,122 @@ int QScanner::getBryOption ()
   *items in the specified group.
 */
 
-/**  */
-SANE_Status QScanner::setOption(int num,void* v,bool automatic)
-{
-	SANE_Status sst;
-  SANE_Int i = 0;
-  void* pval = 0;
-  SANE_Int si;
-  SANE_Fixed sf;
-  SANE_Value_Type stype;
-//For options of type SANE_INT and SANE_FIXED with a constraint type
-//SANE_CONSTRAINT_RANGE and a size of sizeof(SANE_Word), we perform
-//an additional check to ensure that the value really is within the
-//allowed range; especially for option values of type SANE_FIXED it's
-//possible that lossy transformations result in a value outside the
-//specified range. Most backends will check this anyways, but you never
-//know...
-  stype = getOptionType(num);
-  pval = v;
-  // a button, or the scanner choosing the value itself, gives no value
-  if(v && getConstraintType(num) == SANE_CONSTRAINT_RANGE)
-  {
-    if((stype == SANE_TYPE_INT) &&
-       (optionValueSize(num) == sizeof(SANE_Int)))
-    {
-      if(*(SANE_Int*)v < getRangeMin(num))
-      {
-        si = getRangeMin(num);
-        pval = &si;
-      }
-      if(*(SANE_Int*)v > getRangeMax(num))
-      {
-        si = getRangeMax(num);
-        pval = &si;
-      }
-    }
-    if((stype == SANE_TYPE_FIXED) &&
-       (optionValueSize(num) == sizeof(SANE_Fixed)))
-    {
-      if(*(SANE_Fixed*)v < getRangeMin(num))
-      {
-        sf = getRangeMin(num);
-        pval = &sf;
-      }
-      if(*(SANE_Fixed*)v > getRangeMax(num))
-      {
-        sf = getRangeMax(num);
-        pval = &sf;
-      }
-    }
-  }
-//  printf ("set value %d", *(SANE_Int*)pval);
-  if(automatic)
-  	sst = do_sane_control_option(mDeviceHandle,num,SANE_ACTION_SET_AUTO,
-														  0L,&i);
-  else
-  {
-	  sst = do_sane_control_option(mDeviceHandle,num,SANE_ACTION_SET_VALUE,
-		  												pval,&i);
-  }
-  if(mEmitSignals)
-  {
-//       qDebug () << "num=" << num << "i=" << i;
-  	if(i & SANE_INFO_INEXACT)
-    	emit signalInfoInexact(num);
-  	if(i & SANE_INFO_RELOAD_PARAMS)
-    	emit signalReloadParams();
-    if (i & SANE_INFO_RELOAD_OPTIONS) {
-    	emit signalReloadOptions();
-        emit signalSetOption(num);
-    }
-  }
-	return sst;
-}
-/**  */
-SANE_Status QScanner::start()
-{
-  SANE_Status st;
+SANE_Status QScanner::setOption (int num, void *v, bool automatic)
+   {
+   SANE_Word clamped;
 
-  st = do_sane_start(mDeviceHandle);
-  if (st == SANE_STATUS_GOOD)
-    {
-    // reads always block
-    st = do_sane_set_io_mode(mDeviceHandle, SANE_FALSE);
-    if (st == SANE_STATUS_UNSUPPORTED)
-       st = SANE_STATUS_GOOD;
-    }
-  if (st == SANE_STATUS_GOOD)
-     mScanning = true;
-  return st;
-}
+   /* A value can stray outside an option's range, such as a fixed-point
+      value worked out from a measurement, and not every back end checks.
+      Bring a single word back within the range. A button, or the scanner
+      choosing the value itself, gives no value */
+   if (v && !automatic && getConstraintType (num) == SANE_CONSTRAINT_RANGE &&
+       optionValueSize (num) == (int)sizeof (SANE_Word))
+      {
+      SANE_Value_Type type = getOptionType (num);
 
+      if (type == SANE_TYPE_INT || type == SANE_TYPE_FIXED)
+         {
+         clamped = qBound (getRangeMin (num), *(SANE_Word *)v,
+                           getRangeMax (num));
+         v = &clamped;
+         }
+      }
+
+   SANE_Int info = 0;
+   SANE_Status status;
+
+   if (automatic)
+      status = do_sane_control_option (mDeviceHandle, num,
+                                       SANE_ACTION_SET_AUTO, nullptr, &info);
+   else
+      status = do_sane_control_option (mDeviceHandle, num,
+                                       SANE_ACTION_SET_VALUE, v, &info);
+   if (mEmitSignals)
+      {
+      if (info & SANE_INFO_INEXACT)
+         emit signalInfoInexact (num);
+      if (info & SANE_INFO_RELOAD_PARAMS)
+         emit signalReloadParams ();
+      if (info & SANE_INFO_RELOAD_OPTIONS)
+         {
+         emit signalReloadOptions ();
+         emit signalSetOption (num);
+         }
+      }
+   return status;
+   }
+
+
+SANE_Status QScanner::start ()
+   {
+   SANE_Status status = do_sane_start (mDeviceHandle);
+
+   // reads always block, which a back end need not be told it can do
+   if (status == SANE_STATUS_GOOD)
+      {
+      status = do_sane_set_io_mode (mDeviceHandle, SANE_FALSE);
+      if (status == SANE_STATUS_UNSUPPORTED)
+         status = SANE_STATUS_GOOD;
+      }
+   if (status == SANE_STATUS_GOOD)
+      mScanning = true;
+   return status;
+   }
+
+
+void QScanner::enableReloadSignal (bool status)
+   {
+   mEmitSignals = status;
+   }
+
+
+void QScanner::reloadOptions ()
+   {
+   emit signalReloadOptions ();
+   }
+
+
+int QScanner::xResolutionOption ()
+   {
+   int opt = findOption (SANE_NAME_SCAN_X_RESOLUTION);
+
+   return opt != -1 ? opt : findOption (SANE_NAME_SCAN_RESOLUTION);
+   }
+
+
+int QScanner::yResolutionOption ()
+   {
+   return findOption (SANE_NAME_SCAN_Y_RESOLUTION);
+   }
+
+
+int QScanner::resolutionDpi (int opt)
+   {
+   if (opt == -1 || !isOptionActive (opt))
+      return 0;
+
+   SANE_Word value = saneWordValue (opt);
+
+   return getOptionType (opt) == SANE_TYPE_FIXED ? int (SANE_UNFIX (value))
+                                                 : value;
+   }
+
+
+int QScanner::xResolutionDpi ()
+   {
+   return resolutionDpi (xResolutionOption ());
+   }
+
+
+/* Most back ends, the fujitsu and finet ones among them, have a single
+   resolution for both directions rather than one for each, so that is
+   the vertical resolution too */
+int QScanner::yResolutionDpi ()
+   {
+   int opt = yResolutionOption ();
+
+   return opt != -1 ? resolutionDpi (opt) : xResolutionDpi ();
+   }
 /**  */
 SANE_Status QScanner::read(SANE_Byte* buf,SANE_Int maxlen,SANE_Int* len)
    {
@@ -1101,11 +1126,6 @@ SANE_Status QScanner::getParameters(SANE_Parameters* par)
       return SANE_STATUS_INVAL;
    return do_sane_get_parameters(mDeviceHandle, par);
 }
-/**  */
-void QScanner::enableReloadSignal(bool status)
-{
-  mEmitSignals = status;
-}
 /** Returns an info string which contains information
 about pixel size, colormode and byte size.
 This string can be used to inform the user about the
@@ -1151,85 +1171,6 @@ QString QScanner::imageInfo()
   return qs2;
 }
 /**  */
-int QScanner::xResolutionOption()
-{
-	int i;
-	i=0;
-  const SANE_Option_Descriptor *option_desc;
-	for(i = 1;i<mOptionNumber;i++)
-	{
-		option_desc=do_sane_get_option_descriptor(mDeviceHandle,i);
-    if(option_desc)
-		  {
-            if ((0 == QString(option_desc->name).compare (SANE_NAME_SCAN_X_RESOLUTION, Qt::CaseInsensitive)
-                 || 0 == QString(option_desc->name).compare (SANE_NAME_SCAN_RESOLUTION, Qt::CaseInsensitive)) &&
-		  	 (isOptionSettable(i) == true))
-		   	return i;
-			}
-	}
-	return 0;
-}
-/**  */
-int QScanner::yResolutionOption()
-{
-	int i;
-	i=0;
-  const SANE_Option_Descriptor *option_desc;
-	for(i = 1;i<mOptionNumber;i++)
-	{
-		option_desc=do_sane_get_option_descriptor(mDeviceHandle,i);
-    if(option_desc)
-		  {
-            if(0 == QString(option_desc->name).compare (SANE_NAME_SCAN_Y_RESOLUTION, Qt::CaseInsensitive) &&
-		  	 (isOptionSettable(i) == true))
-		  	return i;
-			}
-	}
-    return 0;
-}
-/**  */
-int QScanner::xResolutionDpi()
-{
-  SANE_Word val;
-  int onum;
-  onum = 0;
-  val = 0;
-  onum = xResolutionOption();
-  if(onum)
-  {
-    if(isOptionActive(onum))
-    {
-      val = saneWordValue(onum);
-      if(getOptionType(onum) == SANE_TYPE_FIXED)
-        val = int(SANE_UNFIX(val));
-    }
-  }
-  return val;
-}
-/**  */
-/* Most back ends, the fujitsu and finet ones among them, have a single
-   resolution for both directions rather than one for each, so that is
-   the vertical resolution too */
-int QScanner::yResolutionDpi()
-{
-  SANE_Word val;
-  int onum;
-  onum = 0;
-  val = 0;
-  onum = yResolutionOption();
-  if (!onum)
-     return xResolutionDpi ();
-  if(onum)
-  {
-    if(isOptionActive(onum))
-    {
-      val = saneWordValue(onum);
-      if(getOptionType(onum) == SANE_TYPE_FIXED)
-        val = int(SANE_UNFIX(val));
-    }
-  }
-  return val;
-}
 /**  */
 void QScanner::setOptionsByName(QMap <QString,QString> omap,
                                 bool allowTransport)
@@ -1380,12 +1321,6 @@ QList<int> QScanner::mainOptions()
     if (opt > 0 && !opts.contains (opt))
       opts << opt;
   return opts;
-}
-
-
-void QScanner::reloadOptions (void)
-{
-  emit signalReloadOptions();
 }
 
 
