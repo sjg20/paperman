@@ -44,6 +44,7 @@ HEADERS += viewerdoc.h \
     crashdialog.h \
     crashreport.h \
     crashsend.h \
+ help.h \
     epeglite.h \
     err.h \
     file.h \
@@ -67,6 +68,7 @@ SOURCES += paperman-viewer.cpp \
     crashdialog.cpp \
     crashreport.cpp \
     crashsend.cpp \
+ help.cpp \
     viewerdoc.cpp \
     viewerpages.cpp \
     viewerwindow.cpp \

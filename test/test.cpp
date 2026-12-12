@@ -38,6 +38,7 @@
 #include "test_demoserver.h"
 #include "test_updatecheck.h"
 #include "test_crashreport.h"
+#include "test_help.h"
 #include "test_assistant.h"
 
 //QTEST_MAIN(TestPaperman)
@@ -65,6 +66,7 @@ static TestLocalBackend TEST_LOCALBACKEND("localbackend");
 static TestClientConf TEST_CLIENTCONF("clientconf");
 static TestUpdateCheck TEST_UPDATECHECK("updatecheck");
 static TestCrashReport TEST_CRASHREPORT("crashreport");
+static TestHelp TEST_HELP("help");
 static TestAssistant TEST_ASSISTANT("assistant");
 static TestAsync TEST_ASYNC("async");
 static TestTraffic TEST_TRAFFIC("traffic");

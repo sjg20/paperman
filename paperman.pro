@@ -175,6 +175,7 @@ HEADERS += desktopwidget.h \
  updatecheck.h \
  crashreport.h \
  crashsend.h \
+ help.h \
  crashdialog.h \
  assistant.h \
  splitdialog.h \
@@ -264,6 +265,7 @@ SOURCES += desktopwidget.cpp \
  updatecheck.cpp \
  crashreport.cpp \
  crashsend.cpp \
+ help.cpp \
  crashdialog.cpp \
  assistant.cpp \
  splitdialog.cpp \
@@ -380,6 +382,7 @@ test {
       test/test_clientconf.cpp \
       test/test_updatecheck.cpp \
       test/test_crashreport.cpp \
+      test/test_help.cpp \
       test/test_assistant.cpp \
       test/test_async.cpp \
       test/test_traffic.cpp \
@@ -426,6 +429,7 @@ test {
       test/test_clientconf.h \
       test/test_updatecheck.h \
       test/test_crashreport.h \
+      test/test_help.h \
       test/test_assistant.h \
       test/test_async.h \
       test/test_traffic.h \
