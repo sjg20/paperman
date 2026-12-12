@@ -298,21 +298,22 @@ void TestAssistant::testSplitFromAnswer()
    // pages are numbered from 1 in the answer, and from 0 here
    docs = Assistant::splitFromAnswer(
       docsAnswer({{1, "Power bill"}, {3, "Letter: bank.pdf"}}), 5);
-   QCOMPARE(docs, (QList<Doc>{{0, "Power bill"}, {2, "Letter bank"}}));
+   QCOMPARE(docs, (QList<Doc>{{0, "Power bill", {}},
+                              {2, "Letter bank", {}}}));
 
    // out of order, twice at one page and outside the stack
    docs = Assistant::splitFromAnswer(
       docsAnswer({{4, "D"}, {1, "A"}, {4, "again"}, {9, "far"}, {0, "no"},
                   {2, "B"}}), 5);
-   QCOMPARE(docs, (QList<Doc>{{0, "A"}, {1, "B"}, {3, "D"}}));
+   QCOMPARE(docs, (QList<Doc>{{0, "A", {}}, {1, "B", {}}, {3, "D", {}}}));
 
    // the first document has the pages before it too
    docs = Assistant::splitFromAnswer(docsAnswer({{2, "A"}, {3, "B"}}), 5);
-   QCOMPARE(docs, (QList<Doc>{{0, "A"}, {2, "B"}}));
+   QCOMPARE(docs, (QList<Doc>{{0, "A", {}}, {2, "B", {}}}));
 
    // a document with no usable name is still a document
    docs = Assistant::splitFromAnswer(docsAnswer({{1, "A"}, {2, "??"}}), 5);
-   QCOMPARE(docs, (QList<Doc>{{0, "A"}, {1, ""}}));
+   QCOMPARE(docs, (QList<Doc>{{0, "A", {}}, {1, "", {}}}));
 
    /* each document can come with facts, which are made fit to keep; they
       stay with their document when the answer is out of order */

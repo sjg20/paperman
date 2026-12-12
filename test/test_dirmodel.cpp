@@ -896,8 +896,6 @@ void TestDirmodel::checkModel(const QAbstractItemModel *model,
       QCOMPARE(dirmodel->_map.value(ind2).first, dirmodel->_item[0]);
    }
 */
-   int count = 0;  // number of indexes issued by the model
-
    for (int i = 0; i < rows; i++) {
       ind = model->index(i, 0, parent);
 
@@ -908,7 +906,6 @@ void TestDirmodel::checkModel(const QAbstractItemModel *model,
       QCOMPARE(rows2, i ? 1 : 2);
       for (int j = 0; j < rows2; j++) {
          QModelIndex ind2 = model->index(j, 0, ind);
-         count++;
 
          QString disp = model->data(ind2, Qt::DisplayRole).toString();
 

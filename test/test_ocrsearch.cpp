@@ -2047,9 +2047,9 @@ void TestOcrSearch::testRepoReaderChanges()
       if (++*calls == 1)
          {
          QFile f(path);
-         f.open(QIODevice::ReadWrite);
-         f.setFileTime(QDateTime::currentDateTime().addSecs(-3600),
-                       QFileDevice::FileModificationTime);
+         if (f.open(QIODevice::ReadWrite))
+            f.setFileTime(QDateTime::currentDateTime().addSecs(-3600),
+                          QFileDevice::FileModificationTime);
          }
       page = pageSaying(QString("read%1").arg(int(*calls)));
       return QString();

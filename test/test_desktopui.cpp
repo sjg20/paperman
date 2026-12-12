@@ -2561,8 +2561,13 @@ void TestDesktopUi::testDragDropToFolder()
 static bool dropOn(QAbstractItemView *view, const QMimeData *mime,
                    QPoint pos)
 {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 12, 0)
+   QDragEnterEvent enter(QPointF(pos), Qt::CopyAction | Qt::MoveAction,
+                         mime, Qt::LeftButton, Qt::NoModifier);
+#else
    QDragEnterEvent enter(pos, Qt::CopyAction | Qt::MoveAction, mime,
                          Qt::LeftButton, Qt::NoModifier);
+#endif
 
    QApplication::sendEvent(view->viewport(), &enter);
    if (!enter.isAccepted())
