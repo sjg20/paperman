@@ -247,11 +247,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Install the dependencies
-        run: |
-          brew install qt podofo libtiff jpeg-turbo libusb pkgconf cmake \
-             ninja openjpeg little-cms2 fontconfig autoconf automake \
-             libtool gettext autoconf-archive
-          echo "$(brew --prefix qt)/bin" >> $GITHUB_PATH
+        run: scripts/mac-deps.sh
 
       # Homebrew's Poppler has no Qt bindings
       - name: Build Poppler with its Qt bindings
@@ -260,7 +256,8 @@ jobs:
           tar xf poppler-$POPPLER.tar.xz
           cmake -S poppler-$POPPLER -B pbuild -G Ninja \
              -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=$HOME/poppler \
-             -DCMAKE_PREFIX_PATH="$(brew --prefix qt);$(brew --prefix)" \
+             -DCMAKE_PREFIX_PATH="$QT_PREFIX;$(brew --prefix)" \
+             -DCMAKE_INSTALL_RPATH=$HOME/poppler/lib \
              -DENABLE_QT5=OFF -DENABLE_GLIB=OFF -DENABLE_NSS3=OFF \
              -DENABLE_GPGME=OFF -DENABLE_LIBCURL=OFF -DENABLE_BOOST=OFF \
              -DENABLE_HARFBUZZ=OFF -DBUILD_QT6_TESTS=OFF \
