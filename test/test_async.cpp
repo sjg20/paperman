@@ -1611,6 +1611,126 @@ void TestAsync::testCopyKey ()
    }
 
 
+/* Show a folder on this machine holding a stack, receipt.max, with the
+   folder tree on the server's repository, which the folders offered for a
+   move are taken from. Return the stack's path */
+QString TestAsync::showLocalStack (QTemporaryDir &local)
+   {
+   QString here = local.path () + "/receipt.max";
+
+   connectServer ();
+   makeFolder ("archive/2026");
+   if (!QFile::copy (testSrc + "/testfile.max", here)
+       || _desktop->addDir (local.path ()))
+      return QString ();
+   if (!QTest::qWaitFor ([&] {
+         return _desktop->getDirIndex (local.path ()).isValid (); }))
+      return QString ();
+   _desktop->selectDir (_desktop->getDirIndex (local.path ()));
+   if (!QTest::qWaitFor ([this] { return stackIndex ().isValid (); }))
+      return QString ();
+
+   // choose the server in the tree, without opening it
+   QModelIndex papers;
+
+   if (!QTest::qWaitFor ([&] {
+         papers = _desktop->getDirIndex (repoPath () + "/papers");
+         return papers.isValid (); }))
+      return QString ();
+   _desktop->_dir->selectionModel ()->select (papers,
+         QItemSelectionModel::ClearAndSelect);
+   if (_desktop->getRootDirectory () != repoPath ())
+      return QString ();
+
+   _desktop->getView ()->setSelectionRange (0, 1);
+   return here;
+   }
+
+
+void TestAsync::testMoveKeyToServer ()
+   {
+   QTemporaryDir local;
+
+   QVERIFY (local.isValid ());
+
+   QString here = showLocalStack (local);
+   QString there = _repo->path () + "/archive/2026/receipt.max";
+
+   QVERIFY (!here.isEmpty ());
+   QTRY_VERIFY (_desktop->_act_move->isEnabled ());
+
+   // it goes up to a folder on the server, found by its name
+   AsyncCheck check;
+
+   QVERIFY (moveByKey (_me.get (), "2026", false));
+   QTRY_VERIFY_WITH_TIMEOUT (QFile::exists (there), kDelayMs * 10);
+   QTRY_VERIFY (!QFile::exists (here));
+   QCOMPARE (QFileInfo (there).size (),
+             QFileInfo (testSrc + "/testfile.max").size ());
+   CHECK_ASYNC (check, nullptr);
+
+   // taking it back deletes it there and brings it back here
+   Desktopmodel *model = _desktop->getModel ();
+
+   model->getUndoStack ()->undo ();
+   QTRY_VERIFY_WITH_TIMEOUT (QFile::exists (here), kDelayMs * 10);
+   QTRY_VERIFY_WITH_TIMEOUT (!QFile::exists (there), kDelayMs * 10);
+   QTRY_VERIFY (!model->opsPending ());
+   }
+
+
+void TestAsync::testCopyKeyToServer ()
+   {
+   QTemporaryDir local;
+
+   QVERIFY (local.isValid ());
+
+   QString here = showLocalStack (local);
+   QString there = _repo->path () + "/archive/2026/receipt.max";
+
+   QVERIFY (!here.isEmpty ());
+   QTRY_VERIFY (_desktop->_act_move->isEnabled ());
+
+   // a copy goes up, and the stack stays
+   QVERIFY (moveByKey (_me.get (), "2026", true));
+   QTRY_VERIFY_WITH_TIMEOUT (QFile::exists (there), kDelayMs * 10);
+   QTRY_VERIFY (!_desktop->getModel ()->opsPending ());
+   QVERIFY (QFile::exists (here));
+   }
+
+
+void TestAsync::testDragToServer ()
+   {
+   QTemporaryDir local;
+
+   QVERIFY (local.isValid ());
+
+   QString here = showLocalStack (local);
+   QString there = _repo->path () + "/archive/2026/receipt.max";
+
+   QVERIFY (!here.isEmpty ());
+
+   // pick up the stack as the view does, and drop it on the server's folder
+   Desktopview *view = _desktop->getView ();
+   std::unique_ptr<QMimeData> mime (view->model ()->mimeData (
+         view->selectionModel ()->selectedIndexes ()));
+   QModelIndex folder;
+
+   QVERIFY (mime);
+   QTRY_VERIFY ((folder = _desktop->getDirIndex (repoPath ()
+                                                 + "/archive/2026")).isValid ());
+
+   AsyncCheck check;
+
+   QVERIFY (_desktop->_dir_proxy->dropMimeData (mime.get (), Qt::MoveAction,
+                                                -1, -1, folder));
+   QTRY_VERIFY_WITH_TIMEOUT (QFile::exists (there), kDelayMs * 10);
+   QTRY_VERIFY (!QFile::exists (here));
+   QTRY_VERIFY (!_desktop->getModel ()->opsPending ());
+   CHECK_ASYNC (check, nullptr);
+   }
+
+
 void TestAsync::testMoveToNewFolder ()
    {
    // last year's folder has the chooser suggest one for this year

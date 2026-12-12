@@ -100,6 +100,10 @@ There are two ways to move stacks to another folder:
   .. image:: images/move-to-folder.png
      :alt: Moving a stack, typing tax to find the taxes folder
 
+Either way, stacks in a folder on this computer can go to a folder on a
+server: they are sent up to it, and those moved go to the trash here, so
+that **Edit > Undo** brings them back and takes them off the server.
+
 Within the stack pane, drag a stack to put it where you want it. **Tools
 > Arrange** lines the stacks up by name or by date instead.
 

@@ -267,6 +267,12 @@ public:
    Backend *backendForRoot(const QString &rootPath) const;
 
    /**
+    * @brief Return the top-level repository which holds @p path, or an
+    *        empty string if none does.
+    */
+   QString rootForPath(const QString &path) const;
+
+   /**
     * @brief Return the top-level repositories which are folders on this
     *        machine, in order, leaving out those on a server.
     *

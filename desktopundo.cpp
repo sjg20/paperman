@@ -284,11 +284,12 @@ void Desktopundocmd::deleteMade (const QString &dir,
 
 
 void Desktopundocmd::queue (const QString &dir,
-                            std::function<void (Desktopmodel::OpDone)> op)
+                            std::function<void (Desktopmodel::OpDone)> op,
+                            bool server)
 {
    _model->queueOp (op, [] (err_info *err) {
       Mainwidget::singleton ()->complain (err);
-   }, _model->isRemoteDir (dir));
+   }, server || _model->isRemoteDir (dir));
 }
 
 UCTrashStacks::UCTrashStacks (Desktopmodel *model,
@@ -300,6 +301,7 @@ UCTrashStacks::UCTrashStacks (Desktopmodel *model,
    _dir = model->deskToDirname (parent);
    _filenames = std::make_shared<QStringList> (model->listToFilenames (list));
    _trashlist = std::make_shared<QStringList> ();
+   _kept = std::make_shared<QStringList> ();
    _destdir = dir;
    _copy = copy;
    foreach (ind, list)
@@ -343,8 +345,12 @@ void UCTrashStacks::redo (void)
    QString dir = _dir;
    auto filenames = _filenames;
    auto trashlist = _trashlist;
+   auto kept = _kept;
    QString destdir = _destdir;
    bool copy = _copy;
+
+   // stacks on this machine go up to a folder on a server
+   bool send = model->sendsToServer (dir, destdir);
 
    queue (dir, [=] (Desktopmodel::OpDone done) {
       QString path = dir;
@@ -352,8 +358,15 @@ void UCTrashStacks::redo (void)
       QModelIndexList list = model->listFromFilenames (*filenames, parent);
 
       trashlist->clear ();
-      model->opTrashStacks (list, parent, trashlist, destdir, copy, done);
-   });
+      if (send)
+         {
+         kept->clear ();
+         model->opSendStacks (list, parent, trashlist, kept, destdir, copy,
+                              done);
+         }
+      else
+         model->opTrashStacks (list, parent, trashlist, destdir, copy, done);
+   }, send);
    }
 
 
@@ -363,17 +376,23 @@ void UCTrashStacks::undo (void)
    QString dir = _dir;
    auto filenames = _filenames;
    auto trashlist = _trashlist;
+   auto kept = _kept;
    QList<pagepos_info> files = _files;
    QString destdir = _destdir;
    bool copy = _copy;
+   bool send = model->sendsToServer (dir, destdir);
 
    queue (dir, [=] (Desktopmodel::OpDone done) {
       QString path = dir;
       QModelIndex parent = model->deskFromDirname (path);
 
-      model->opUntrashStacks (*trashlist, parent, filenames, files, true,
-                              destdir, copy, done);
-   });
+      if (send)
+         model->opUnsendStacks (*trashlist, *kept, parent, filenames, files,
+                                destdir, copy, done);
+      else
+         model->opUntrashStacks (*trashlist, parent, filenames, files, true,
+                                 destdir, copy, done);
+   }, send);
    }
 
 

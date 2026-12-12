@@ -142,9 +142,11 @@ public:
    /** Run @p op on the stacks in the desk for @p dir, after any queued
        before it if they are on a server, complaining of any error it
        ends with.  It must find what it acts on when it runs, by name,
-       since what came before may have changed it */
+       since what came before may have changed it. With @p server, it is
+       queued as work on a server even if the desk is not on one */
    void queue (const QString &dir,
-               std::function<void (Desktopmodel::OpDone done)> op);
+               std::function<void (Desktopmodel::OpDone done)> op,
+               bool server = false);
 
    /** queue deleting the stacks named in @p names, in the desk for
        @p dir, as an undo which made them does */
@@ -204,6 +206,9 @@ private:
    std::shared_ptr<QStringList> _filenames;
    //! the resulting filenames in the trash, once moved
    std::shared_ptr<QStringList> _trashlist;
+   /** for stacks moved up to a server, the names they have in this
+       folder's trash, from which an undo brings them back */
+   std::shared_ptr<QStringList> _kept;
    QList<pagepos_info> _files; //!< file information for each file
    QString _destdir;       //!< destination directory ("" for trash)
    bool _copy;             //!< true to copy, else move

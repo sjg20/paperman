@@ -2690,6 +2690,41 @@ bool Desktopmodel::isRemoteDir (const QString &dir)
    }
 
 
+RemoteBackend *Desktopmodel::serverForDir (const QString &dir, QString &repo,
+                                           QString &rel) const
+   {
+   QString path = dir;
+
+   while (path.endsWith ('/'))
+      path.chop (1);
+   if (!_dirmodel || !Dirmodel::isServerPath (path))
+      return nullptr;
+
+   QString root = _dirmodel->rootForPath (path);
+   RemoteBackend *remote = root.isEmpty () ? nullptr
+         : dynamic_cast<RemoteBackend *> (_dirmodel->backendForRoot (root));
+
+   if (!remote)
+      return nullptr;
+   while (root.endsWith ('/'))
+      root.chop (1);
+   repo = QFileInfo (root).fileName ();
+   rel = path.mid (root.size ());
+   while (rel.startsWith ('/'))
+      rel.remove (0, 1);
+   return remote;
+   }
+
+
+bool Desktopmodel::sendsToServer (const QString &from, const QString &to)
+   {
+   QString repo, rel;
+
+   return !to.isEmpty () && !isRemoteDir (from)
+      && !Dirmodel::isServerPath (from) && serverForDir (to, repo, rel);
+   }
+
+
 QModelIndex Desktopmodel::stackFor (const QString &dir, const QString &fname)
    {
    QString path = dir;
@@ -3012,6 +3047,171 @@ void Desktopmodel::runSteps (std::shared_ptr<Steps> steps)
          steps->each (i, result);
       runSteps (steps);
    });
+   }
+
+
+//! a failed request, for a server which has gone before it could be made
+static RemoteBackend::Result noServer ()
+   {
+   RemoteBackend::Result result;
+
+   result.error = QObject::tr ("the server is no longer connected");
+   return result;
+   }
+
+
+void Desktopmodel::opSendStacks (const QModelIndexList &list,
+                                 const QModelIndex &parent,
+                                 std::shared_ptr<QStringList> sent,
+                                 std::shared_ptr<QStringList> kept,
+                                 const QString &dest, bool copy, OpDone done)
+   {
+   Desk *desk = getDesk (parent);
+   QString repo, rel;
+   QPointer<RemoteBackend> server (serverForDir (dest, repo, rel));
+
+   if (!desk || !server)
+      {
+      done (err_make (ERRFN, ERR_remote_op_failed2, "upload",
+                      qPrintable (noServer ().error)));
+      return;
+      }
+
+   QString dir = desk->dir ();
+   QStringList names;
+   auto steps = std::make_shared<Steps> ();
+
+   // each goes up to the server, which names it afresh if the name is taken
+   for (const QModelIndex &ind : list)
+      {
+      File *f = ind.isValid () ? getFile (ind) : nullptr;
+
+      if (!f)
+         continue;
+
+      QString path = f->pathname ();
+      QString to = rel + (rel.isEmpty () ? "" : "/") + f->filename ();
+
+      names << f->filename ();
+      steps->requests << [this, server, repo, path, to] (
+                            RemoteBackend::Done d) {
+         if (!server)
+            {
+            d (noServer ());
+            return;
+            }
+
+         QFile in (path);
+
+         if (!in.open (QIODevice::ReadOnly))
+            {
+            RemoteBackend::Result result;
+
+            result.error = tr ("cannot read %1").arg (path);
+            d (result);
+            return;
+            }
+         server->uploadFile (repo, to, in.readAll (), false, this, d);
+      };
+      }
+   steps->what = "upload";
+   steps->each = [sent] (int, const RemoteBackend::Result &result) {
+      *sent << result.json ().value ("name").toString ();
+   };
+   steps->finish = [this, dir, dest, names, sent, kept, copy, done] (
+                      int count, err_info *err) {
+      QString path = dir;
+      QModelIndex parent = deskFromDirname (path);
+
+      /* those which went leave this folder for its trash, where taking
+         the move back finds them */
+      if (!copy && count && parent.isValid ())
+         {
+         QModelIndexList gone = listFromFilenames (names.mid (0, count),
+                                                   parent);
+         QString trash;
+         err_info *e = opTrashStacks (gone, parent, *kept, trash, false);
+
+         if (!err)
+            err = e;
+         }
+
+      // show them in the folder they went to, if it is loaded
+      QStringList made = *sent;
+
+      addFilesToDesk (dest, made);
+      done (err);
+   };
+   runSteps (steps);
+   }
+
+
+void Desktopmodel::opUnsendStacks (const QStringList &sent,
+                                   const QStringList &kept,
+                                   const QModelIndex &parent,
+                                   std::shared_ptr<QStringList> filenames,
+                                   const QList<pagepos_info> &pagepos,
+                                   const QString &dest, bool copy,
+                                   OpDone done)
+   {
+   Desk *desk = getDesk (parent);
+   QString repo, rel;
+   QPointer<RemoteBackend> server (serverForDir (dest, repo, rel));
+
+   if (!desk || !server)
+      {
+      done (err_make (ERRFN, ERR_remote_op_failed2, "delete",
+                      qPrintable (noServer ().error)));
+      return;
+      }
+
+   QString dir = desk->dir ();
+   auto steps = std::make_shared<Steps> ();
+
+   for (const QString &name : sent)
+      {
+      QString path = rel + (rel.isEmpty () ? "" : "/") + name;
+
+      steps->requests << [this, server, repo, path] (RemoteBackend::Done d) {
+         if (!server)
+            {
+            d (noServer ());
+            return;
+            }
+         server->deleteStack (repo, path, this, [server, repo, path, d] (
+                                 const RemoteBackend::Result &result) {
+            if (result.ok && server)
+               server->invalidateCachedFile (repo, path);
+            d (result);
+         });
+      };
+      }
+   steps->what = "delete";
+   steps->finish = [this, dir, dest, sent, kept, filenames, pagepos, copy,
+                    done] (int count, err_info *err) {
+      QStringList deleted = sent.mid (0, count);
+
+      removeFilesFromDesk (dest, deleted);
+
+      /* the stacks come back from the trash even if the copies on the
+         server could not all be deleted, so that none is lost */
+      QString path = dir;
+      QModelIndex parent = deskFromDirname (path);
+
+      if (!copy && !kept.isEmpty () && parent.isValid ())
+         {
+         QStringList trash = kept;
+         QList<pagepos_info> pos = pagepos;
+         QString src;
+         err_info *e = opUntrashStacks (trash, parent, *filenames, &pos, src,
+                                        false);
+
+         if (!err)
+            err = e;
+         }
+      done (err);
+   };
+   runSteps (steps);
    }
 
 
