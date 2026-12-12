@@ -28,6 +28,7 @@
 #include "ocrreader.h"
 #include "options.h"
 #include "stackname.h"
+#include "scanformat.h"
 #include "printopt.h"
 #include "xmlconfig.h"
 #include "test_ops.h"
@@ -1098,6 +1099,29 @@ void TestOps::testOptionsDialog()
 
    // Restore the user's setting
    xmlConfig->setBoolValue("SCAN_USE_JPEG", orig);
+
+   /* new scans are kept as PDFs unless the box is unticked; the tests
+      keep them as .max files, so put that back afterwards */
+   QSettings().remove("files/scanAsPdf");
+   {
+      auto restore = qScopeGuard([] { ScanFormat::setPdf(false); });
+      Options first(nullptr, nullptr);
+
+      QVERIFY(first.scanAsPdf->isChecked());
+      first.scanAsPdf->setChecked(false);
+      first.cancel_clicked();
+      QVERIFY(ScanFormat::pdf());
+
+      Options second(nullptr, nullptr);
+
+      second.scanAsPdf->setChecked(false);
+      second.ok_clicked();
+      QVERIFY(!ScanFormat::pdf());
+
+      Options third(nullptr, nullptr);
+
+      QVERIFY(!third.scanAsPdf->isChecked());
+   }
 
    /* a record of activity is kept unless the box is unticked, which is
       remembered */
