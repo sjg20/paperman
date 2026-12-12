@@ -522,9 +522,6 @@ bool Mainwidget::ensureScanner (void)
       if (_scanner)
          {
          connectScanner ();
-
-         // not supported by Fujitsu backend? Our code doesn't handle it either
-         //_scanner->setIOMode (SANE_TRUE);
          }
       else
          {

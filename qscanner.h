@@ -40,7 +40,6 @@ extern "C"
 
 class QImage;
 class QPixmap;
-class QProgressDialog;
 class QString;
 /** The QScanner class is mainly designed to access the SANE API
   * from within a Qt C++ program.
@@ -184,26 +183,10 @@ public:
   /**Returns the title of option number num.
     */
   QString getOptionTitle(int num);
-  /** Returns the number of the last option in the group
-    * specified by num.
-    */
-  int lastGroupItem(int num);
-  /** Returns the number of the first option in the group
-    * specified by num.
-    */
-  int firstGroupItem(int num);
   /** Returns the number of groups. A backend may decide to place
     * related options in groups.
     */
   int getGroupCount();
-  /**Checks whether there are active
-    * items in the specified group
-    */
-  bool groupHasActiveItems(int num);
-  /**Returns the number of items in the specified
-    * group
-    */
-  int itemsInGroup(int num);
   /**Returns the range quant if the option descriptor of option number
   * num has a SANE_Constraint_Type of SANE_Range attached.
   * Legal values for this option can be calculated like:
@@ -228,10 +211,6 @@ public:
   SANE_Word getRangeMax(int num);
   /** Returns the unit of the option specified by num. */
   SANE_Unit getUnit(int num);
-  /**Returns string list item number item of option number num if
-    * the option has a SANE_CONSTRAINT_STRING_LIST attached,
-    * otherwise NULL.  */
-  SANE_String_Const getStringListItem(int num, int item);
   /**Returns a string list option number num if
     * the option has a SANE_CONSTRAINT_STRING_LIST attached,
     * otherwise an empty list is returned.  */
@@ -239,14 +218,6 @@ public:
   /**Returns the title of the group specified by num
     */
   QString getGroupTitle(int num);
-  /**Returns true if there is an settable bry-option.*/
-  bool isBrySettable();
-  /**Returns true if there is an settable brx-option.*/
-  bool isBrxSettable();
-  /**Returns true if there is an settable tly-option.*/
-  bool isTlySettable();
-  /**Returns true if there is an settable tlx-option.*/
-  bool isTlxSettable();
   /**Returns the number of the tly-option.*/
   int getTlyOption();
   /**Returns the number of the tlx-option.  */
@@ -271,30 +242,10 @@ public:
   /**This method initiates aquisition of an image from the device.
     */
   SANE_Status start();
-  /**  */
-  int resolutionOption();
-  /**  */
-  void enablePreviewOption(bool b);
   /** Return the description for option number num.*/
   QString getOptionDescription(int num);
-  /**Set the io mode to non blocking io if b is true and if non
-    * blocking io is supported by the device. Otherwise blocking
-    * io is used. */
-  void setIOMode(bool b);
   /**  */
   SANE_Status getParameters(SANE_Parameters* par);
-  /** Creates an QImage from the file specified by
-    * path. If path is empty, the QImage is created
-    * from the last temporary file created during the
-    * last scan. Returns NULL if the image creation fails.
-    * The caller is responsible for the deletion of the image.*/
-  QImage* createImage(QString path = "");
-  /** Creates an QPixmap from the file specified by
-    * path. If path is empty, the QPixmap is created
-    * from the last temporary file created during the
-    * last scan. Returns NULL if the pixmap creation fails.
-    * The caller is responsible for the deletion of the pixmap.*/
-  QPixmap* createPixmap(QString path = "");
   /**  */
   void enableReloadSignal(bool status);
   /** Returns an info string which contains information
@@ -311,13 +262,7 @@ current settings. */
   /**  */
   void close();
   /**  */
-  bool appCancel();
-  /**  */
-  void setAppCancel(bool app);
-  /**  */
   bool cancelled();
-  /**  */
-  bool isReadOnly(int num);
   /**  */
   /** set options from a name/value map, as saved settings and --set do,
       after the scan if one is going
@@ -699,18 +644,10 @@ successfull */
        list changes */
    QMultiHash<QString, int> mOptionByName;
   /**  */
-  QString mTempFilePath;
-  /**  */
-  SANE_Bool mNonBlockingIo;
-  /**  */
-  bool mAppCancel;
-  /**  */
   SANE_Status mSaneStatus;
   /**  */
   bool mCancelled;
   bool mNoReadDup;         //!< the back end refused sane_read_dup()
-  /**  */
-  QProgressDialog* mpProgress;
 
   /** true if we are currently scanning. This inhibits updating the options */
   bool mScanning;
