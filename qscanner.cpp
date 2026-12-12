@@ -425,13 +425,84 @@ int QScanner::optionCount()
    }
 
 
-/**  */
-SANE_Value_Type QScanner::getOptionType(int num)
-{
-	const SANE_Option_Descriptor *option_desc;
- 	option_desc=do_sane_get_option_descriptor(mDeviceHandle,num);
- 	return option_desc->type;
-}
+const SANE_Option_Descriptor *QScanner::descriptor (int num)
+   {
+   if (!mOpenOk || !mDeviceHandle || num < 0)
+      return nullptr;
+   return do_sane_get_option_descriptor (mDeviceHandle, num);
+   }
+
+
+SANE_Value_Type QScanner::getOptionType (int num)
+   {
+   const SANE_Option_Descriptor *desc = descriptor (num);
+
+   return desc ? desc->type : SANE_TYPE_GROUP;
+   }
+
+
+SANE_Constraint_Type QScanner::getConstraintType (int num)
+   {
+   const SANE_Option_Descriptor *desc = descriptor (num);
+
+   return desc ? desc->constraint_type : SANE_CONSTRAINT_NONE;
+   }
+
+
+SANE_String_Const QScanner::getOptionName (int num)
+   {
+   const SANE_Option_Descriptor *desc = descriptor (num);
+
+   return desc ? desc->name : nullptr;
+   }
+
+
+bool QScanner::isOptionActive (int num)
+   {
+   const SANE_Option_Descriptor *desc = descriptor (num);
+
+   return desc && SANE_OPTION_IS_ACTIVE (desc->cap);
+   }
+
+
+bool QScanner::isOptionSettable (int num)
+   {
+   const SANE_Option_Descriptor *desc = descriptor (num);
+
+   return desc && SANE_OPTION_IS_SETTABLE (desc->cap);
+   }
+
+
+QString QScanner::getOptionTitle (int num)
+   {
+   const SANE_Option_Descriptor *desc = descriptor (num);
+
+   return desc ? tr (desc->title) : QString ();
+   }
+
+
+QString QScanner::getOptionDescription (int num)
+   {
+   const SANE_Option_Descriptor *desc = descriptor (num);
+
+   return desc ? tr (desc->desc) : QString ();
+   }
+
+
+SANE_Unit QScanner::getUnit (int num)
+   {
+   const SANE_Option_Descriptor *desc = descriptor (num);
+
+   return desc ? desc->unit : SANE_UNIT_NONE;
+   }
+
+
+int QScanner::optionValueSize (int num)
+   {
+   const SANE_Option_Descriptor *desc = descriptor (num);
+
+   return desc ? desc->size : -1;
+   }
 /**  */
 QString QScanner::saneStringValue(int num)
 {
@@ -584,58 +655,6 @@ SANE_String_Const QScanner::type(int num)
     if(!mpDeviceList) return 0L;
 	return (SANE_String) mpDeviceList[num]->type;
 }
-/**  */
-SANE_Constraint_Type QScanner::getConstraintType(int num)
-{
-  const SANE_Option_Descriptor *option_desc;
-  option_desc=do_sane_get_option_descriptor(mDeviceHandle,num);
-  if(option_desc)
-    return option_desc->constraint_type;
-  return SANE_CONSTRAINT_NONE;
-}
-
-/**  */
-SANE_String_Const QScanner::getOptionName(int num)
-   {
-   const SANE_Option_Descriptor *option_desc;
-
-   option_desc = do_sane_get_option_descriptor (mDeviceHandle, num);
-   if(option_desc)
-      return option_desc->name;
-   return 0L;
-   }
-
-
-/**  */
-bool QScanner::isOptionActive(int num)
-{
-	const SANE_Option_Descriptor *option_desc;
- 	option_desc=do_sane_get_option_descriptor(mDeviceHandle,num);
-  if(option_desc)
-   	if(SANE_OPTION_IS_ACTIVE(option_desc->cap) == SANE_TRUE)
-      return true;
-  return false;
-}
-/**  */
-bool QScanner::isOptionSettable(int num)
-{
-	const SANE_Option_Descriptor *option_desc;
- 	option_desc=do_sane_get_option_descriptor(mDeviceHandle,num);
-  if(option_desc)
-   	if(SANE_OPTION_IS_SETTABLE(option_desc->cap) == SANE_TRUE)
-      return true;
-  return false;
-}
-/**  */
-QString QScanner::getOptionTitle(int num)
-{
-  QString qs=QString();
-	const SANE_Option_Descriptor *option_desc;
- 	option_desc=do_sane_get_option_descriptor(mDeviceHandle,num);
-  if(option_desc)
-    qs = tr(option_desc->title);
- 	return qs;
-}
 /**Returns the number of groups  */
 int QScanner::getGroupCount()
 {
@@ -732,15 +751,6 @@ SANE_Word QScanner::getRangeQuant(int num)
     if(option_desc->constraint_type == SANE_CONSTRAINT_RANGE)
  	  	return option_desc->constraint.range->quant;
   return  INT_MIN;
-}
-/**  */
-SANE_Unit QScanner::getUnit(int num)
-{
-	const SANE_Option_Descriptor *option_desc;
- 	option_desc=do_sane_get_option_descriptor(mDeviceHandle,num);
-  if(option_desc)
-    return option_desc->unit;
-  return SANE_UNIT_NONE;
 }
 /**  */
 QStringList QScanner::getStringList(int option)
@@ -1149,19 +1159,6 @@ void QScanner::noteCallsLeft (int change)
   /**Returns the number of the preview option or 0 if
 	 there is no preview option. */
 /**  */
-QString QScanner::getOptionDescription(int num)
-{
-  QString qs;
-	const SANE_Option_Descriptor *option_desc;
- 	option_desc=do_sane_get_option_descriptor(mDeviceHandle,num);
-  qs = tr(option_desc->desc);//qApp->translate("QScanner",option_desc->desc);
- 	return qs;
-}
-
-
-
-
-/**  */
 SANE_Status QScanner::getParameters(SANE_Parameters* par)
 {
    if (!mOpenOk || !mDeviceHandle)
@@ -1216,15 +1213,6 @@ QString QScanner::imageInfo()
     info.asprintf("%d x %d",abs(parameters.pixels_per_line),parameters.lines);
   qs2+=info;
   return qs2;
-}
-/**  */
-int QScanner::optionValueSize(int num)
-{
-	const SANE_Option_Descriptor *option_desc;
- 	option_desc=do_sane_get_option_descriptor(mDeviceHandle,num);
-  if(option_desc)
- 	  return option_desc->size;
-  return -1;
 }
 /**  */
 int QScanner::xResolutionOption()
