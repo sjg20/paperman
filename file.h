@@ -187,6 +187,14 @@ public:
    err_info *addImageAsPage (File *fnew, QImage &image, int bpp,
                              int out_page_num, const QSize &dpi = QSize ());
 
+   /** cut off what a page's image has beyond the width of the page, such
+       as the padding of each line of a black-and-white page in a .max to
+       a multiple of 32 pixels
+
+      \param image  the image, changed in place
+      \param size   the size of the page, as getImage() gives it */
+   static void trimPadding (QImage &image, const QSize &size);
+
    /** work out the reading order for unfolding a saddle-stitched booklet
 
       Each scanned page holds two booklet pages side by side, so a booklet

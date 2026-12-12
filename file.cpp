@@ -1643,6 +1643,7 @@ err_info *File::copyTo (File *fnew, int odd_even, Operation &op, bool verbose,
       // if no image, do the next page
       if (image.isNull ())
          continue;
+      trimPadding (image, size);
 
       QSize dpi;
 
@@ -1659,6 +1660,13 @@ err_info *File::copyTo (File *fnew, int odd_even, Operation &op, bool verbose,
    fnew->flush ();
    fnew->load ();
    return copyPageDataTo (fnew, copied);
+   }
+
+
+void File::trimPadding (QImage &image, const QSize &size)
+   {
+   if (size.width () > 0 && size.width () < image.width ())
+      image = image.copy (0, 0, size.width (), image.height ());
    }
 
 
@@ -1838,6 +1846,7 @@ err_info *File::unfoldBookletTo (const QString &pathname, Operation &op,
          break;
       if (image.isNull ())
          continue;
+      trimPadding (image, size);
 
       // each half is at the resolution of the whole
       QSize dpi;

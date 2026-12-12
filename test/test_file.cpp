@@ -2340,14 +2340,15 @@ void TestFile::testPdfPageSize()
                           .arg(size.width()).arg(size.height())));
    }
 
-   // a stack turned into a PDF keeps the size of each page
+   /* a stack turned into a PDF keeps the size of each page, without the
+      padding of a black-and-white one to a multiple of 32 pixels */
    Filemaxpage grey, mono;
-   QByteArray white(108 * 1100, (char)0xff);
+   QByteArray white(106 * 1100, (char)0xff);
    QString name("mono");
 
    greyPage(grey, 850, 1100, 100, 100);
    QVERIFY(!grey.compress());
-   mono.addData(864, 1100, 1, 108, name, false, false, 1, white,
+   mono.addData(848, 1100, 1, 106, name, false, false, 1, white,
                 white.size());
    mono.setDpi(200, 200);
    QVERIFY(!mono.compress());
@@ -2368,7 +2369,7 @@ void TestFile::testPdfPageSize()
    QVERIFY(conv_doc);
    QCOMPARE(conv_doc->numPages(), 2);
 
-   const QSizeF conv_expect[] = {QSizeF(612, 792), QSizeF(311.04, 396)};
+   const QSizeF conv_expect[] = {QSizeF(612, 792), QSizeF(305.28, 396)};
    for (int i = 0; i < 2; i++) {
       std::unique_ptr<Poppler::Page> page(conv_doc->page(i));
       QSizeF size = page->pageSizeF();
