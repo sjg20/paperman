@@ -854,7 +854,14 @@ private:
         QElapsedTimer age;           //!< since listed; invalid until then
         bool listing = false;        //!< a listing is under way
         QList<QPointer<QTcpSocket>> waiters;  //!< clients waiting for one
+        /** folders made while a listing is under way, which it may have
+            missed */
+        QStringList madeWhileListing;
     };
+
+    /** Keep the folders a listing of @p repoName found, with those made
+        while it was under way, and answer the clients waiting for them */
+    void foldersListed(const QString &repoName, const QJsonArray &folders);
     QHash<QString, FolderList> _folderLists;  //!< by repository name
 
     //! clients waiting for each thumbnail being made, by where it goes

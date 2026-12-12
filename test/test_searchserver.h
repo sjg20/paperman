@@ -97,6 +97,9 @@ private slots:
    //! the folders are kept, and listed again once old
    void testFolderListKept();
 
+   //! a folder made while the folders are walked stays in the list
+   void testFolderMadeWhileListing();
+
    //! the server makes a folder, but nothing hidden nor outside the repo
    void testMakeFolder();
 

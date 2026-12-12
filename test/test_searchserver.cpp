@@ -4695,6 +4695,51 @@ void TestSearchServer::testFolderListKept()
     QCOMPARE(list(), QStringList({"bills", "notes", "notes/2026", "tax"}));
 }
 
+void TestSearchServer::testFolderMadeWhileListing()
+{
+    QTemporaryDir tmpDir;
+    QVERIFY(tmpDir.isValid());
+    QVERIFY(QDir(tmpDir.path()).mkpath("bills"));
+    QString repo = QFileInfo(tmpDir.path()).fileName();
+
+    SearchServer server(tmpDir.path(), PORT);
+    QVERIFY(server.start());
+    auto stop = qScopeGuard([&] { server.stop(); });
+    RemoteBackend client(QUrl(QString("http://localhost:%1").arg(PORT)));
+    QVERIFY(!client.serverId().isEmpty());
+
+    auto list = [&]() {
+        QStringList got;
+        QString error = "none yet";
+
+        client.listFolders(repo, &client,
+                           [&](const QString &err, const QStringList &f) {
+            error = err;
+            got = f;
+        });
+        if (!QTest::qWaitFor([&] { return error != "none yet"; }, 5000))
+            return QStringList({"no reply"});
+        got.sort();
+        return got;
+    };
+
+    QCOMPARE(list(), QStringList({"bills"}));
+
+    /* a folder is made while the folders are being walked again, after
+       the walk has gone past where it goes */
+    server._folderLists[repo].listing = true;
+
+    QString error = "none yet";
+    client.makeFolder(repo, "notes/2026", &client,
+                      [&](const QString &err) { error = err; });
+    QTRY_VERIFY(error != "none yet");
+    QCOMPARE(error, QString());
+    server.foldersListed(repo, QJsonArray({"bills"}));
+
+    // the list which the walk gives keeps it
+    QCOMPARE(list(), QStringList({"bills", "notes", "notes/2026"}));
+}
+
 void TestSearchServer::testListFoldersNeedsAccess()
 {
    QStandardPaths::setTestModeEnabled(true);
