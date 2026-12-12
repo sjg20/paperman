@@ -55,7 +55,7 @@ protected:
        get the key: on a Mac, where Return starts the editing of a name,
        that opens this box again as soon as it has closed */
    void keyPressEvent(QKeyEvent *event) override;
-   void keyReleaseEvent(QKeyEvent *event);
+   void keyReleaseEvent(QKeyEvent *event) override;
    };
 
 

@@ -204,7 +204,7 @@ signals:
     void shown(bool shown);
 
 protected:
-    void reject();
+    void reject() override;
     void showEvent(QShowEvent *event) override;
     void hideEvent(QHideEvent *event) override;
 

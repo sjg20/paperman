@@ -163,30 +163,30 @@ public:
 
    // load / save / create
 
-   virtual err_info *load (void);  // was desk->ensureMax
+   err_info *load (void) override;  // was desk->ensureMax
 
-   virtual err_info *reload (void);
+   err_info *reload (void) override;
 
-   virtual err_info *create (void);
+   err_info *create (void) override;
 
-   virtual err_info *flush (void);
+   err_info *flush (void) override;
 
-   virtual err_info *remove (void);
+   err_info *remove (void) override;
 
 
    // accessing and changing metadata
 
-   virtual int pagecount (void);
+   int pagecount (void) override;
 
-   virtual err_info *getPageTitle (int pagenum, QString &title);
+   err_info *getPageTitle (int pagenum, QString &title) override;
 
-   virtual err_info *getAnnot (e_annot type, QString &text);
+   err_info *getAnnot (e_annot type, QString &text) override;
 
-   virtual err_info *putAnnot (QHash<int, QString> &updates);
+   err_info *putAnnot (QHash<int, QString> &updates) override;
 
-   virtual err_info *putEnvelope (QStringList &env);
+   err_info *putEnvelope (QStringList &env) override;
 
-   virtual err_info *getPageText (int pagenum, QString &str);
+   err_info *getPageText (int pagenum, QString &str) override;
    err_info *getPageOcr (int pagenum, OcrPage &page) override;
    err_info *putPageOcr (int pagenum, const OcrPage &page) override;
    err_info *getPageProps (int pagenum,
@@ -197,14 +197,14 @@ public:
    err_info *putStackProps (const QMap<QString, QString> &props) override;
    err_info *findCover (int &pagenum, QString &text) override;
 
-   virtual int getSize (void);
+   int getSize (void) override;
 
-   virtual err_info *renamePage (int pagenum, QString &name);
+   err_info *renamePage (int pagenum, QString &name) override;
 
-   virtual err_info *transformPage (int pagenum, e_transform op);
-   virtual err_info *cropPage (int pagenum, const QRectF &area,
-                               QByteArray &undo);
-   virtual err_info *uncropPage (int pagenum, const QByteArray &undo);
+   err_info *transformPage (int pagenum, e_transform op) override;
+   err_info *cropPage (int pagenum, const QRectF &area,
+                       QByteArray &undo) override;
+   err_info *uncropPage (int pagenum, const QByteArray &undo) override;
 
    /** get the resolution a page was scanned at, in dots per inch, across
        and down; a page from before this was recorded says 300 */
@@ -212,16 +212,17 @@ public:
 
    err_info *getImageInfo (int pagenum, QSize &size,
          QSize &true_size, int &bpp, int &image_size, int &compressed_size,
-         QDateTime &timestamp);
+         QDateTime &timestamp) override;
 
-   virtual err_info *getPreviewInfo (int pagenum, QSize &Size, int &bpp);
+   err_info *getPreviewInfo (int pagenum, QSize &Size, int &bpp) override;
 
 
 
    // image related
-   virtual QPixmap pixmap (bool recalc = false);
+   QPixmap pixmap (bool recalc = false) override;
 
-   virtual err_info *getPreviewPixmap (int pagenum, QPixmap &pixmap, bool blank);
+   err_info *getPreviewPixmap (int pagenum, QPixmap &pixmap,
+                               bool blank) override;
 
    /** Decode the preview embedded in the file for a page, as a QImage.
     *  This is what getPreviewPixmap() is built on; it exists separately
@@ -263,28 +264,29 @@ public:
    /** Name of the file holding one page in a page directory */
    static QString pageFileName (int pagenum);
 
-   virtual err_info *getImage (int pagenum, bool do_scale,
-               QImage &image, QSize &Size, QSize &trueSize, int &bpp, bool blank);
+   err_info *getImage (int pagenum, bool do_scale,
+       QImage &image, QSize &Size, QSize &trueSize, int &bpp,
+       bool blank) override;
 
 
    // operations on files
-   virtual err_info *addPage (const Filepage *mp, bool flush);
+   err_info *addPage (const Filepage *mp, bool flush) override;
 
-   virtual err_info *removePages (QBitArray &pages,
-         QByteArray &del_info, int &count);
+   err_info *removePages (QBitArray &pages,
+         QByteArray &del_info, int &count) override;
 
-   virtual err_info *restorePages (QBitArray &pages,
-      QByteArray &del_info, int count);
+   err_info *restorePages (QBitArray &pages,
+      QByteArray &del_info, int count) override;
 
    virtual err_info *reorderPages (const QVector<int> &order) override;
 
-   virtual err_info *unstackPages (int pagenum, int pagecount, bool remove,
-               File *dest);
+   err_info *unstackPages (int pagenum, int pagecount, bool remove,
+       File *dest) override;
 
-   virtual err_info *stackStack (File *src);
+   err_info *stackStack (File *src) override;
 
-   virtual err_info *duplicate (File *&fnew, File::e_type type, const QString &uniq,
-      int odd_even, Operation &op, bool &supported);
+   err_info *duplicate (File *&fnew, File::e_type type, const QString &uniq,
+      int odd_even, Operation &op, bool &supported) override;
 
 
    /** rebuild missing greyscale previews in the file */

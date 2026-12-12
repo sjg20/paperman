@@ -194,8 +194,8 @@ class UCTrashStacks : public Desktopundocmd
 public:
    UCTrashStacks (Desktopmodel *model,
          QModelIndexList &list, QModelIndex &parent, QString destdir, bool copy);
-   void redo();
-   void undo();
+   void redo() override;
+   void undo() override;
    QList<Activity> activity () const override;
    /** the names the stacks got in the trash, once moved, which for a
        local desk is at once */
@@ -232,8 +232,8 @@ public:
    UCRestoreStack (Desktopmodel *model, const QModelIndex &parent,
                    const QString &trashname, const QString &filename,
                    qint64 deleted);
-   void redo();
-   void undo();
+   void redo() override;
+   void undo() override;
    QList<Activity> activity () const override;
    //! the name the stack came back with
    QString filename () const { return _filenames->value (0); }
@@ -259,8 +259,8 @@ public:
                      the keys, which are undone together */
    UCMove (Desktopmodel *model, QModelIndexList &list, QModelIndex &parent,
          QList<QPoint> &oldplist, QList<QPoint> &plist, bool nudge = false);
-   void redo();
-   void undo();
+   void redo() override;
+   void undo() override;
 
    //! nudges are told apart from other commands by this, to be joined up
    int id () const override { return _nudge ? nudge_id : -1; }
@@ -290,8 +290,8 @@ class UCDuplicate : public Desktopundocmd
 public:
    UCDuplicate (Desktopmodel *model, QModelIndexList &list, QModelIndex &parent,
       File::e_type type, int odd_even = 3);
-   void redo();
-   void undo();
+   void redo() override;
+   void undo() override;
    QList<Activity> activity () const override;
 private:
    QString _dir;           //!< desk directory
@@ -318,8 +318,8 @@ public:
    UCAddFiles (Desktopmodel *model, const QStringList &paths,
                QModelIndex &parent, QPoint pos, const QModelIndex &dest,
                int pagenum = -1);
-   void redo();
-   void undo();
+   void redo() override;
+   void undo() override;
    QList<Activity> activity () const override;
 private:
    QString _dir;           //!< desk directory
@@ -346,8 +346,8 @@ class UCUnfoldBooklet : public Desktopundocmd
 public:
    UCUnfoldBooklet (Desktopmodel *model, QModelIndexList &list,
       QModelIndex &parent);
-   void redo();
-   void undo();
+   void redo() override;
+   void undo() override;
    QList<Activity> activity () const override;
 private:
    QString _dir;           //!< desk directory
@@ -374,8 +374,8 @@ class UCUnstackStacks : public Desktopundocmd
    {
 public:
    UCUnstackStacks (Desktopmodel *model, QModelIndexList &list, QModelIndex &parent);
-   void redo();
-   void undo();
+   void redo() override;
+   void undo() override;
    QList<Activity> activity () const override;
 private:
    QString _dir;           //!< desk directory
@@ -398,8 +398,8 @@ class UCUnstackPage : public Desktopundocmd
 public:
    UCUnstackPage (Desktopmodel *model, QModelIndex &ind,
       int pagenum, bool remove);
-   void redo();
-   void undo();
+   void redo() override;
+   void undo() override;
    QList<Activity> activity () const override;
 private:
    QString _dir;        //!< desk directory
@@ -429,8 +429,8 @@ public:
    UCSplitStack (Desktopmodel *model, QModelIndex &ind,
                  const QList<int> &firsts, const QStringList &names,
                  const QList<Docfacts> &facts = {});
-   void redo();
-   void undo();
+   void redo() override;
+   void undo() override;
    QList<Activity> activity () const override;
 private:
    QString _dir;           //!< desk directory
@@ -457,8 +457,8 @@ class UCDeletePages : public Desktopundocmd
    {
 public:
    UCDeletePages (Desktopmodel *model, QModelIndex &ind, QBitArray &pages);
-   void redo();
-   void undo();
+   void redo() override;
+   void undo() override;
    QList<Activity> activity () const override;
 private:
    QString _dir;           //!< desk directory
@@ -480,8 +480,8 @@ class UCReorderPages : public Desktopundocmd
 public:
    UCReorderPages (Desktopmodel *model, QModelIndex &ind,
                    const QVector<int> &order);
-   void redo();
-   void undo();
+   void redo() override;
+   void undo() override;
    QList<Activity> activity () const override;
 private:
    //! apply @p order to the stack
@@ -516,8 +516,8 @@ class UCStackStacks : public Desktopundocmd
 public:
    UCStackStacks (Desktopmodel *model, QModelIndex &dest,
       QModelIndexList &list, int pagenum, QList<QPoint> *poslist);
-   void redo();
-   void undo();
+   void redo() override;
+   void undo() override;
    QList<Activity> activity () const override;
 private:
    QString _dir;           //!< desk directory
@@ -580,8 +580,8 @@ public:
       \param ind      model index of stack
       \param newname  new filename (including .max extension) */
    UCRenameStack (Desktopmodel *model, const QModelIndex &ind, QString newname);
-   void redo();
-   void undo();
+   void redo() override;
+   void undo() override;
    QList<Activity> activity () const override;
 private:
    //! rename the stack @p from to @p to
@@ -605,8 +605,8 @@ public:
       \param ind      model index of stack
       \param newname  new filename (including .max extension) */
    UCRenamePage (Desktopmodel *model, const QModelIndex &ind, QString newname);
-   void redo();
-   void undo();
+   void redo() override;
+   void undo() override;
    QList<Activity> activity () const override;
 private:
    //! give the page the name @p name
@@ -636,8 +636,8 @@ public:
       \param facts    the facts to keep about it */
    UCStackFacts (Desktopmodel *model, const QModelIndex &ind,
                  const Docfacts &facts);
-   void redo();
-   void undo();
+   void redo() override;
+   void undo() override;
    QList<Activity> activity () const override;
 private:
    //! write @p facts to the stack
@@ -661,8 +661,8 @@ public:
       \param op       transform to apply */
    UCTransformPage (Desktopmodel *model, const QModelIndex &ind, int pagenum,
          File::e_transform op);
-   void redo();
-   void undo();
+   void redo() override;
+   void undo() override;
    QList<Activity> activity () const override;
 private:
    //! apply @p op to the page
@@ -688,8 +688,8 @@ public:
       \param area     as for Desktopmodel::cropPage() */
    UCCropPage (Desktopmodel *model, const QModelIndex &ind, int pagenum,
          const QRectF &area);
-   void redo();
-   void undo();
+   void redo() override;
+   void undo() override;
    QList<Activity> activity () const override;
 private:
    QString _dir;       //!< desk directory
@@ -715,8 +715,8 @@ public:
       \param cover    as for Desktopmodel::setCover() */
    UCSetCover (Desktopmodel *model, const QModelIndex &ind, int pagenum,
          const Pagecover &cover);
-   void redo();
-   void undo();
+   void redo() override;
+   void undo() override;
    QList<Activity> activity () const override;
 private:
    QString _dir;       //!< desk directory
@@ -740,8 +740,8 @@ public:
       \param ind      model index of stack
       \param updates  annotation strings to update, indexed by MAXA_... */
    UCUpdateAnnot (Desktopmodel *model, const QModelIndex &ind, QHash<int, QString> &updates);
-   void redo();
-   void undo();
+   void redo() override;
+   void undo() override;
    QList<Activity> activity () const override;
 private:
    //! set the annotations to @p annots
