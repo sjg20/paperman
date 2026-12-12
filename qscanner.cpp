@@ -1,31 +1,41 @@
-/***************************************************************************
-                          qscanner.cpp  -  description
-                             -------------------
-    begin                : Thu Jul 6 2000
-    copyright            : (C) 2000 by Michael Herder
-    email                : crapsite@gmx.net
- ***************************************************************************/
+/*
+License: GPL-2
+  An electronic filing cabinet: scan, print, stack, arrange
+ Copyright (C) 2009 Simon Glass, chch-kiwi@users.sourceforge.net
+ .
+ This program is free software; you can redistribute it and/or modify
+ it under the terms of the GNU General Public License as published by
+ the Free Software Foundation; either version 2 of the License, or
+ (at your option) any later version.
+ .
+ This program is distributed in the hope that it will be useful,
+ but WITHOUT ANY WARRANTY; without even the implied warranty of
+ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ GNU General Public License for more details.
+ .
+ You should have received a copy of the GNU General Public License
+ along with this program; if not, write to the Free Software
+ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301 USA
 
-/***************************************************************************
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License version 2 as     *
- *   published by the Free Software Foundation.                            *
- *                                                                         *
- ***************************************************************************/
+X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
+ Public License can be found in the /usr/share/common-licenses/GPL file.
+*/
 
+#include <QApplication>
 #include <QCryptographicHash>
+#include <QDataStream>
+#include <QDebug>
+#include <QDialog>
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QFormLayout>
-#include <QPainter>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMessageBox>
 #include <QRegularExpression>
 #include <QTextStream>
-
-extern "C"
-{
-}
 
 #include "config.h"
 
@@ -44,28 +54,9 @@ extern "C"
 #endif
 #include <limits.h>
 #include <math.h>
-#include <unistd.h>
-
-#include <QDebug>
-
-#include <qapplication.h>
-//s #include <qarray.h>
-#include <qbuffer.h>
-#include <qdatastream.h>
-#include <qdialog.h>
-#include <qdir.h>
-#include <qfile.h>
-#include <qfileinfo.h>
-#include <qimage.h>
-#include <qlabel.h>
-#include <qlayout.h>
-#include <qlineedit.h>
-#include <qmessagebox.h>
-#include <qpixmap.h>
-#include <qpushbutton.h>
-#include <qstring.h>
 #include <stdlib.h>
 #include <sys/poll.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <chrono>
@@ -73,9 +64,6 @@ extern "C"
 #include <memory>
 #include <mutex>
 #include <thread>
-
-
-
 
 
 bool QScanner::msAuthorizationCancelled = false;
@@ -434,7 +422,6 @@ void QScanner::setFormat (format_t f, bool select_compression)
    }
 
 
-/**  */
 bool QScanner::reconnect()
    {
    /* Snapshot the value of every settable option so it can be restored
@@ -796,15 +783,6 @@ int QScanner::getBryOption ()
    {
    return findOption (SANE_NAME_SCAN_BR_Y);
    }
-/**Return the index of the last item in the specified group
-  *or -1 if an error occurs
-*/
-/**Returns the number of items in the specified
-  *group.
-*/
-/**Checks whether there are active and settable
-  *items in the specified group.
-*/
 
 SANE_Status QScanner::setOption (int num, void *v, bool automatic)
    {
@@ -922,10 +900,11 @@ int QScanner::yResolutionDpi ()
 
    return opt != -1 ? resolutionDpi (opt) : xResolutionDpi ();
    }
-/**  */
-SANE_Status QScanner::read(SANE_Byte* buf,SANE_Int maxlen,SANE_Int* len)
+
+
+SANE_Status QScanner::read (SANE_Byte *buf, SANE_Int maxlen, SANE_Int *len)
    {
-   return do_sane_read(mDeviceHandle,buf,maxlen,len);
+   return do_sane_read (mDeviceHandle, buf, maxlen, len);
    }
 
 
@@ -1007,7 +986,6 @@ SANE_Status QScanner::readDup (SANE_Byte *front_buf, SANE_Byte *back_buf,
    }
 
 
-/**  */
 void QScanner::cancel()
    {
    mCancelled = true;
@@ -1119,14 +1097,11 @@ void QScanner::noteCallsLeft (int change)
    }
 
 
-  /**Returns the number of the preview option or 0 if
-	 there is no preview option. */
-/**  */
-SANE_Status QScanner::getParameters(SANE_Parameters* par)
+SANE_Status QScanner::getParameters (SANE_Parameters *par)
 {
    if (!mOpenOk || !mDeviceHandle)
       return SANE_STATUS_INVAL;
-   return do_sane_get_parameters(mDeviceHandle, par);
+   return do_sane_get_parameters (mDeviceHandle, par);
 }
 
 
@@ -1268,7 +1243,6 @@ void QScanner::qis_authorization (SANE_String_Const resource,
    }
 
 
-/**  */
 void QScanner::setOptionFromText (int opt, const QString &text)
    {
    int size = optionValueSize (opt);

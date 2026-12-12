@@ -1,21 +1,25 @@
-#include <QPixmap>
+/*
+License: GPL-2
+  An electronic filing cabinet: scan, print, stack, arrange
+ Copyright (C) 2009 Simon Glass, chch-kiwi@users.sourceforge.net
+ .
+ This program is free software; you can redistribute it and/or modify
+ it under the terms of the GNU General Public License as published by
+ the Free Software Foundation; either version 2 of the License, or
+ (at your option) any later version.
+ .
+ This program is distributed in the hope that it will be useful,
+ but WITHOUT ANY WARRANTY; without even the implied warranty of
+ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ GNU General Public License for more details.
+ .
+ You should have received a copy of the GNU General Public License
+ along with this program; if not, write to the Free Software
+ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301 USA
 
-#include <functional>
-/***************************************************************************
-                          qscanner.h  -  description
-                             -------------------
-    begin                : Thu Jul 6 2000
-    copyright            : (C) 2000 by mh
-    email                : crapsite@gmx.net
- ***************************************************************************/
-
-/***************************************************************************
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License version 2 as     *
- *   published by the Free Software Foundation.                            *
- *                                                                         *
- ***************************************************************************/
+X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
+ Public License can be found in the /usr/share/common-licenses/GPL file.
+*/
 
 #ifndef QSCANNER_H
 #define QSCANNER_H
@@ -27,27 +31,19 @@ extern "C"
 
 #include <QAtomicInt>
 #include <QByteArray>
+#include <QDomDocument>
 #include <QElapsedTimer>
+#include <QMap>
 #include <QMultiHash>
 #include <QMutex>
+#include <QObject>
+#include <QStringList>
+#include <QVector>
 
+#include <functional>
 
-//s #include <qarray.h>
-#include <qdom.h>
-#include <qmap.h>
-#include <qobject.h>
-#include <qstringlist.h>
-
-class QImage;
-class QPixmap;
-class QString;
-/** The QScanner class is mainly designed to access the SANE API
-  * from within a Qt C++ program.
-  * @author mh
-  */
-
-
-
+/** A scanner reached through SANE: finding and opening one, its options,
+    the settings Paperman offers for it, and scanning */
 class QScanner : public QObject
 {
 Q_OBJECT
@@ -287,8 +283,9 @@ eturns true if it is started, else false, with saneStatus()
   SANE_Status start();
   //! an option's description, which may be a sentence or two
   QString getOptionDescription(int num);
-  /**  */
+  //! the size and format of the frame about to be scanned, or being scanned
   SANE_Status getParameters(SANE_Parameters* par);
+
   //! true to emit the signals setOption() gives, false to hold them back
   void enableReloadSignal(bool status);
   //! the size of an option's value in bytes, or -1 if there is none
@@ -813,11 +810,13 @@ private://methods
    void do_sane_close (SANE_Handle handle);
 
 signals: // Signals
-  /**  */
+  //! the options may have changed, so anything showing them should look again
   void signalReloadOptions();
-  /**  */
+
+  //! the back end set an option to a value near the one asked for
   void signalInfoInexact(int);
-  /**  */
+
+  //! the size or format of the frame may have changed
   void signalReloadParams();
 
   /** signal that an option value has changed */
