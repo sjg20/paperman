@@ -21,6 +21,8 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
  Public License can be found in the /usr/share/common-licenses/GPL file.
 */
 
+#include <algorithm>
+
 #include <QCoreApplication>
 #include <QDate>
 #include <QDebug>
@@ -1695,7 +1697,17 @@ QStringList Dirmodel::findFolders(const QString& text, const QString& dirPath,
       another year or month: a search for a folder by name must find it
       even if it is old. With nothing typed the list is a suggestion of
       current folders, so old dates are left out */
-   return utilDetectMatches(date, matches, missing, !text.isEmpty());
+   QStringList found = utilDetectMatches(date, matches, missing,
+                                         !text.isEmpty());
+
+   /* a folder suggested to be made, from one which matched, may be there
+      already, though it does not match what was typed itself */
+   missing.erase(std::remove_if(missing.begin(), missing.end(),
+                                [tree](const QString &path) {
+                                   return tree->findItem(path) != nullptr;
+                                }),
+                 missing.end());
+   return found;
 }
 
 const TreeItem *Dirmodel::findDir(const TreeItem *parent, QString path)
