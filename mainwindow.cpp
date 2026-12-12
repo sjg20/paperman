@@ -472,6 +472,9 @@ int Mainwindow::runScan(const QString& repo, const QString& subdir,
       here, so leave them out now */
    desktop->getPagewidget()->slotCommitScanStack();
 
+   // and make the PDFs now, rather than once the event loop runs
+   desktop->convertScans();
+
    xmlConfig->setStringValue("LAST_DEVICE", old_device);
    xmlConfig->setIntValue("SCAN_SINGLE", old_single);
    xmlConfig->setBoolValue("SCAN_AUTO_COLOUR", old_auto_colour);

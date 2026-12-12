@@ -17,8 +17,11 @@
 #include "filemax.h"
 #include "mainwidget.h"
 #include "mainwindow.h"
+#include "pagewidget.h"
 #include "paperstack.h"
+#include "pdfio.h"   // for Poppler, for Qt 5 or 6
 #include "remotebackend.h"
+#include "scanformat.h"
 #include "pscan.h"
 #include "qscanner.h"
 #include "devicesettings.h"
@@ -498,6 +501,13 @@ struct ScanRun
        which are put back afterwards */
    std::function<void ()> configure;
 
+   /** if set, called once the scan is over, before what it made is
+       looked at: this is the person at the window */
+   std::function<void (Desktopwidget *)> after;
+
+   QString dir;               //!< the folder scanned into, while it lasts
+   QStringList files;         //!< the files the folder then holds
+
    QList<QImage> pages;       //!< the pages of the stack, if one was made
    QStringList titles;        //!< and their titles
    QList<QSize> dpis;         //!< and the resolution each was stored at
@@ -562,10 +572,17 @@ static void scanStack (ScanRun &run)
       }
    main->scanInto (repo_ind);
    person.stop ();
+   run.dir = path;
+   if (run.after)
+      run.after (desktop);
 
    // the scanner is only ever driven from one thread at a time
    QVERIFY2 (!Fakescan::log ().join (" ").contains ("concurrent"),
              qPrintable (Fakescan::log ().join ("\n")));
+
+   run.files = QDir (path).entryList (QDir::Files);
+   if (run.after)
+      return;
 
    QStringList stacks = QDir (path).entryList (QStringList () << "*.max",
                                                QDir::Files);
@@ -1629,6 +1646,138 @@ void TestFakescan::testScanRecordsDpi ()
    QCOMPARE (run.pages.size (), 2);
    for (const QSize &stored : std::as_const (run.dpis))
       QCOMPARE (stored, QSize (dpi, dpi));
+}
+
+
+/* a sheet with a dark band across it, so that it is not taken to be blank */
+static QImage bandedSheet ()
+{
+   QImage image = plainSheet (qRgb (0xff, 0xff, 0xff));
+
+   for (int y = 40; y < 60; y++)
+      for (int x = 0; x < image.width (); x++)
+         image.setPixel (x, y, qRgb (0, 0, 0));
+   return image;
+}
+
+
+/* the PDF a scan left, if there is just one, by name, with the size in
+   points of each of its pages */
+static void scannedPdf (const ScanRun &run, QString &name,
+                        QList<QSizeF> &sizes)
+{
+   QStringList pdfs = QDir (run.dir).entryList (QStringList () << "*.pdf",
+                                                QDir::Files);
+
+   name.clear ();
+   sizes.clear ();
+   if (pdfs.size () != 1)
+      return;
+   name = pdfs [0];
+
+   std::unique_ptr<Poppler::Document> doc (
+      Poppler::Document::load (run.dir + "/" + name));
+
+   QVERIFY (doc);
+   for (int i = 0; i < doc->numPages (); i++)
+      {
+      std::unique_ptr<Poppler::Page> page (doc->page (i));
+
+      sizes << page->pageSizeF ();
+      }
+}
+
+
+/* A scan to be kept as a PDF is made as a .max, so that its pages show as
+   they arrive, and becomes a PDF of the same name once it is done */
+void TestFakescan::testScanKeptAsPdf ()
+{
+   for (int i = 0; i < 2; i++)
+      QVERIFY (Fakescan::loadSheet (bandedSheet (), QImage (), 10));
+
+   ScanRun run;
+   auto restore = qScopeGuard ([] { ScanFormat::setPdf (false); });
+   QString name;
+   QList<QSizeF> sizes;
+
+   ScanFormat::setPdf (true);
+   run.after = [&] (Desktopwidget *) {
+      scannedPdf (run, name, sizes);
+      QVERIFY (!ActivityLog (run.dir).read (run.activity));
+   };
+   scanStack (run);
+   if (QTest::currentTestFailed ())
+      return;
+
+   // the .max has gone, and the PDF has its name
+   QStringList stacks = run.files.filter (QRegularExpression (
+      "\\.(max|pdf)$"));
+
+   QCOMPARE (stacks, QStringList () << name);
+   QCOMPARE (name, QDate::currentDate ().toString ("dd-MMM-yy") + ".pdf");
+   QCOMPARE (sizes.size (), 2);
+
+   // each page is the size of the sheet, US letter
+   for (const QSizeF &size : std::as_const (sizes))
+      QVERIFY2 (qAbs (size.width () - 612) < 2
+                && qAbs (size.height () - 792) < 2,
+                qPrintable (QString ("%1 x %2").arg (size.width ())
+                            .arg (size.height ())));
+
+   // the record says the scan was kept as a PDF
+   QVERIFY (run.activity.size () >= 2);
+   const Activity &kept = run.activity.last ();
+
+   QCOMPARE (kept.action, Activity::A_rename);
+   QCOMPARE (kept.path, name);
+   QCOMPARE (kept.from, QFileInfo (name).completeBaseName () + ".max");
+}
+
+
+/* A scan with a blank page waits as a .max while the user decides about
+   the page, and becomes a PDF once they have */
+void TestFakescan::testScanPdfWaitsForBlank ()
+{
+   QVERIFY (Fakescan::loadSheet (bandedSheet (), QImage (), 10));
+   QVERIFY (Fakescan::loadSheet (plainSheet (qRgb (0xff, 0xff, 0xff)),
+                                 QImage (), 10));
+
+   ScanRun run;
+   auto restore = qScopeGuard ([] { ScanFormat::setPdf (false); });
+   QString name;
+   QList<QSizeF> sizes;
+   QStringList before;
+
+   ScanFormat::setPdf (true);
+   run.options ["mode"] = SANE_VALUE_SCAN_MODE_COLOR;
+   run.options ["resolution"] = "100";
+   run.configure = []
+      {
+      xmlConfig->setIntValue ("SCAN_BLANK", Paperstack::ignore);
+      };
+   run.after = [&] (Desktopwidget *desktop) {
+      before = QDir (run.dir).entryList (QDir::Files);
+
+      // leaving the stack lets the blank page go, and the PDF is made
+      desktop->getPagewidget ()->slotCommitScanStack ();
+      QTRY_VERIFY (!QDir (run.dir).entryList (QStringList () << "*.pdf",
+                                              QDir::Files).isEmpty ());
+      scannedPdf (run, name, sizes);
+   };
+   scanStack (run);
+   if (QTest::currentTestFailed ())
+      return;
+   QCOMPARE (run.blank, QList<bool> () << false << true);
+
+   // until then the blank page is still to be decided about
+   QVERIFY2 (before.filter (QRegularExpression ("\\.max$")).size () == 1
+             && before.filter (QRegularExpression ("\\.pdf$")).isEmpty (),
+             qPrintable (before.join (" ")));
+
+   QVERIFY2 (run.files.filter (QRegularExpression ("\\.max$")).isEmpty (),
+             qPrintable (run.files.join (" ")));
+   QCOMPARE (name, QDate::currentDate ().toString ("dd-MMM-yy") + ".pdf");
+   QCOMPARE (sizes.size (), 1);
 }
 
 

@@ -125,6 +125,12 @@ private slots:
    void testPreviewSizeFromImage ();
    void testScanRecordsDpi_data ();
    void testScanRecordsDpi ();
+
+   //! a scan to be kept as a PDF becomes one once it is done
+   void testScanKeptAsPdf ();
+
+   //! one with a blank page waits until the user has decided about it
+   void testScanPdfWaitsForBlank ();
    void testKeysMoveFromScan ();
    void testKeysFollowPlaces ();
    void testScanNameTaken_data ();

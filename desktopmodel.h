@@ -1381,6 +1381,32 @@ public:
    /** \returns the stack being scanned into, NULL if there is none */
    File *scanFile (void) const { return _scan_file; }
 
+   /** A scan is made as a .max, so that its pages can be shown as they
+       arrive. One to be kept as a PDF waits, once confirmed, until the
+       user has finished with its pages, such as by deciding which blank
+       pages go, and is then turned into a PDF of the same name, which
+       takes its place on the desk
+
+      \returns true if the stack waits to be turned into a PDF */
+   bool scanWaitsForPdf (const QModelIndex &ind) const;
+
+   /** turns a scanned stack which waits to be kept as a PDF into one, and
+       does nothing to any other stack
+
+      \param ind     the stack
+      \param newind  if non-null, returns the stack's index afterwards
+      \returns error, or NULL if ok; on an error the stack is left as it
+               is and no longer waits */
+   err_info *convertScan (const QModelIndex &ind,
+                          QModelIndex *newind = nullptr);
+
+   /** turns each scanned stack which waits to be kept as a PDF into one,
+       except perhaps one
+
+      \param except  a stack to leave waiting, such as one whose pages
+                     the user is still deciding about */
+   err_info *convertScans (const QModelIndex &except = QModelIndex ());
+
    /** a new page is starting to be scanned */
    void pageStarting (Paperscan &scan, const PPage *page);
 
@@ -1466,6 +1492,12 @@ signals:
       \param from  the full path it had
       \param to    the full path it has now */
    void stackMoved (const QString &from, const QString &to);
+
+   /** a scanned stack has been turned into a PDF, which takes its place
+
+      \param from  the full path the stack had
+      \param to    the PDF's index */
+   void scanConverted (const QString &from, const QModelIndex &to);
    /** indicate that we are about to start scanning into an item
 
       \index   item we are scanning into */
@@ -2481,6 +2513,7 @@ private:
    QModelIndex _scan_parent;  //!< index of desk that we are scanning into
    Desk *_scan_desk;          //!< desk that we are scanning into
    File *_scan_file;     //!< file that we are scanning into
+   QStringList _to_pdf;  //!< paths of scanned stacks waiting to be PDFs
    bool _scan_err;          //!< true if we hit an error while scanning and should stop
    bool _about_to_add;        //!< true if about to add some items
    int _add_start;            //!< first row of added item

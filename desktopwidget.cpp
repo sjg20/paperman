@@ -424,6 +424,15 @@ void Desktopwidget::createPage(void)
    connect (_contents, SIGNAL (commitScanStack ()),
       _page, SLOT (slotCommitScanStack ()));
 
+   /* once the user has done with a scanned stack, such as by deciding which
+      blank pages go, one waiting to be kept as a PDF becomes one; this may
+      come as a row goes, so wait until that is over */
+   connect (_page, &Pagewidget::stackCommitted, this, [this] () {
+      QTimer::singleShot (0, this, &Desktopwidget::convertScans);
+   });
+   connect (_contents, &Desktopmodel::scanConverted, this,
+            &Desktopwidget::scanConverted);
+
    connect (_contents, &Desktopmodel::pagesReordered, _page,
             &Pagewidget::slotPagesReordered);
    connect (_contents, &Desktopmodel::pagePropsChanged, _page,
@@ -921,6 +930,42 @@ void Desktopwidget::slotEndingScan (bool cancel)
 void Desktopwidget::scanComplete (void)
    {
    _page->scanComplete ();
+   convertScans ();
+   }
+
+
+void Desktopwidget::convertScans (void)
+   {
+   // the user may still be deciding which blank pages go
+   if (_page->isModified ())
+      return;
+
+   QModelIndex shown;
+
+   _follow_from.clear ();
+   _follow_to = QModelIndex ();
+   if (_page->getCurrentIndex (shown, true) && _contents->getFile (shown))
+      _follow_from = _contents->getFile (shown)->pathname ();
+   _main->complain (_contents->convertScans ());
+   _follow_from.clear ();
+
+   // a stack which was shown is shown again as its PDF
+   QModelIndex to = _follow_to;
+
+   _follow_to = QModelIndex ();
+   _modelconv->indexToProxy (_contents, to);
+   if (to.isValid ())
+      {
+      _view->setCurrentIndex (to);
+      _page->showPages (to.model (), to, 0, -1, -1);
+      }
+   }
+
+
+void Desktopwidget::scanConverted (const QString &from, const QModelIndex &to)
+   {
+   if (!_follow_from.isEmpty () && from == _follow_from)
+      _follow_to = to;
    }
 
 
