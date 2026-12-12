@@ -26,6 +26,9 @@ private slots:
 
    //! Settings are set by name from text, and written out as elements
    void testSettingsByName();
+
+   //! A login comes from the password file, or from asking the user
+   void testLogin();
    void testOptionDialogLayout();
    void testAutoSize();
    void testAutoSizePanel();
