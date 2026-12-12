@@ -111,6 +111,8 @@ Keys
      - Full screen; **Esc** leaves it
    * - **Alt+Enter**
      - Properties
+   * - **F1**
+     - Open this page of the guide in the web browser
    * - **Ctrl+W**, **Ctrl+Q**
      - Close the window, and close every window
 

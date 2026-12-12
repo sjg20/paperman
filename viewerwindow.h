@@ -155,6 +155,7 @@ private:
    QAction *_act_print;
    QAction *_act_pdf;
    QAction *_act_props;
+   QAction *_act_guide;   //!< opens the user guide at the viewer's page
    QAction *_act_find;
    QAction *_act_zoom_in;
    QAction *_act_zoom_out;

@@ -76,6 +76,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include "desktopmodel.h"
 #include "desktopundo.h"
 #include "desktopwidget.h"
+#include "help.h"
 #include "dirmodel.h"
 #include "mainwidget.h"
 
@@ -804,6 +805,21 @@ void Mainwindow::on_actionAbout_triggered(bool)
       .arg (__DATE__).arg (__TIME__));
    widget->show ();
    widget->exec ();
+}
+
+void Mainwindow::on_actionGuide_triggered(bool)
+{
+   Help::show (Help::Guide);
+}
+
+void Mainwindow::on_actionKeys_triggered(bool)
+{
+   Help::show (Help::Keys);
+}
+
+void Mainwindow::on_actionTroubleshooting_triggered(bool)
+{
+   Help::show (Help::Troubleshooting);
 }
 
 void Mainwindow::on_actionGotoFolder_triggered(bool)

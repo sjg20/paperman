@@ -34,6 +34,12 @@ private slots:
    //! The Help button and F1 in a dialog open the topic it gives
    void testButton();
 
+   //! The Help menu opens the guide
+   void testMenu();
+
+   //! Paperman Viewer's menu opens its page of the guide
+   void testViewer();
+
 private:
    QList<QUrl> _opened;
 };

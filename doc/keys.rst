@@ -10,6 +10,9 @@ Anywhere
 .. list-table::
    :widths: 30 70
 
+   * - **F1**
+     - Open this guide in the web browser. In a window such as
+       **Options**, open it at the part about that window
    * - **Ctrl+F**, **F4**
      - Go to a folder, by typing part of its name. While the scan panel
        is open, F4 goes to its folder box instead, from anywhere
