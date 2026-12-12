@@ -62,8 +62,10 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include "desk.h"
 #include "file.h"
 #include "imagetrim.h"
+#include "op.h"
 #include "pagecover.h"
 #include "paperstack.h"
+#include "scanformat.h"
 #include "utils.h"
 #include <QMutex>
 
@@ -745,11 +747,15 @@ void Desktopmodel::recordActivity (Activity whole, QList<Activity> parts)
    QDir top (root);
 
    whole.path = top.relativeFilePath (whole.path);
+   if (!whole.from.isEmpty ())
+      whole.from = top.relativeFilePath (whole.from);
    if (log.add (whole))
       return;
    for (Activity &part : parts)
       {
       part.path = top.relativeFilePath (part.path);
+      if (!part.from.isEmpty ())
+         part.from = top.relativeFilePath (part.from);
       part.who = whole.who;
       part.group = whole.id;
       if (log.add (part))
@@ -1166,6 +1172,12 @@ err_info *Desktopmodel::confirmScan (QString *fname, File **filep,
    // flush the item
    CALL (_scan_file->flush ());
 
+   /* one to be kept as a PDF is turned into one once the user has done
+      with it; a folder on a server keeps it as it is for now */
+   if (ScanFormat::pdf () && _scan_file->type () == File::Type_max
+       && !remoteForFile (_scan_file))
+      _to_pdf << _scan_file->pathname ();
+
    /* a stack scanned into a remote desk exists only in the local
       cache so far; push the finished file to the server (which may
       rename it on a clash, updating the file object) */
@@ -1217,6 +1229,108 @@ err_info *Desktopmodel::addPageToScan (const Filepage *mp, const QString &covera
 //    qDebug () << "Desktopmodel::addPageToScan, page count" << _scan_file->pagecount;
    emit newScannedPage (coverageStr, mp->markBlank (), mp->_rotate);
    return NULL;
+   }
+
+
+bool Desktopmodel::scanWaitsForPdf (const QModelIndex &ind) const
+   {
+   File *f = ind.isValid () ? getFile (ind) : nullptr;
+
+   return f && _to_pdf.contains (f->pathname ());
+   }
+
+
+err_info *Desktopmodel::convertScan (const QModelIndex &ind,
+                                     QModelIndex *newind)
+   {
+   if (newind)
+      *newind = ind;
+   if (!scanWaitsForPdf (ind))
+      return NULL;
+
+   File *max = getFile (ind);
+   QString from = max->pathname ();
+   QModelIndex parent = ind.parent ();
+   Desk *desk = max->desk ();
+
+   // whatever happens, it is not tried again
+   _to_pdf.removeAll (from);
+
+   /* the PDF has the stack's name, which the .max is about to give up,
+      unless another stack has it */
+   QString uniq = max->stackLeaf ();
+
+   if (QFileInfo::exists (desk->dir () + uniq + ".pdf"))
+      uniq = desk->findNextFilename (uniq, QString (), ".pdf");
+   Operation op (tr ("Save the scan as a PDF"), max->pagecount (), 0);
+   File *pdf = nullptr;
+
+   CALL (max->load ());
+   CALL (max->duplicateToDesk (desk, File::Type_pdf, uniq, 3, op, pdf));
+
+   // the PDF goes where the scan is, in its place
+   pdf->setPos (max->pos ());
+   QList<File *> flist;
+
+   flist << pdf;
+   insertRows (flist, parent);
+
+   QString to = pdf->pathname ();
+   QString name = pdf->filename ();
+
+   // anything waiting to be done to the stack carries on with the PDF
+   emit stackMoved (from, to);
+
+   QModelIndex old = ind;
+
+   CALL (opDeleteStack (old));
+
+   Activity act;
+
+   act.action = Activity::A_rename;
+   act.from = from;
+   act.path = to;
+   act.note = tr ("kept as a PDF");
+   recordActivity (act);
+
+   QModelIndex made = index (name, parent);
+
+   if (newind)
+      *newind = made;
+   emit scanConverted (from, made);
+   return NULL;
+   }
+
+
+err_info *Desktopmodel::convertScans (const QModelIndex &except)
+   {
+   File *keep = except.isValid () ? getFile (except) : nullptr;
+   QString keep_path = keep ? keep->pathname () : QString ();
+   err_info *first = nullptr;
+
+   for (const QString &path : QStringList (_to_pdf))
+      {
+      if (path == keep_path)
+         continue;
+
+      QFileInfo fi (path);
+      QModelIndex desk = index (fi.path () + "/", QModelIndex ());
+      QModelIndex ind = desk.isValid () ? index (fi.fileName (), desk)
+                                        : QModelIndex ();
+
+      // a stack which has gone, such as when all its pages were blank
+      if (!ind.isValid ())
+         {
+         _to_pdf.removeAll (path);
+         continue;
+         }
+
+      err_info *err = convertScan (ind);
+
+      if (err && !first)
+         first = err;
+      }
+   return first;
    }
 
 

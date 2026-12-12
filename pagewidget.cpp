@@ -1445,6 +1445,7 @@ void Pagewidget::commit (void)
    if (with_facts)
       contents->getUndoStack ()->endMacro ();
    updatePagetools ();
+   emit stackCommitted ();
    }
 
 
