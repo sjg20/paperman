@@ -115,7 +115,7 @@ win32 {
     LIBS += -lsane -ldl
 }
 
-INCLUDEPATH += qi /usr/local/lib
+INCLUDEPATH += /usr/local/lib
 INCLUDEPATH += $$OCRINCPATH
 
 #LIBPATH += $$OCRLIBPATH
@@ -147,7 +147,6 @@ HEADERS += desktopwidget.h \
    err.h \
    mem.h \
    op.h \
-   qi/sliderspin.h \
    sliderbox.h \
    desktopmodel.h \
    epeglite.h \
@@ -237,7 +236,6 @@ SOURCES += desktopwidget.cpp \
    err.cpp \
    mem.cpp \
    op.cpp \
-   qi/sliderspin.cpp \
    sliderbox.cpp \
    desktopmodel.cpp \
    epeglite.cpp \

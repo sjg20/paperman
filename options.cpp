@@ -39,7 +39,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include <qpixmap.h>
 
 #include "qxmlconfig.h"
-#include "sliderspin.h"
+#include "sliderbox.h"
 
 #include "ui_printopt.h"
 
@@ -160,7 +160,7 @@ void Options::init()
    assistantCommand->setText (Assistant::command ());
    assistantModel->setText (Assistant::model ());
 
-   connect (threshold, SIGNAL (signalValueChanged(int)), this, SLOT (updateThreshold (int)));
+   connect (threshold, &SliderBox::valueChanged, this, &Options::updateThreshold);
    connect (limit, SIGNAL (toggled(bool)), single, SLOT (setEnabled(bool)));
    connect (stackLimit, SIGNAL (toggled(bool)), stackCount, SLOT (setEnabled(bool)));
 
