@@ -4,7 +4,7 @@
 
 #include "fakecontrol.h"
 #include "pscan.h"
-#include "qxmlconfig.h"
+#include "xmlconfig.h"
 #include "scansettings.h"
 #include "test_pscan.h"
 

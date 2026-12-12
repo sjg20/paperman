@@ -28,7 +28,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 
 #include "devicesettings.h"
 #include "qscanner.h"
-#include "qxmlconfig.h"
+#include "xmlconfig.h"
 
 namespace {
 

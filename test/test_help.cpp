@@ -9,7 +9,7 @@
 #include "../help.h"
 #include "../mainwindow.h"
 #include "../options.h"
-#include "../qxmlconfig.h"
+#include "../xmlconfig.h"
 #include "../viewerwindow.h"
 #include "test_help.h"
 
@@ -132,7 +132,7 @@ void TestHelp::testButton()
 void TestHelp::testOptions()
 {
    if (!xmlConfig)
-      new QXmlConfig();
+      new XmlConfig ();
 
    Options opt(nullptr, nullptr);
    const QList<QPair<QWidget *, Help::Id>> tabs = {

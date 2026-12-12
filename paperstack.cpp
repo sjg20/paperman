@@ -46,7 +46,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include "filemax.h"
 #include "paperstack.h"
 #include "qscanner.h"
-#include "qxmlconfig.h"
+#include "xmlconfig.h"
 
 /* A pixel counts towards coverage when it is dark enough that the
    lineart conversion would make it black, so a page reports a similar

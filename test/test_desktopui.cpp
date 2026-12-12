@@ -62,7 +62,7 @@
 #include "pagetools.h"
 #include "pscan.h"
 #include "searchserver.h"
-#include "qxmlconfig.h"
+#include "xmlconfig.h"
 #include <QScrollBar>
 #include "clientconf.h"
 #include "splitdialog.h"
@@ -3366,7 +3366,7 @@ void TestDesktopUi::testScanIntoStack()
       opens it without showing the selection dialog; restore the user's
       setting afterwards */
    if (!xmlConfig)
-      new QXmlConfig();
+      new XmlConfig ();
    QString old_device = xmlConfig->stringValue("LAST_DEVICE", QString());
    xmlConfig->setStringValue("LAST_DEVICE", device);
 
@@ -3450,7 +3450,7 @@ void TestDesktopUi::testScanCommandLine()
    QVERIFY(QDir().mkpath(path + "/inbox"));
 
    if (!xmlConfig)
-      new QXmlConfig();
+      new XmlConfig ();
    QString old_device = xmlConfig->stringValue("LAST_DEVICE", QString());
    int old_single = xmlConfig->intValue("SCAN_SINGLE");
 
@@ -3487,7 +3487,7 @@ void TestDesktopUi::testScanCommandLineBlank()
    if (!Fakescan::available())
       QSKIP("the fake scanner is only built on Linux");
    if (!xmlConfig)
-      new QXmlConfig();
+      new XmlConfig ();
    int old_blank = xmlConfig->intValue("SCAN_BLANK");
 
    loadSheets(2);
