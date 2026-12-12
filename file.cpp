@@ -1291,6 +1291,12 @@ err_info *File::addPageJpeg (const QByteArray &, int, int, bool,
    }
 
 
+err_info *File::getDpi (int, QSize &)
+   {
+   return not_impl ();
+   }
+
+
 #ifndef QT_NO_WIDGETS
 err_info *File::processPages (File *fnew, Operation &op, page_func func,
                               int quality)
@@ -1638,7 +1644,11 @@ err_info *File::copyTo (File *fnew, int odd_even, Operation &op, bool verbose,
       if (image.isNull ())
          continue;
 
-      CALL (addImageAsPage (fnew, image, bpp, out_page_count));
+      QSize dpi;
+
+      if (getDpi (pagenum, dpi))
+         dpi = QSize ();
+      CALL (addImageAsPage (fnew, image, bpp, out_page_count, dpi));
       copied << qMakePair (pagenum, out_page_count);
       out_page_count++;
 
@@ -1690,7 +1700,7 @@ err_info *File::copyPageDataTo (File *fnew,
 
 
 err_info *File::addImageAsPage (File *fnew, QImage &image, int bpp,
-                                int out_page_num)
+                                int out_page_num, const QSize &dpi)
    {
    // use JPEG encoding when the target supports it
    if (fnew->supportsJpeg () && bpp > 1)
@@ -1705,7 +1715,8 @@ err_info *File::addImageAsPage (File *fnew, QImage &image, int bpp,
          }
       else
          jpeg = encodeGreyJpeg (image, 75);
-      CALL (fnew->addPageJpeg (jpeg, image.width (), image.height (), colour));
+      CALL (fnew->addPageJpeg (jpeg, image.width (), image.height (), colour,
+                               dpi));
       }
    else
       {
@@ -1736,6 +1747,7 @@ err_info *File::addImageAsPage (File *fnew, QImage &image, int bpp,
       QString name = QString (tr ("Page %1")).arg (out_page_num + 1);
       fp->addData (image.width (), image.height (), image.depth (), stride,
             name, false, false, out_page_num, ba, ba.size ());
+      fp->setDpi (dpi.width (), dpi.height ());
 
       fp->compress ();
       CALL (fnew->addPage (fp, false));
@@ -1827,13 +1839,19 @@ err_info *File::unfoldBookletTo (const QString &pathname, Operation &op,
       if (image.isNull ())
          continue;
 
+      // each half is at the resolution of the whole
+      QSize dpi;
+
+      if (getDpi (srcpage, dpi))
+         dpi = QSize ();
+
       int w = image.width ();
       int half = w / 2;
       QImage page = isLeft
          ? image.copy (0, 0, half, image.height ())
          : image.copy (half, 0, w - half, image.height ());
 
-      err = addImageAsPage (fnew, page, bpp, written++);
+      err = addImageAsPage (fnew, page, bpp, written++, dpi);
       if (err)
          break;
       if (!op.incProgress (1))

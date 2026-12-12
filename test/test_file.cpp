@@ -2339,6 +2339,45 @@ void TestFile::testPdfPageSize()
                qPrintable(QString("page %1: %2 x %3").arg(i + 1)
                           .arg(size.width()).arg(size.height())));
    }
+
+   // a stack turned into a PDF keeps the size of each page
+   Filemaxpage grey, mono;
+   QByteArray white(108 * 1100, (char)0xff);
+   QString name("mono");
+
+   greyPage(grey, 850, 1100, 100, 100);
+   QVERIFY(!grey.compress());
+   mono.addData(864, 1100, 1, 108, name, false, false, 1, white,
+                white.size());
+   mono.setDpi(200, 200);
+   QVERIFY(!mono.compress());
+
+   Filemax max(dir, "sized.max", nullptr);
+   QVERIFY(!max.create());
+   QVERIFY(!max.addPage(&grey, false));
+   QVERIFY(!max.addPage(&mono, true));
+
+   File *conv = File::createFile(dir, "conv.pdf", nullptr, File::Type_pdf);
+   QVERIFY(!conv->create());
+   Operation op("Convert", 0, 0);
+   QVERIFY(!max.copyTo(conv, 3, op, false));
+   delete conv;
+
+   std::unique_ptr<Poppler::Document> conv_doc(
+      Poppler::Document::load(dir + "conv.pdf"));
+   QVERIFY(conv_doc);
+   QCOMPARE(conv_doc->numPages(), 2);
+
+   const QSizeF conv_expect[] = {QSizeF(612, 792), QSizeF(311.04, 396)};
+   for (int i = 0; i < 2; i++) {
+      std::unique_ptr<Poppler::Page> page(conv_doc->page(i));
+      QSizeF size = page->pageSizeF();
+
+      QVERIFY2(qAbs(size.width() - conv_expect[i].width()) < 1 &&
+               qAbs(size.height() - conv_expect[i].height()) < 1,
+               qPrintable(QString("converted page %1: %2 x %3").arg(i + 1)
+                          .arg(size.width()).arg(size.height())));
+   }
 }
 
 /* Looking for the text of a page which has none used to leave the file
