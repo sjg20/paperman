@@ -297,6 +297,82 @@ QString QScanner::deviceSettingsName ()
    }
 
 
+bool QScanner::openDevice ()
+   {
+   msAuthorizationCancelled = false;
+   if (mOpenOk)
+      return true;
+   mOptionNumber = -1;
+   mOptionByName.clear ();
+   if (mDeviceName.isEmpty ())
+      {
+      mSaneStatus = SANE_STATUS_INVAL;
+      return false;
+      }
+
+   SANE_Status status = do_sane_open (mDeviceName.toLatin1 (), &mDeviceHandle);
+
+   if (status != SANE_STATUS_GOOD)
+      {
+      mSaneStatus = status;
+      return false;
+      }
+   mOpenOk = true;
+   mOptionNumber = optionCount ();
+   findOptions ();
+   mDefaults = settings ();
+   return true;
+   }
+
+
+bool QScanner::isOpen ()
+   {
+   return mOpenOk;
+   }
+
+
+int QScanner::optionCount ()
+   {
+   if (!mOpenOk)
+      return -1;
+   if (mOptionNumber != -1)
+      return mOptionNumber;
+
+   // option 0 holds the number of options, itself among them
+   SANE_Int count;
+
+   if (do_sane_control_option (mDeviceHandle, 0, SANE_ACTION_GET_VALUE, &count,
+                               nullptr) != SANE_STATUS_GOOD)
+      return -1;
+   mOptionNumber = count;
+   return count;
+   }
+
+
+void QScanner::close ()
+   {
+   if (!mOpenOk)
+      return;
+   if (mDeviceHandle)
+      do_sane_close (mDeviceHandle);
+   mOpenOk = false;
+   mOptionNumber = -1;
+   mOptionByName.clear ();
+   }
+
+
+bool QScanner::cancelled ()
+   {
+   return mCancelled;
+   }
+
+
+SANE_Status QScanner::saneStatus ()
+   {
+   return mSaneStatus;
+   }
+
+
 bool QScanner::useBundledSane(const QString &exe_dir)
 {
   return useSaneIn(QDir::cleanPath(exe_dir + "/../PlugIns/sane"),
@@ -454,62 +530,6 @@ bool QScanner::reconnect()
          }
 
    return true;
-   }
-
-
-bool QScanner::openDevice()
-   {
-   QScanner::msAuthorizationCancelled = false;
-         SANE_Status status;
-   mOptionNumber = -1;
-   mOptionByName.clear ();
-   //if device already open or no device name chosen return
-   if(mOpenOk==true) return true;
-   if(mDeviceName.isEmpty())
-      {
-      mSaneStatus = SANE_STATUS_INVAL;
-      return false;
-      }
-   status = do_sane_open(mDeviceName.toLatin1(), &mDeviceHandle);
-   if(status == SANE_STATUS_GOOD)
-      {
-      mOpenOk = true;
-      mOptionNumber = optionCount();
-      findOptions ();
-      mDefaults = settings ();
-      return true;
-      }
-   mSaneStatus = status;
-         mOpenOk = false;
-   return false;
-   }
-
-
-/**  */
-bool QScanner::isOpen()
-{
-	return mOpenOk;
-}
-
-
-/**  */
-int QScanner::optionCount()
-   {
-   SANE_Int count;
-
-   if(mOpenOk != true) return -1;
-   if(mOptionNumber > -1)
-      return mOptionNumber;
-   SANE_Status status;
-
-   status = do_sane_control_option (mDeviceHandle,0,SANE_ACTION_GET_VALUE,&count,0);
-//      status = do_sane_control_option(mDeviceHandle,0,SANE_ACTION_GET_VALUE,&count,0);
-   if(status == SANE_STATUS_GOOD)
-      {
-      mOptionNumber = count;
-      return int(count);
-      }
-   return -1;
    }
 
 
@@ -1211,21 +1231,6 @@ int QScanner::yResolutionDpi()
   return val;
 }
 /**  */
-void QScanner::close()
-{
-  if(mOpenOk)
-	{
-		if(mDeviceHandle) do_sane_close(mDeviceHandle);
-		mOpenOk = false;
-    mOptionNumber = -1;
-	}
-}
-/**  */
-bool QScanner::cancelled()
-{
-  return mCancelled;
-}
-/**  */
 void QScanner::setOptionsByName(QMap <QString,QString> omap,
                                 bool allowTransport)
 {
@@ -1451,12 +1456,6 @@ void QScanner::settingsDomElement(QDomDocument doc,QDomElement domel)
     }
   }
 }
-/**  */
-SANE_Status QScanner::saneStatus()
-{
-  return mSaneStatus;
-}
-
 void QScanner::qis_authorization(SANE_String_Const resource,
                        SANE_Char username[SANE_MAX_USERNAME_LEN],
                        SANE_Char password[SANE_MAX_PASSWORD_LEN])
@@ -2073,15 +2072,6 @@ int QScanner::findOption (const char *opt, bool settable)
 
 void QScanner::findOptions (void)
 {
-/* print all options
-    int i;
-    const SANE_Option_Descriptor *option_desc;
-    for(i = 1;i<mOptionNumber;i++)
-    {
-        option_desc=do_sane_get_option_descriptor(mDeviceHandle,i);
-        qDebug () << option_desc->name;
-    }
-*/
   mOptionSource = findOption (SANE_NAME_SCAN_SOURCE);
   mOptionDuplex = findOptionOfType ("duplex", SANE_TYPE_STRING);
   mOptionXRes = findOption (SANE_NAME_SCAN_X_RESOLUTION);
