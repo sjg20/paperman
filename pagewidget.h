@@ -325,8 +325,15 @@ public:
    /** called when the widget is closing to save window settings */
    void closing (void);
 
+   /** \returns true if the stack shown has changes not yet saved, such
+       as blank pages from a scan which the user has yet to decide about */
+   bool isModified (void) const { return _modified; }
+
 signals:
    void newContents (QString);
+
+   //! the changes to the stack shown have been saved
+   void stackCommitted ();
 
    /** stacks dragged from the stack view have been dropped among the
        pages shown, and are going into the stack shown */
