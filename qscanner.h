@@ -101,7 +101,14 @@ public:
                         const QString &user = QString());
   static void qis_authorization(SANE_String_Const resource,
                        SANE_Char username[SANE_MAX_USERNAME_LEN],
-                       SANE_Char password[SANE_MAX_PASSWORD_LEN]);  /**  */
+                       SANE_Char password[SANE_MAX_PASSWORD_LEN]);
+
+  /** asks SANE for the devices it can find, which deviceCount(), name()
+      and the like then give
+
+      \param local_only  true to leave out devices on the network
+      \returns true if SANE gave a list, else false, with saneStatus()
+               saying why */
   bool getDeviceList(bool local_only);
   //! true if an option can be set by the front end
   bool isOptionSettable(int num);
@@ -113,8 +120,9 @@ public:
     * otherwise false
     */
   bool isOpen();
-  /**Set the device name. openDevice() must be called afterwards.
-    */
+
+  /** chooses the device for openDevice() to open, taking its vendor,
+      model and type from the device list if it is there */
   void setDeviceName(SANE_String_Const dev_name);
   /**Opens the device. Returns true, if the action
     * was successfull, otherwise false is returned.
@@ -148,16 +156,20 @@ public:
   SANE_Value_Type getOptionType(int num);
   //! closes the device if open, and leaves SANE
   void exitScanner();
-  /**  */
+
+  //! the name of a device in the list, by number, or NULL if none
   SANE_String_Const name(int num);
-  /**  */
+
+  //! the vendor of a device in the list, by number, or NULL if none
   SANE_String_Const vendor(int num);
-  /**  */
+
+  //! the model of a device in the list, by number, or NULL if none
   SANE_String_Const model(int num);
-  /**  */
+
+  //! the type of a device in the list, by number, or NULL if none
   SANE_String_Const type(int num);
-  /**Returns the number of available devices.
-    */
+
+  //! the number of devices getDeviceList() found
   int deviceCount();
 
   /** starts SANE, if not started already, which loads the back ends
@@ -304,30 +316,32 @@ current settings. */
       a scan three times slower than the scanner */
   static bool isTransportOption (const QString &name)
      { return name == "buffer-size"; }
-  /**Returns the name of the selected device.
-    */
+  //! the name of the chosen device
   QString name();
-  /**Returns the vendor of the selected device.
-    */
+
+  //! the vendor of the chosen device
   QString vendor();
-  /**Returns the type of the selected device.
-    */
+
+  //! the type of the chosen device, such as "sheetfed scanner"
   QString type();
-  /**Returns the model of the selected device.
-    */
+
+  //! the model of the chosen device
   QString model();
   /**  */
   SANE_Status saneStatus();
   /**Appends the currently active and settable options to a QDomElement
   */
   void settingsDomElement(QDomDocument doc,QDomElement domel);
-  /** No descriptions */
+  //! the name under which the device's settings are kept: vendor and model
   QString deviceSettingsName();
-  /** No descriptions */
+
+  //! sets the type, for a device not in the list
   void setType(QString type);
-  /** No descriptions */
+
+  //! sets the model, for a device not in the list
   void setModel(QString model);
-  /** No descriptions */
+
+  //! sets the vendor, for a device not in the list
   void setVendor(QString vendor);
   /** */
   static bool msAuthorizationCancelled;
@@ -651,6 +665,9 @@ private: // Private attributes
   QMap<QString, QString> mDefaults;
 
 private://methods
+  //! a device in the list, by number, or NULL if there is none
+  const SANE_Device *device (int num);
+
   /** the descriptor of an option, or NULL if the device is not open or
       has no such option */
   const SANE_Option_Descriptor *descriptor (int num);

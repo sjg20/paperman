@@ -201,13 +201,35 @@ void TestQscanner::testDeviceList()
    QScanner scanner;
 
    QVERIFY (scanner.isInit ());
+   QVERIFY (!scanner.name (0));
    QVERIFY (scanner.getDeviceList (true));
+
+   int found = -1;
+
+   for (int i = 0; i < scanner.deviceCount (); i++)
+      if (QString (scanner.name (i)) == FAKESCAN_DEVICE)
+         found = i;
+   QVERIFY (found != -1);
+   QCOMPARE (QString (scanner.vendor (found)), QString ("FUJITSU"));
+   QCOMPARE (QString (scanner.model (found)), QString ("fi-8170 (fake)"));
+   QCOMPARE (QString (scanner.type (found)), QString ("scanner"));
+   QVERIFY (!scanner.name (-1));
+   QVERIFY (!scanner.vendor (scanner.deviceCount ()));
+
+   // choosing it takes what the list says about it
+   scanner.setDeviceName (FAKESCAN_DEVICE);
+   QCOMPARE (scanner.name (), QString (FAKESCAN_DEVICE));
+   QCOMPARE (scanner.vendor (), QString ("FUJITSU"));
+   QCOMPARE (scanner.model (), QString ("fi-8170 (fake)"));
+   QCOMPARE (scanner.type (), QString ("scanner"));
+   QCOMPARE (scanner.deviceSettingsName (), QString ("FUJITSUfi-8170 (fake)"));
 
    // leaving SANE closes the device and forgets the list
    scanner.exitScanner ();
    QVERIFY (!scanner.isOpen ());
    QVERIFY (!scanner.isInit ());
    QCOMPARE (scanner.deviceCount (), 0);
+   QVERIFY (!scanner.name (found));
    QVERIFY (!scanner.getDeviceList (true));
 }
 
