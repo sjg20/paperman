@@ -116,35 +116,263 @@ private:
    bool _owner;
    };
 
-QScanner::QScanner() : QObject()
-{
-  mOptionNumber = -1;
-  mOptionBufferSize = -1;
-  mSaneStatus = SANE_STATUS_GOOD;
-  mCancelled = false;
-  mNoReadDup = false;
-  mOpenOk = false;
-  mInitOk = false;
-  mDeviceCnt = 0;
-  mpDeviceList = 0L;
-  mDeviceName  = "";
-  mDeviceHandle   = 0L;
-  mEmitSignals = true;
-  mScanning = false;
-  mCall = nullptr;
-  mCallInterruptible = false;
-	initScanner();
-}
-QScanner::~QScanner()
-{
-//     qDebug () << "~QScanner";
-  exitScanner();
-}
-/**  */
-bool QScanner::isInit()
-{
-  return mInitOk;
-}
+
+QScanner::QScanner ()
+   {
+   std::fill (std::begin (mOptionButton), std::end (mOptionButton), -1);
+   initScanner ();
+   }
+
+
+QScanner::~QScanner ()
+   {
+   exitScanner ();
+   }
+
+
+bool QScanner::initScanner ()
+   {
+   if (mInitOk)
+      return true;
+
+   SANE_Status status = sane_init (nullptr, qis_authorization);
+
+   /* the back ends are loaded by sane_init(), so this is the first point
+      at which the log can say which ones are in use */
+   utilLogBuild ("sane:");
+   mInitOk = status == SANE_STATUS_GOOD;
+   if (!mInitOk)
+      mSaneStatus = status;
+   return mInitOk;
+   }
+
+
+bool QScanner::isInit ()
+   {
+   return mInitOk;
+   }
+
+
+void QScanner::exitScanner ()
+   {
+   close ();
+   if (mInitOk)
+      {
+      sane_exit ();
+      mInitOk = false;
+
+      // the list belongs to SANE, which has now freed it
+      mpDeviceList = nullptr;
+      mDeviceCnt = 0;
+      }
+   }
+
+
+bool QScanner::getDeviceList (bool local_only)
+   {
+   if (!mInitOk)
+      return false;
+
+   mDeviceCnt = 0;
+   SANE_Status status = sane_get_devices (&mpDeviceList, local_only);
+
+   if (status != SANE_STATUS_GOOD)
+      {
+      mpDeviceList = nullptr;
+      mSaneStatus = status;
+      return false;
+      }
+   while (mpDeviceList[mDeviceCnt])
+      mDeviceCnt++;
+   return true;
+   }
+
+
+int QScanner::deviceCount ()
+   {
+   return mDeviceCnt;
+   }
+
+
+const SANE_Device *QScanner::device (int num)
+   {
+   return mpDeviceList && num >= 0 && num < mDeviceCnt ? mpDeviceList[num]
+                                                       : nullptr;
+   }
+
+
+SANE_String_Const QScanner::name (int num)
+   {
+   const SANE_Device *dev = device (num);
+
+   return dev ? dev->name : nullptr;
+   }
+
+
+SANE_String_Const QScanner::vendor (int num)
+   {
+   const SANE_Device *dev = device (num);
+
+   return dev ? dev->vendor : nullptr;
+   }
+
+
+SANE_String_Const QScanner::model (int num)
+   {
+   const SANE_Device *dev = device (num);
+
+   return dev ? dev->model : nullptr;
+   }
+
+
+SANE_String_Const QScanner::type (int num)
+   {
+   const SANE_Device *dev = device (num);
+
+   return dev ? dev->type : nullptr;
+   }
+
+
+void QScanner::setDeviceName (SANE_String_Const dev_name)
+   {
+   mDeviceName = dev_name;
+
+   // take what the list says about the device, if it is there
+   for (int i = 0; i < mDeviceCnt; i++)
+      if (mDeviceName == mpDeviceList[i]->name)
+         {
+         mDeviceVendor = mpDeviceList[i]->vendor;
+         mDeviceModel = mpDeviceList[i]->model;
+         mDeviceType = mpDeviceList[i]->type;
+         break;
+         }
+   }
+
+
+QString QScanner::name ()
+   {
+   return mDeviceName;
+   }
+
+
+QString QScanner::vendor ()
+   {
+   return mDeviceVendor;
+   }
+
+
+QString QScanner::model ()
+   {
+   return mDeviceModel;
+   }
+
+
+QString QScanner::type ()
+   {
+   return mDeviceType;
+   }
+
+
+void QScanner::setVendor (QString vendor)
+   {
+   mDeviceVendor = vendor;
+   }
+
+
+void QScanner::setModel (QString model)
+   {
+   mDeviceModel = model;
+   }
+
+
+void QScanner::setType (QString type)
+   {
+   mDeviceType = type;
+   }
+
+
+QString QScanner::deviceSettingsName ()
+   {
+   return vendor () + model ();
+   }
+
+
+bool QScanner::openDevice ()
+   {
+   msAuthorizationCancelled = false;
+   if (mOpenOk)
+      return true;
+   mOptionNumber = -1;
+   mOptionByName.clear ();
+   if (mDeviceName.isEmpty ())
+      {
+      mSaneStatus = SANE_STATUS_INVAL;
+      return false;
+      }
+
+   SANE_Status status = do_sane_open (mDeviceName.toLatin1 (), &mDeviceHandle);
+
+   if (status != SANE_STATUS_GOOD)
+      {
+      mSaneStatus = status;
+      return false;
+      }
+   mOpenOk = true;
+   mOptionNumber = optionCount ();
+   findOptions ();
+   mDefaults = settings ();
+   return true;
+   }
+
+
+bool QScanner::isOpen ()
+   {
+   return mOpenOk;
+   }
+
+
+int QScanner::optionCount ()
+   {
+   if (!mOpenOk)
+      return -1;
+   if (mOptionNumber != -1)
+      return mOptionNumber;
+
+   // option 0 holds the number of options, itself among them
+   SANE_Int count;
+
+   if (do_sane_control_option (mDeviceHandle, 0, SANE_ACTION_GET_VALUE, &count,
+                               nullptr) != SANE_STATUS_GOOD)
+      return -1;
+   mOptionNumber = count;
+   return count;
+   }
+
+
+void QScanner::close ()
+   {
+   if (!mOpenOk)
+      return;
+   if (mDeviceHandle)
+      do_sane_close (mDeviceHandle);
+   mOpenOk = false;
+   mOptionNumber = -1;
+   mOptionByName.clear ();
+   }
+
+
+bool QScanner::cancelled ()
+   {
+   return mCancelled;
+   }
+
+
+SANE_Status QScanner::saneStatus ()
+   {
+   return mSaneStatus;
+   }
+
+
 bool QScanner::useBundledSane(const QString &exe_dir)
 {
   return useSaneIn(QDir::cleanPath(exe_dir + "/../PlugIns/sane"),
@@ -170,56 +398,6 @@ bool QScanner::useSaneIn(const QString &backends, const QString &conf,
   qputenv("LD_LIBRARY_PATH", backends.toLocal8Bit()
                              + (path.isEmpty() ? "" : ":" + path));
   return true;
-}
-
-
-/**Initializes the scanner with a call to sane_init(). If this action
-  * was successfull, true is returned, otherwise false.
-  * Call saneStatus() to get the exact error.
-  * Use isInit() to see, whether Sane is initialized already.
-  */
-bool QScanner::initScanner()
-{
-  if(mInitOk == true) return true;
-	SANE_Status status;
-  status = sane_init(0,qis_authorization);//authorize
-
-  /* the back ends are loaded by sane_init(), so this is the first point
-     at which the log can say which ones are in use */
-  utilLogBuild ("sane:");
-	if(status == SANE_STATUS_GOOD)
-  {
-		mInitOk = true;
-    return true;
-  }
-	else
-  {
-    mSaneStatus = status;
-  	mInitOk = false;
-  }
-  return false;
-}
-/**  */
-bool QScanner::getDeviceList(bool local_only)
-{
-	if(mInitOk==false) return false;
-	QString qs;
-	int i;
-  SANE_Status status;
-
-  mDeviceCnt = 0;
-  status=sane_get_devices(&mpDeviceList,local_only ? SANE_TRUE:SANE_FALSE);
-	if(status==SANE_STATUS_GOOD)
-	{
-		//devices succesfully queried
-    for (i = 0; mpDeviceList[i] != 0L; i++)
- 	  {
-			mDeviceCnt += 1;
-    }
-    return true;
-	}
-  mSaneStatus = status;
-  return false;
 }
 
 
@@ -352,77 +530,6 @@ bool QScanner::reconnect()
          }
 
    return true;
-   }
-
-
-bool QScanner::openDevice()
-   {
-   QScanner::msAuthorizationCancelled = false;
-         SANE_Status status;
-   mOptionNumber = -1;
-   mOptionByName.clear ();
-   //if device already open or no device name chosen return
-   if(mOpenOk==true) return true;
-   if(mDeviceName.isEmpty())
-      {
-      mSaneStatus = SANE_STATUS_INVAL;
-      return false;
-      }
-   status = do_sane_open(mDeviceName.toLatin1(), &mDeviceHandle);
-   if(status == SANE_STATUS_GOOD)
-      {
-      mOpenOk = true;
-      mOptionNumber = optionCount();
-      findOptions ();
-      mDefaults = settings ();
-      return true;
-      }
-   mSaneStatus = status;
-         mOpenOk = false;
-   return false;
-   }
-
-
-/**  */
-void QScanner::setDeviceName(SANE_String_Const dev_name)
-{
-	mDeviceName = dev_name;
-  for(int i=0;i<mDeviceCnt;i++)
-  {
-	  if(QString(mpDeviceList[i]->name) == mDeviceName)
-    {
-      mDeviceVendor = mpDeviceList[i]->vendor;
-      mDeviceType = mpDeviceList[i]->type;
-      mDeviceModel = mpDeviceList[i]->model;
-      break;
-    }
-  }
-}
-/**  */
-bool QScanner::isOpen()
-{
-	return mOpenOk;
-}
-
-
-/**  */
-int QScanner::optionCount()
-   {
-   SANE_Int count;
-
-   if(mOpenOk != true) return -1;
-   if(mOptionNumber > -1)
-      return mOptionNumber;
-   SANE_Status status;
-
-   status = do_sane_control_option (mDeviceHandle,0,SANE_ACTION_GET_VALUE,&count,0);
-//      status = do_sane_control_option(mDeviceHandle,0,SANE_ACTION_GET_VALUE,&count,0);
-   if(status == SANE_STATUS_GOOD)
-      {
-      mOptionNumber = count;
-      return int(count);
-      }
-   return -1;
    }
 
 
@@ -687,53 +794,6 @@ int QScanner::getBryOption ()
    {
    return findOption (SANE_NAME_SCAN_BR_Y);
    }
-/**  */
-void QScanner::exitScanner()
-   {
-   if(mOpenOk)
-      {
-      do_sane_close(mDeviceHandle);
-//    mDeviceHandle = 0;
-      mOpenOk       = false;
-      }
-   if(mInitOk)
-      {
-      sane_exit();
-      mInitOk     = false;
-      mpDeviceList = 0;
-      }
-   }
-
-
-/**  */
-int QScanner::deviceCount()
-{
-	return mDeviceCnt;
-}
-/**  */
-SANE_String_Const QScanner::name(int num)
-{
-    if(!mpDeviceList) return 0L;
-	return (SANE_String) mpDeviceList[num]->name;
-}
-/**  */
-SANE_String_Const QScanner::vendor(int num)
-{
-    if(!mpDeviceList) return 0L;
-	return (SANE_String) mpDeviceList[num]->vendor;
-}
-/**  */
-SANE_String_Const QScanner::model(int num)
-{
-    if(!mpDeviceList) return 0L;
-	return (SANE_String) mpDeviceList[num]->model;
-}
-/**  */
-SANE_String_Const QScanner::type(int num)
-{
-    if(!mpDeviceList) return 0L;
-	return (SANE_String) mpDeviceList[num]->type;
-}
 /**Return the index of the last item in the specified group
   *or -1 if an error occurs
 */
@@ -1171,21 +1231,6 @@ int QScanner::yResolutionDpi()
   return val;
 }
 /**  */
-void QScanner::close()
-{
-  if(mOpenOk)
-	{
-		if(mDeviceHandle) do_sane_close(mDeviceHandle);
-		mOpenOk = false;
-    mOptionNumber = -1;
-	}
-}
-/**  */
-bool QScanner::cancelled()
-{
-  return mCancelled;
-}
-/**  */
 void QScanner::setOptionsByName(QMap <QString,QString> omap,
                                 bool allowTransport)
 {
@@ -1344,30 +1389,6 @@ void QScanner::reloadOptions (void)
 }
 
 
-/**Returns the name of the selected device.
-  */
-QString QScanner::name()
-{
-  return mDeviceName;
-}
-/**Returns the name of the selected device.
-  */
-QString QScanner::vendor()
-{
-  return mDeviceVendor;
-}
-/**Returns the name of the selected device.
-  */
-QString QScanner::type()
-{
-  return mDeviceType;
-}
-/**Returns the name of the selected device.
-  */
-QString QScanner::model()
-{
-  return mDeviceModel;
-}
 /**Appends the currently active and settable options to a QDomElement
 */
 void QScanner::settingsDomElement(QDomDocument doc,QDomElement domel)
@@ -1435,12 +1456,6 @@ void QScanner::settingsDomElement(QDomDocument doc,QDomElement domel)
     }
   }
 }
-/**  */
-SANE_Status QScanner::saneStatus()
-{
-  return mSaneStatus;
-}
-
 void QScanner::qis_authorization(SANE_String_Const resource,
                        SANE_Char username[SANE_MAX_USERNAME_LEN],
                        SANE_Char password[SANE_MAX_PASSWORD_LEN])
@@ -1626,30 +1641,6 @@ void QScanner::qis_authorization(SANE_String_Const resource,
   string_username = QString();
   if (pd) delete pd;
 }
-/** No descriptions */
-QString QScanner::deviceSettingsName()
-{
-  QString qs;
-  qs = vendor() + model();
-  return qs;
-}
-/** No descriptions */
-void QScanner::setVendor(QString vendor)
-{
-  mDeviceVendor = vendor;
-}
-/** No descriptions */
-void QScanner::setModel(QString model)
-{
-  mDeviceModel = model;
-}
-/** No descriptions */
-void QScanner::setType(QString type)
-{
-  mDeviceType = type;
-}
-
-
 bool QScanner::useAdf (void)
 {
    return mOptionSource != -1
@@ -2081,15 +2072,6 @@ int QScanner::findOption (const char *opt, bool settable)
 
 void QScanner::findOptions (void)
 {
-/* print all options
-    int i;
-    const SANE_Option_Descriptor *option_desc;
-    for(i = 1;i<mOptionNumber;i++)
-    {
-        option_desc=do_sane_get_option_descriptor(mDeviceHandle,i);
-        qDebug () << option_desc->name;
-    }
-*/
   mOptionSource = findOption (SANE_NAME_SCAN_SOURCE);
   mOptionDuplex = findOptionOfType ("duplex", SANE_TYPE_STRING);
   mOptionXRes = findOption (SANE_NAME_SCAN_X_RESOLUTION);
