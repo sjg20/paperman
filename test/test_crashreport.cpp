@@ -109,7 +109,8 @@ static QByteArray crash(const char *how)
       return QByteArray();
    }
    QFile file(reports[0]);
-   file.open(QIODevice::ReadOnly);
+   if (!file.open(QIODevice::ReadOnly))
+      return QByteArray();
    QByteArray text = file.readAll();
 
 #ifdef Q_OS_WIN
@@ -202,7 +203,8 @@ static QString fakeReport(const QString &dir, const QString &stem,
    QFile file(path);
    QDateTime when = QDateTime::currentDateTime().addSecs(-age_secs);
 
-   file.open(QIODevice::WriteOnly);
+   if (!file.open(QIODevice::WriteOnly))
+      return QString();
    file.write("Paperman crash report\nprogram: paperman test\n" +
               stem.toUtf8() + "\n");
    file.flush();
@@ -211,8 +213,8 @@ static QString fakeReport(const QString &dir, const QString &stem,
    if (dump) {
       QFile dfile(dir + "/" + stem + ".dmp");
 
-      dfile.open(QIODevice::WriteOnly);
-      dfile.write(QByteArray(2048, 'D'));
+      if (dfile.open(QIODevice::WriteOnly))
+         dfile.write(QByteArray(2048, 'D'));
    }
    return path;
 }

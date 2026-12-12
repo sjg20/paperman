@@ -211,24 +211,24 @@ void TestSearchServer::createTestFiles(const QString& path)
 
     // Create some test files
     QFile file1(path + "/test-document.max");
-    file1.open(QIODevice::WriteOnly);
+    QVERIFY(file1.open(QIODevice::WriteOnly));
     file1.write("test content");
     file1.close();
 
     QFile file2(path + "/invoice-2024.pdf");
-    file2.open(QIODevice::WriteOnly);
+    QVERIFY(file2.open(QIODevice::WriteOnly));
     file2.write("invoice content");
     file2.close();
 
     QFile file3(path + "/photo.jpg");
-    file3.open(QIODevice::WriteOnly);
+    QVERIFY(file3.open(QIODevice::WriteOnly));
     file3.write("photo data");
     file3.close();
 
     // Create subdirectory with files
     dir.mkpath(path + "/archive");
     QFile file4(path + "/archive/old-doc.max");
-    file4.open(QIODevice::WriteOnly);
+    QVERIFY(file4.open(QIODevice::WriteOnly));
     file4.write("old content");
     file4.close();
 }
@@ -1674,12 +1674,12 @@ void TestSearchServer::testSearchWithRepo()
 
     // Create different test files in each repository
     QFile file1(tmpDir1.path() + "/repo1-file.max");
-    file1.open(QIODevice::WriteOnly);
+    QVERIFY(file1.open(QIODevice::WriteOnly));
     file1.write("repo1 content");
     file1.close();
 
     QFile file2(tmpDir2.path() + "/repo2-file.max");
-    file2.open(QIODevice::WriteOnly);
+    QVERIFY(file2.open(QIODevice::WriteOnly));
     file2.write("repo2 content");
     file2.close();
 
@@ -1723,7 +1723,7 @@ void TestSearchServer::testFileEndpoint()
     // Create a test file with known content
     QString testContent = "This is test file content for the file endpoint test.";
     QFile testFile(tmpDir.path() + "/test-file.pdf");
-    testFile.open(QIODevice::WriteOnly);
+    QVERIFY(testFile.open(QIODevice::WriteOnly));
     testFile.write(testContent.toUtf8());
     testFile.close();
 

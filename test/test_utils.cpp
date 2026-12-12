@@ -197,7 +197,7 @@ void TestUtils::compare_trees(TreeItem *node1, TreeItem *node2)
 void TestUtils::touch(const QString& dirpath, QString fname)
 {
    QFile file(dirpath + "/" + fname);
-   file.open(QIODevice::WriteOnly);
+   QVERIFY(file.open(QIODevice::WriteOnly));
 }
 
 void TestUtils::createDirStructure(QTemporaryDir& tmp)

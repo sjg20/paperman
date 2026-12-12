@@ -24,15 +24,14 @@ public:
    void write(const QByteArray &content)
    {
       QFile f(_path);
-      f.open(QIODevice::WriteOnly | QIODevice::Truncate);
+      QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
       f.write(content);
    }
 
    QByteArray read() const
    {
       QFile f(_path);
-      f.open(QIODevice::ReadOnly);
-      return f.readAll();
+      return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
    }
 
    QString path() const { return _path; }
