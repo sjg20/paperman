@@ -1219,31 +1219,32 @@ void Desk::arrangeBy (int type)
     * that. This proceeds until we have added all files to our list.
     */
    resetPos ();
-    std::list<File *>::iterator iter = todo.begin();
    while (todo.size ())
       {
       // First add any files which are before the current x and y position
-      iter = todo.begin ();
-      while (iter != todo.end())
+      for (auto iter = todo.begin (); iter != todo.end (); )
          {
-         f = *iter++;
+         f = *iter;
          if (_pos.y () >= f->pos ().y () && _pos.x () > f->pos ().x ())
             {
             f->setOrder (order++);
             iter = todo.erase (iter);
             }
+         else
+            ++iter;
          }
 
       // Now add any files which are before the current y position
-      iter = todo.begin ();
-      while (iter != todo.end())
+      for (auto iter = todo.begin (); iter != todo.end (); )
          {
-          f = *iter++;
+         f = *iter;
          if (_pos.y () >= f->pos ().y ())
             {
             f->setOrder (order++);
             iter = todo.erase (iter);
             }
+         else
+            ++iter;
          }
 
       // Skip to the next position

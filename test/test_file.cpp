@@ -23,6 +23,7 @@
 #include "filepdf.h"
 #include "imageadjust.h"
 #include "iostats.h"
+#include "mainwidget.h"
 #include "ocrpage.h"
 #include "pagecover.h"
 
@@ -1544,6 +1545,61 @@ void TestFile::testDeskSkipsDotFiles()
    QVERIFY(!desk.findFile(".paperindex", pos));
    QVERIFY(!desk.findFile(".hidden.max", pos));
    QCOMPARE(desk.fileCount(), 1);
+}
+
+/* the names of the stacks on a desk in the order they sit, along each row
+   and then down */
+static QStringList deskOrder(Desk &desk)
+{
+   QList<File *> files = desk.files();
+
+   std::sort(files.begin(), files.end(), [](File *a, File *b) {
+      return a->pos().y() != b->pos().y() ? a->pos().y() < b->pos().y()
+                                          : a->pos().x() < b->pos().x();
+   });
+
+   QStringList names;
+
+   for (File *f : files)
+      names << f->filename();
+   return names;
+}
+
+void TestFile::testArrangeBy()
+{
+   QTemporaryDir tmp;
+   QVERIFY(tmp.isValid());
+   const QString dir = tmp.path() + "/";
+   const QDateTime now = QDateTime::currentDateTime();
+
+   // three stacks whose order by name and by date differ
+   struct { const char *from, *to; int age; } stacks[] = {
+      {"testfile.max", "a.max", 2},
+      {"testpdf.pdf", "b.pdf", 1},
+      {"greyscale_gradient.jpg", "c.jpg", 3},
+   };
+
+   for (const auto &st : stacks) {
+      QString path = copyFixture(st.from, tmp.path());
+
+      QVERIFY(!path.isEmpty());
+      QVERIFY(QFile::rename(path, dir + st.to));
+
+      QFile file(dir + st.to);
+
+      QVERIFY(file.open(QIODevice::ReadWrite));
+      QVERIFY(file.setFileTime(now.addDays(-st.age),
+                               QFileDevice::FileModificationTime));
+   }
+
+   Desk desk(dir, dir);
+
+   desk.addMatches(dir, {"a.max", "b.pdf", "c.jpg"}, nullptr);
+   QCOMPARE(desk.fileCount(), 3);
+   desk.arrangeBy(Mainwidget::byName);
+   QCOMPARE(deskOrder(desk), QStringList({"a.max", "b.pdf", "c.jpg"}));
+   desk.arrangeBy(Mainwidget::byDate);
+   QCOMPARE(deskOrder(desk), QStringList({"c.jpg", "a.max", "b.pdf"}));
 }
 
 void TestFile::testTextOfPage()
