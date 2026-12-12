@@ -182,9 +182,10 @@ public:
                            its depth)
       \param bpp           bits per pixel of the source image
       \param out_page_num  zero-based page number, used to name the page
+      \param dpi           dots per inch across and down, empty if not known
       \returns error, or NULL if none */
    err_info *addImageAsPage (File *fnew, QImage &image, int bpp,
-                             int out_page_num);
+                             int out_page_num, const QSize &dpi = QSize ());
 
    /** work out the reading order for unfolding a saddle-stitched booklet
 
@@ -342,6 +343,13 @@ public:
       \returns error, or NULL if ok; a file type which cannot keep it
                returns an error */
    virtual err_info *getPageOcr (int pagenum, OcrPage &page);
+
+   /** get the resolution a page was scanned at, in dots per inch, across
+       and down as the page is stored
+
+      \returns error, or NULL if ok; a file type which does not record it
+               returns an error */
+   virtual err_info *getDpi (int pagenum, QSize &dpi);
 
    /** the text of a page, however the file keeps it: the words which OCR
        read from it, or else the text the file itself has for it, such as
