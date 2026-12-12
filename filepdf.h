@@ -89,10 +89,16 @@ public:
 
    err_info *getPageText (int pagenum, QString &str) override;
 
+   /** a PDF which Paperman made gives the words kept with the page;
+       any other cannot keep them, so as to leave other PDFs alone */
+   err_info *getPageOcr (int pagenum, OcrPage &page) override;
+
    /** adds the words as an invisible layer of text on the page, so the
-       PDF can be searched; they cannot be read back as words, only as
-       the page's text, and the change is written by flush() */
+       PDF can be searched, and keeps them with the page; the change is
+       written by flush() or flushOcr() */
    err_info *putPageOcr (int pagenum, const OcrPage &page) override;
+
+   err_info *flushOcr (void) override;
 
    int getSize (void) override;
 
@@ -157,4 +163,5 @@ private:
 
    Pdfio *_pdfio;
    int _released_pages;  //!< page count remembered across release()
+   bool _ocr_unsaved = false;  //!< true if words are not yet written
    };
