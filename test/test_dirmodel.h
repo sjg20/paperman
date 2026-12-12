@@ -33,6 +33,9 @@ private slots:
    //! Typing reads a year folder once, and writes nothing if it is the same
    void testFindFoldersReadsOnce();
 
+   //! a month's folder which is there is not offered, matching or not
+   void testFindFoldersMadeNotMatched();
+
    //! refresh() must not lose the directory's existing subdirectories
    void testRefreshKeepsSubdirs();
 

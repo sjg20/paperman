@@ -242,6 +242,29 @@ void TestDirmodel::testFindFoldersNewMonth()
            + last.toString("MMM").toLower().left(3)));
 }
 
+void TestDirmodel::testFindFoldersMadeNotMatched()
+{
+   Dirmodel *model = setupModel();
+   QString main_path = _tempDir->path() + "/main";
+   QModelIndex main = model->index(main_path);
+   QDate date = QDate::currentDate();
+   QDate last = date.addMonths(-1);
+   QStringList missing;
+
+   QVERIFY(QDir(main_path).mkpath("bills/" + monthFolder(last)));
+   QVERIFY(QDir(main_path).mkpath("bills/" + monthFolder(date)));
+   model->buildCache(main, nullptr);
+
+   /* typing last month's name finds its folder, which suggests this
+      month's, but that is there already, so is not offered */
+   QStringList found = model->findFolders(
+      last.toString("MMM").toLower().left(3), main_path, main, missing,
+      nullptr);
+
+   QVERIFY(found.contains("bills/" + monthFolder(last)));
+   QCOMPARE(missing, QStringList());
+}
+
 void TestDirmodel::testFindFoldersReadsOnce()
 {
    Dirmodel *model = setupModel();
