@@ -156,6 +156,22 @@ Blank pages
    leave it out if it is the back of a sheet, or leave it out wherever it
    is.
 
+.. _scan-pdf:
+
+PDF or .max
+-----------
+
+A new scan is kept as a PDF, which any other program can open. Paperman
+makes it as a .max file while the pages arrive, so that they can be
+shown as they come, and turns it into a PDF of the same name once the
+scan is over and any blank pages are dealt with. Each page of the PDF is
+the size of the paper, and the text read from its pages is added to it,
+so that it can be searched in other programs too.
+
+To keep scans as Paperman's own .max files instead, untick **Keep new
+scans as PDF files** on the Scan tab of **File > Options**. A scan into a
+folder on a server stays a .max file.
+
 Scanning with a camera
 ----------------------
 

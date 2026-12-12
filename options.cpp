@@ -32,6 +32,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include "options.h"
 #include "assistant.h"
 #include "crashdialog.h"
+#include "scanformat.h"
 #include "updatecheck.h"
 
 #include <qvariant.h>
@@ -104,6 +105,7 @@ void Options::init()
    int stack_val = xmlConfig->intValue("SCAN_STACK_COUNT");
 
    jpeg->setChecked (xmlConfig->boolValue ("SCAN_USE_JPEG"));
+   scanAsPdf->setChecked (ScanFormat::pdf ());
    readText->setChecked (OcrReader::enabled ());
    keepActivity->setChecked (ActivityLog::kept ());
 
@@ -171,6 +173,7 @@ void Options::init()
 void Options::ok_clicked()
 {
    xmlConfig->setBoolValue("SCAN_USE_JPEG" ,jpeg->isChecked ());
+   ScanFormat::setPdf (scanAsPdf->isChecked ());
    OcrReader::setEnabled (readText->isChecked ());
    ActivityLog::setKept (keepActivity->isChecked ());
    OcrReader::setWorkersSetting (readWorkers->value ());
