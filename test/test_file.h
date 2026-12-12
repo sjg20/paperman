@@ -224,7 +224,7 @@ private slots:
    //! A page's text is its words, or else what the file itself has
    void testTextOfPage();
 
-   //! Stacks are arranged by name or date
+   //! Stacks are arranged by name, date or size
    void testArrangeBy();
 
    //! what OCR read from a page stays with it through each page operation

@@ -224,8 +224,8 @@ book (see `Cropping`_).
   Ctrl+Space adds that stack to those selected, or takes it away. The
   preview stays with what is selected, since that is what a menu item
   or a shortcut works on.
-- **Tools > Arrange** lines the stacks up by name or by date, or leaves
-  them where you put them.
+- **Tools > Arrange** lines the stacks up by name, by date or by size,
+  smallest first, or leaves them where you put them.
 - Double-click a stack to open it in the page view.
 
 Anything done to stacks can be undone with **Edit > Undo** (Ctrl+Z).

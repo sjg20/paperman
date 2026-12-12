@@ -1249,6 +1249,12 @@ void Mainwindow::on_actionByName_triggered(bool)
 }
 
 
+void Mainwindow::on_actionBySize_triggered(bool)
+{
+    _main->arrangeBy (Mainwidget::bySize);
+}
+
+
 void Mainwindow::on_actionResize_all_triggered(bool)
 {
     _main->resizeAll ();

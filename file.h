@@ -757,7 +757,11 @@ eturns error, or NULL if ok */
 
    QPoint &pos (void);
 
-   int size (void ) { return _size; }
+   //! the size of the file in bytes, as last noted by setSize()
+   qint64 size (void ) const { return _size; }
+
+   //! notes the size of the file, for arranging by size
+   void setSize (qint64 size) { _size = size; }
 
    QString pathname (void);
 
@@ -954,7 +958,7 @@ protected:
    QPoint _pos;         //!< current position on desktop
    int _pagenum;        //!< current page visible
 //   int _pagecount;      //!< number of pages
-   int _size;       //!< file size
+   qint64 _size;    //!< file size
    /** the preview image for this file, made when first wanted: under
        Qt 5 a QPixmap cannot even be made empty on a thread other than
        the main one without a GUI application, which the server lacks,
