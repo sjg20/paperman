@@ -1291,7 +1291,8 @@ err_info *File::changeCover (int pagenum,
    }
 
 
-err_info *File::addPageJpeg (const QByteArray &, int, int, bool)
+err_info *File::addPageJpeg (const QByteArray &, int, int, bool,
+                             const QSize &)
    {
    return not_impl ();
    }

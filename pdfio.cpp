@@ -188,6 +188,46 @@ static inline void set_crop_box (PdfPage &page, const QRectF &box)
 #endif
 
 
+/* the size of a page, in points, for an image of the given size in pixels
+   at the given resolution, or an empty size if that is not known */
+static QSizeF page_points (int width, int height, const QSize &dpi)
+   {
+   if (dpi.width () <= 0 || dpi.height () <= 0)
+      return QSizeF ();
+   return QSizeF (width * 72.0 / dpi.width (), height * 72.0 / dpi.height ());
+   }
+
+
+/* the resolution of a page's image as stored: one turned as it was stored
+   has it the other way about */
+static QSize page_dpi (const Filepage *mp)
+   {
+   bool turned = mp->_rotate == 90 || mp->_rotate == 270;
+
+   return turned ? QSize (mp->_dpi_y, mp->_dpi_x)
+                 : QSize (mp->_dpi_x, mp->_dpi_y);
+   }
+
+
+//! make a page of the size given in points, or A4 if it is empty
+#ifdef PODOFO_1X
+static PdfPage &create_page (PdfMemDocument &doc, const QSizeF &size)
+   {
+   if (size.isEmpty ())
+      return create_a4_page (doc);
+   return doc.GetPages ().CreatePage (Rect (0, 0, size.width (),
+                                            size.height ()));
+   }
+#else
+static PdfPage *create_page (PdfMemDocument *doc, const QSizeF &size)
+   {
+   return doc->CreatePage (size.isEmpty ()
+         ? PdfPage::CreateStandardPageSize (ePdfPageSize_A4)
+         : PdfRect (0, 0, size.width (), size.height ()));
+   }
+#endif
+
+
 /* The catalog's /PieceInfo is where a PDF keeps data private to a program:
    a dictionary for each, under its name, holding when it last changed and
    the data itself. Paperman's holds the stack's properties as text */
@@ -493,8 +533,9 @@ err_info *Pdfio::addPage (const Filepage *mp)
    mytry
       {
       Q_ASSERT (_doc);
+      QSizeF size = page_points (mp->_width, mp->_height, page_dpi (mp));
 #ifdef PODOFO_1X
-      PdfPage &page = create_a4_page (*_doc);
+      PdfPage &page = create_page (*_doc, size);
 
       QImage imthumb;
       QByteArray ba = mp->getThumbnailRaw (false, imthumb, false);
@@ -516,7 +557,7 @@ err_info *Pdfio::addPage (const Filepage *mp)
       PdfPage *page;
       PdfPainter painter;
 
-      page = _doc->CreatePage (PdfPage::CreateStandardPageSize (ePdfPageSize_A4));
+      page = create_page (_doc, size);
       if (!page)
          PODOFO_RAISE_ERROR (ePdfError_InvalidHandle);
 
@@ -591,13 +632,14 @@ err_info *Pdfio::addPage (const Filepage *mp)
 
 
 err_info *Pdfio::addPageJpeg(const QByteArray &jpegData, int width, int height,
-                             bool colour)
+                             bool colour, const QSize &dpi)
    {
    mytry
       {
       Q_ASSERT (_doc);
+      QSizeF size = page_points (width, height, dpi);
 #ifdef PODOFO_1X
-      PdfPage &page = create_a4_page (*_doc);
+      PdfPage &page = create_page (*_doc, size);
       std::unique_ptr<PdfImage> image = _doc->CreateImage ();
       PdfImageInfo info;
 
@@ -615,7 +657,7 @@ err_info *Pdfio::addPageJpeg(const QByteArray &jpegData, int width, int height,
       PdfPage *page;
       PdfPainter painter;
 
-      page = _doc->CreatePage (PdfPage::CreateStandardPageSize (ePdfPageSize_A4));
+      page = create_page (_doc, size);
       if (!page)
          PODOFO_RAISE_ERROR (ePdfError_InvalidHandle);
 

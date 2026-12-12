@@ -80,19 +80,25 @@ public :
 
    err_info *create (void);
 
+   /** add a page holding a page's image, with a thumbnail
+
+      The page is the size of the image at the resolution it was scanned
+      at, or A4 if that is not known, with the image scaled to fill it */
    err_info *addPage (const Filepage *mp);
 
    /** add a single page containing a pre-encoded JPEG image
     *
-    *  The image is scaled to fill an A4 page (preserving aspect ratio).
-    *  No thumbnail is created.
+    *  The page is the size of the image at the resolution given, or A4 if
+    *  that is not known, with the image scaled to fill it (preserving
+    *  aspect ratio). No thumbnail is created.
     *
     *  @param jpegData   JPEG-compressed image bytes
     *  @param width      image width in pixels
     *  @param height     image height in pixels
-    *  @param colour     true for RGB, false for greyscale */
+    *  @param colour     true for RGB, false for greyscale
+    *  @param dpi        dots per inch across and down, empty if not known */
    err_info *addPageJpeg(const QByteArray &jpegData, int width, int height,
-                         bool colour);
+                         bool colour, const QSize &dpi = QSize ());
 
    err_info *open (void);
 
