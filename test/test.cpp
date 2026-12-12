@@ -40,11 +40,13 @@
 #include "test_crashreport.h"
 #include "test_assistant.h"
 #include "test_sliderbox.h"
+#include "test_scanstatus.h"
 
 //QTEST_MAIN(TestPaperman)
 
 static TestUtils TEST_UTILS("utils");
 static TestSliderBox TEST_SLIDERBOX("sliderbox");
+static TestScanStatus TEST_SCANSTATUS("scanstatus");
 static TestImagetrim TEST_IMAGETRIM("imagetrim");
 static TestPagecover TEST_PAGECOVER("pagecover");
 static TestDocfacts TEST_DOCFACTS("docfacts");
