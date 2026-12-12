@@ -115,6 +115,7 @@ void TestQscanner::testOptionInfo()
    QCOMPARE (QString (scanner.getOptionName (0)), QString ());
    QCOMPARE (scanner.getOptionType (0), SANE_TYPE_INT);
    QVERIFY (!scanner.isOptionSettable (0));
+   QCOMPARE (scanner.saneWordValue (0), scanner.optionCount ());
 
    // a string limited to a list
    int source = scanner.findOption (SANE_NAME_SCAN_SOURCE);
@@ -122,11 +123,17 @@ void TestQscanner::testOptionInfo()
    QVERIFY (source > 0);
    QCOMPARE (scanner.getOptionType (source), SANE_TYPE_STRING);
    QCOMPARE (scanner.getConstraintType (source), SANE_CONSTRAINT_STRING_LIST);
+   QCOMPARE (scanner.getStringList (source),
+             QStringList ({"ADF Front", "ADF Back", "ADF Duplex"}));
+   QCOMPARE (scanner.saneStringValue (source), QString ("ADF Front"));
    QCOMPARE (scanner.optionValueSize (source), int (sizeof ("ADF Duplex")));
    QCOMPARE (scanner.getOptionTitle (source),
              QString (SANE_TITLE_SCAN_SOURCE));
    QCOMPARE (scanner.getOptionDescription (source),
              QString (SANE_DESC_SCAN_SOURCE));
+   QVERIFY (scanner.saneWordList (source).isEmpty ());
+   QCOMPARE (scanner.getRangeMin (source), INT_MIN);
+   QCOMPARE (scanner.saneWordValue (source), INT_MIN);
 
    // a whole number limited to a range
    int res = scanner.findOption (SANE_NAME_SCAN_RESOLUTION);
@@ -135,6 +142,13 @@ void TestQscanner::testOptionInfo()
    QCOMPARE (scanner.getOptionType (res), SANE_TYPE_INT);
    QCOMPARE (scanner.getConstraintType (res), SANE_CONSTRAINT_RANGE);
    QCOMPARE (scanner.getUnit (res), SANE_UNIT_DPI);
+   QCOMPARE (scanner.getRangeMin (res), 50);
+   QCOMPARE (scanner.getRangeMax (res), 600);
+   QCOMPARE (scanner.getRangeQuant (res), 1);
+   QCOMPARE (scanner.saneWordValue (res), 300);
+   QVERIFY (scanner.saneWordArray (res).isEmpty ());
+   QVERIFY (scanner.saneStringValue (res).isNull ());
+   QVERIFY (scanner.getStringList (res).isEmpty ());
    QVERIFY (scanner.isOptionActive (res));
    QVERIFY (scanner.isOptionSettable (res));
 
@@ -144,6 +158,7 @@ void TestQscanner::testOptionInfo()
    QVERIFY (email > 0);
    QCOMPARE (scanner.getOptionType (email), SANE_TYPE_BOOL);
    QVERIFY (!scanner.isOptionSettable (email));
+   QCOMPARE (scanner.saneWordValue (email), 0);
 
    // an option which is not there
    int none = scanner.optionCount () + 10;
@@ -151,10 +166,12 @@ void TestQscanner::testOptionInfo()
    QVERIFY (!scanner.getOptionName (none));
    QCOMPARE (scanner.getOptionType (none), SANE_TYPE_GROUP);
    QVERIFY (!scanner.isOptionActive (none));
+   QCOMPARE (scanner.getRangeMax (none), INT_MIN);
    QCOMPARE (scanner.optionValueSize (none), -1);
 
    scanner.close ();
    QVERIFY (!scanner.getOptionName (source));
+   QCOMPARE (scanner.saneWordValue (res), INT_MIN);
 }
 
 
