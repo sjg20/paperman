@@ -570,6 +570,54 @@ void TestDirmodel::testRemoteRepositoryExpandChild()
 }
 
 
+void TestDirmodel::testRemoteSubfolders()
+{
+   /* The server says which folders have folders in them, so one with
+      none shows no arrow to open it without being listed. A folder
+      whose name starts with a dot is not shown, so does not count */
+   QTemporaryDir serverDir;
+   QVERIFY(serverDir.isValid());
+   QString repoRoot = serverDir.path() + "/photos";
+   QVERIFY(QDir().mkpath(repoRoot + "/2025/a"));
+   QVERIFY(QDir().mkpath(repoRoot + "/2026/.hidden"));
+
+   const quint16 port = 9877;
+   SearchServer server(repoRoot, port);
+   QVERIFY(server.start());
+   QTest::qWait(100);
+
+   Dirmodel model;
+   QString err;
+   QVERIFY2(model.addRemoteRepository(
+                QUrl(QString("http://localhost:%1").arg(port)), &err),
+            qPrintable(err));
+
+   QModelIndex root = model.index(0, 0, QModelIndex());
+
+   QCOMPARE(model.rowCount(root), 1);    // the placeholder
+   QTRY_COMPARE(model.rowCount(root), 2);
+
+   QModelIndex full, empty;
+
+   for (int i = 0; i < 2; i++) {
+      QModelIndex ind = model.index(i, 0, root);
+
+      if (model.data(ind, Qt::DisplayRole).toString() == "2025")
+         full = ind;
+      else
+         empty = ind;
+   }
+   QVERIFY(full.isValid() && empty.isValid());
+   QVERIFY(model.hasChildren(full));
+   QVERIFY(model.canFetchMore(full));
+   QVERIFY(!model.hasChildren(empty));
+   QVERIFY(!model.canFetchMore(empty));
+   QCOMPARE(model.rowCount(empty), 0);
+
+   server.stop();
+}
+
+
 void TestDirmodel::testRemoteRepositoryExpandChildThroughProxy()
 {
    /* Same shape as testRemoteRepositoryExpandChild but every model

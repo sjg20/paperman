@@ -54,6 +54,9 @@ private slots:
    //! the Dirproxy the GUI uses, to catch any proxy-caching surprises.
    void testRemoteRepositoryExpandChildThroughProxy();
 
+   //! A folder on a server with no folders in it shows no arrow
+   void testRemoteSubfolders();
+
    //! The FilePathRole exposed for a remote root must match the key
    //! Dirmodel::backendForRoot uses (i.e. Diritem::dir()).  If they
    //! diverge, Desktopmodel::showDir can't find the backend and Desk

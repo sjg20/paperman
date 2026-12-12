@@ -399,7 +399,9 @@ void Dirmodel::populateNode(DirNode *node) const
       child->name      = entry.name;
       child->fullPath  = root->fullPath + "/" + entry.path;
       child->parent    = node;
-      child->populated = false;
+      /* one which the backend says has no folders in it is listed
+         already, so shows no arrow to open it */
+      child->populated = entry.subfolders == 0;
       child->row       = node->children.size();
       child->backend   = node->backend;
       child->repoName  = root->repoName;
@@ -487,7 +489,9 @@ void Dirmodel::onBrowseAsyncReady(quint64 token,
       child->name      = entry.name;
       child->fullPath  = root->fullPath + "/" + entry.path;
       child->parent    = node;
-      child->populated = false;
+      /* one which the backend says has no folders in it is listed
+         already, so shows no arrow to open it */
+      child->populated = entry.subfolders == 0;
       child->row       = node->children.size();
       child->backend   = node->backend;
       child->repoName  = root->repoName;
