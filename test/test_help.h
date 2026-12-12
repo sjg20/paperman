@@ -34,6 +34,9 @@ private slots:
    //! The Help button and F1 in a dialog open the topic it gives
    void testButton();
 
+   //! The Options dialog's Help opens the part for the tab shown
+   void testOptions();
+
    //! The Help menu opens the guide
    void testMenu();
 
