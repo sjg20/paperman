@@ -434,6 +434,14 @@ void OcrReader::fileGoing (File *file)
 
 void OcrReader::closeOwn ()
    {
+   if (_own)
+      {
+      err_info *err = _own->flushOcr ();
+
+      if (err)
+         qDebug () << "ocr: cannot write what was read in" << _own_path
+                   << ":" << err->errstr;
+      }
    delete _own;
    _own = nullptr;
    _own_path.clear ();
@@ -703,8 +711,19 @@ void OcrReader::noteRead ()
          busy |= stack.path == path;
       for (const Job &job : _jobs)
          busy |= job.path == path;
-      if (!busy)
-         emit stackRead (path, _kept.take (path));
+      if (busy)
+         continue;
+
+      // a file which holds the words until told is written now
+      QString where = path;
+      QPointer<File> file;
+      File *f = fileFor (where, file);
+      err_info *err = f ? f->flushOcr () : nullptr;
+
+      if (err)
+         qDebug () << "ocr: cannot write what was read in" << path << ":"
+                   << err->errstr;
+      emit stackRead (path, _kept.take (path));
       }
    }
 

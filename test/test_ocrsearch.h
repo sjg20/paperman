@@ -39,6 +39,9 @@ private slots:
    //! the background reader reads each page not yet read, once
    void testReaderReadsPages();
 
+   //! a PDF Paperman made is read and keeps its words; others are not
+   void testReaderPdf();
+
    //! a page which moves while it is read has its words stored with it
    void testReaderPageMoves();
 
