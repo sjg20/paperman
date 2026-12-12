@@ -142,7 +142,6 @@ HEADERS += desktopwidget.h \
    pagewidget.h \
    qscanner.h \
    qxmlconfig.h \
-   qsanestatusmessage.h \
    paperstack.h \
    err.h \
    mem.h \
@@ -233,7 +232,6 @@ SOURCES += desktopwidget.cpp \
    md5.c \
    qscanner.cpp \
    qxmlconfig.cpp \
-   qsanestatusmessage.cpp \
    paperstack.cpp \
    err.cpp \
    mem.cpp \
