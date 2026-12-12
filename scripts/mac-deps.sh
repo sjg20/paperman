@@ -1,7 +1,7 @@
 #!/bin/bash
 # Install what building Paperman on a Mac needs, for CI, and tell the
-# later steps where Qt is: QT_PREFIX goes in $GITHUB_ENV and Qt's bin
-# directory in $GITHUB_PATH
+# later steps where it is: QT_PREFIX and MAC_DEPS, where anything built
+# here goes, in $GITHUB_ENV, and Qt's bin directory in $GITHUB_PATH
 #
 #    scripts/mac-deps.sh [--tools]
 #
@@ -11,14 +11,21 @@
 #
 # Homebrew has made no packages for Intel Macs since September 2026, and
 # building Qt from source takes longer than a CI job may run. So on an
-# Intel Mac, Qt comes from qt.io through aqtinstall, and Homebrew builds
-# only the few small libraries the runner does not already have. Poppler's
-# tools are then those of the Poppler built for its Qt bindings, and there
-# is no pdftocairo or Ghostscript: the tests which need them skip.
+# Intel Mac, Qt comes from qt.io through aqtinstall. Homebrew builds
+# anything else from source too, updating whatever it depends on, which
+# for PoDoFo and OpenJPEG takes over an hour, so those two are built here
+# into MAC_DEPS, from the libraries the runner has. The workflows keep
+# MAC_DEPS in their cache, so they are built once for each version of
+# this script. Poppler's tools are then those of the Poppler built for
+# its Qt bindings, and there is no pdftocairo or Ghostscript: the tests
+# which need them skip.
 
 set -e
 
 qt_version=6.12.1
+podofo_version=1.1.3
+openjpeg_version=2.5.4
+deps=$HOME/macdeps
 tools=
 [ "$1" = --tools ] && tools=1
 
@@ -35,15 +42,43 @@ if [ "$(uname -m)" = arm64 ]; then
    brew install qt $libs ${tools:+poppler ghostscript}
    prefix=$(brew --prefix qt)
 else
-   # build only what is missing, as the runner's Homebrew knows it, rather
-   # than updating what is there, which is built from source too
+   # the runner has the rest, and these two need nothing it lacks
    export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_UPGRADE=1
-   brew install $libs
-   python3 -m pip install --break-system-packages -q aqtinstall==3.3.0
-   python3 -m aqt install-qt -O "$HOME/Qt" mac desktop $qt_version \
-      clang_64 -m qtscxml
+   brew install automake autoconf-archive
+
    prefix=$HOME/Qt/$qt_version/macos
+   if [ ! -d "$prefix" ]; then
+      python3 -m pip install --break-system-packages -q aqtinstall==3.3.0
+      python3 -m aqt install-qt -O "$HOME/Qt" mac desktop $qt_version \
+         clang_64 -m qtscxml
+   fi
+
+   # build a CMake project from a release on GitHub into $deps, once
+   #
+   # \param $1  its name
+   # \param $2  the URL of its source
+   # rest       its options
+   build () {
+      local name=$1 url=$2 src
+      shift 2
+
+      [ -f "$deps/.$name" ] && return
+      src=$(mktemp -d)
+      curl -sSL "$url" | tar xz -C "$src" --strip-components 1
+      cmake -S "$src" -B "$src/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+         -DCMAKE_INSTALL_PREFIX="$deps" -DCMAKE_INSTALL_NAME_DIR="$deps/lib" \
+         -DCMAKE_PREFIX_PATH="$(brew --prefix openssl@3);$(brew --prefix)" \
+         "$@"
+      ninja -C "$src/build" install
+      touch "$deps/.$name"
+   }
+
+   build openjpeg https://github.com/uclouvain/openjpeg/archive/refs/tags/v$openjpeg_version.tar.gz \
+      -DBUILD_CODEC=OFF -DBUILD_STATIC_LIBS=OFF
+   build podofo https://github.com/podofo/podofo/archive/refs/tags/$podofo_version.tar.gz \
+      -DPODOFO_BUILD_LIB_ONLY=TRUE
 fi
 
 echo "QT_PREFIX=$prefix" >> "$GITHUB_ENV"
+echo "MAC_DEPS=$deps" >> "$GITHUB_ENV"
 echo "$prefix/bin" >> "$GITHUB_PATH"
