@@ -59,7 +59,6 @@ mkdir report
 gcovr --root "$src" --object-directory "$build" \
     --gcov-ignore-parse-errors=all \
     --exclude "$src/test/" \
-    --exclude "$src/qi/" \
     --exclude '.*/moc_.*' --exclude '.*/qrc_.*' --exclude '.*/ui_.*' \
     --exclude-unreachable-branches \
     --html-title 'Paperman C++ test coverage' \

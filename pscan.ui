@@ -614,7 +614,7 @@ Use Alt-L to toggle US letter/legal</string>
         </layout>
        </item>
        <item>
-        <widget class="SliderSpin" name="bright" native="true">
+        <widget class="SliderBox" name="bright" native="true">
          <property name="minimumSize">
           <size>
            <width>210</width>
@@ -627,7 +627,7 @@ Use Alt-L to toggle US letter/legal</string>
         </widget>
        </item>
        <item>
-        <widget class="SliderSpin" name="contrast" native="true">
+        <widget class="SliderBox" name="contrast" native="true">
          <property name="minimumSize">
           <size>
            <width>210</width>
@@ -664,9 +664,9 @@ Use Alt-L to toggle US letter/legal</string>
  <layoutdefault spacing="2" margin="2"/>
  <customwidgets>
   <customwidget>
-   <class>SliderSpin</class>
+   <class>SliderBox</class>
    <extends>QWidget</extends>
-   <header>sliderspin.h</header>
+   <header>sliderbox.h</header>
   </customwidget>
   <customwidget>
    <class>Foldersel</class>
@@ -699,7 +699,6 @@ Use Alt-L to toggle US letter/legal</string>
  <includes>
   <include location="local">mainwidget.h</include>
   <include location="local">qscanner.h</include>
-  <include location="local">sliderspin.h</include>
  </includes>
  <resources/>
  <connections>

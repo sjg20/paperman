@@ -34,7 +34,7 @@ License: GPL-2
 #include "pageview.h"
 #include "paperstack.h"
 #include "pscan.h"
-#include "qxmlconfig.h"
+#include "xmlconfig.h"
 #include "test_fakescan.h"
 #include "test_video.h"
 
@@ -207,7 +207,7 @@ void TestVideo::testVideo ()
    Fakescan::setSideTime (900);
 
    if (!xmlConfig)
-      new QXmlConfig ();
+      new XmlConfig ();
    xmlConfig->setStringValue ("LAST_DEVICE", FAKESCAN_DEVICE);
 
    // the sheets are scanned both sides, and their blank backs left out

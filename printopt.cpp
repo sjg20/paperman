@@ -30,7 +30,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 
 #include "desktopmodel.h"
 #include "printopt.h"
-#include "qxmlconfig.h"
+#include "xmlconfig.h"
 
 
 #if QT_VERSION >= 0x040400

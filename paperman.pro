@@ -115,7 +115,7 @@ win32 {
     LIBS += -lsane -ldl
 }
 
-INCLUDEPATH += qi /usr/local/lib
+INCLUDEPATH += /usr/local/lib
 INCLUDEPATH += $$OCRINCPATH
 
 #LIBPATH += $$OCRLIBPATH
@@ -141,13 +141,13 @@ HEADERS += desktopwidget.h \
    measure.h \
    pagewidget.h \
    qscanner.h \
-   qxmlconfig.h \
-   qsanestatusmessage.h \
    paperstack.h \
    err.h \
    mem.h \
    op.h \
-   qi/sliderspin.h \
+   sliderbox.h \
+   scanstatus.h \
+   xmlconfig.h \
    desktopmodel.h \
    epeglite.h \
         options.h \
@@ -230,13 +230,13 @@ SOURCES += desktopwidget.cpp \
    pagewidget.cpp \
    md5.c \
    qscanner.cpp \
-   qxmlconfig.cpp \
-   qsanestatusmessage.cpp \
    paperstack.cpp \
    err.cpp \
    mem.cpp \
    op.cpp \
-   qi/sliderspin.cpp \
+   sliderbox.cpp \
+   scanstatus.cpp \
+   xmlconfig.cpp \
    desktopmodel.cpp \
    epeglite.cpp \
         options.cpp \
@@ -381,6 +381,9 @@ test {
       test/test_updatecheck.cpp \
       test/test_crashreport.cpp \
       test/test_assistant.cpp \
+      test/test_sliderbox.cpp \
+      test/test_scanstatus.cpp \
+      test/test_xmlconfig.cpp \
       test/test_async.cpp \
       test/test_traffic.cpp \
       test/remoteharness.cpp \
@@ -427,6 +430,9 @@ test {
       test/test_updatecheck.h \
       test/test_crashreport.h \
       test/test_assistant.h \
+      test/test_sliderbox.h \
+      test/test_scanstatus.h \
+      test/test_xmlconfig.h \
       test/test_async.h \
       test/test_traffic.h \
       test/remoteharness.h \

@@ -22,7 +22,7 @@
 #include "pscan.h"
 #include "qscanner.h"
 #include "devicesettings.h"
-#include "qxmlconfig.h"
+#include "xmlconfig.h"
 #include "scannerchooser.h"
 #include "utils.h"
 

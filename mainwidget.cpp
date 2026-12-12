@@ -52,13 +52,13 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include "qdir.h"
 #include "qmessagebox.h"
 #include "qpainter.h"
-#include "qsanestatusmessage.h"
 #include "scanneroptions.h"
 #include "papersizes.h"
 #include "qscanner.h"
 #include "scannerchooser.h"
+#include "scanstatus.h"
 #include "qtimer.h"
-#include "qxmlconfig.h"
+#include "xmlconfig.h"
 
 #include "desktopmodel.h"
 #include "desktopview.h"
@@ -80,7 +80,6 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include "camerapages.h"
 #include "camerascan.h"
 #include "ocrreader.h"
-#include "resource.h"
 #include "utils.h"
 #include "ui_printopt.h"
 
@@ -104,13 +103,18 @@ static void setConfigDefaults (void)
    xmlConfig->setIntValue ("SCAN_STACK_COUNT", 0);
    }
 
+/* the version of the format of the file of scan settings, which is written
+   into it; it has not changed since the file was first kept */
+static const char *const config_version = "0.3";
+
+
 Mainwidget::Mainwidget (QWidget *parent, const char *name)
       : QStackedWidget (parent)
    {
    setObjectName(name);
    if (!xmlConfig)
-      new QXmlConfig();
-   xmlConfig->setVersion(VERSION);
+      new XmlConfig ();
+   xmlConfig->setVersion(config_version);
    xmlConfig->setFilePath(QDir::homePath()+
                       "/.maxview/maxview_config.xml");
 
@@ -518,9 +522,6 @@ bool Mainwidget::ensureScanner (void)
       if (_scanner)
          {
          connectScanner ();
-
-         // not supported by Fujitsu backend? Our code doesn't handle it either
-         //_scanner->setIOMode (SANE_TRUE);
          }
       else
          {
@@ -1102,11 +1103,7 @@ void Mainwidget::slotScanComplete (SANE_Status status, const QString &msg, const
                               "for a misfeed, clear the paper path and "
                               "start the scan again", "", _scan_pages));
       else
-         {
-         QSaneStatusMessage fred (status, this, msg);
-
-         fred.exec ();
-         }
+         ScanStatus::show (this, status, msg);
       }
 
    progress (msg);

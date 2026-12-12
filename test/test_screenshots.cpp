@@ -45,7 +45,7 @@
 #include "printopt.h"
 #include "pagewidget.h"
 #include "pscan.h"
-#include "qxmlconfig.h"
+#include "xmlconfig.h"
 #include "fakescan/fakescan.h"
 #include "test_fakescan.h"
 #include "backendstats.h"
@@ -498,7 +498,7 @@ void TestScreenshots::testScanPanel ()
 
    // scan with the fake scanner, as if it were the one last used
    if (!xmlConfig)
-      new QXmlConfig ();
+      new XmlConfig ();
    xmlConfig->setStringValue ("LAST_DEVICE", FAKESCAN_DEVICE);
    Mainwidget::singleton ()->pscan ();
 

@@ -74,7 +74,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include "docfacts.h"
 #include "ui_pageattr.h"
 
-#include "qxmlconfig.h"
+#include "xmlconfig.h"
 
 
 /** we use pixmaps to speed up redraw, but don't use one if the size in any dimension is

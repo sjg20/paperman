@@ -1,4 +1,7 @@
 #include <QtTest/QtTest>
+#include <QCryptographicHash>
+#include <QMessageBox>
+#include <QScopeGuard>
 
 #include <sane/saneopts.h>
 
@@ -21,7 +24,7 @@
 #include <QTemporaryDir>
 #include "qscanner.h"
 #include "filemax.h"
-#include "qxmlconfig.h"
+#include "xmlconfig.h"
 #include "test_qscanner.h"
 #include "scansettings.h"
 #include "test_fakescan.h"
@@ -95,6 +98,429 @@ void TestQscanner::testOpen()
    QVERIFY (scanner.isOpen ());
    QCOMPARE (scanner.xResolutionDpi (), 300);
    QCOMPARE (scanner.yResolutionDpi (), 300);
+}
+
+
+void TestQscanner::testOptionInfo()
+{
+   if (!Fakescan::available ())
+      QSKIP ("the fake scanner is not built");
+
+   QScanner scanner;
+
+   // nothing is open, so there are no options to ask about
+   QVERIFY (!scanner.getOptionName (1));
+   QCOMPARE (scanner.getGroupCount (), 0);
+
+   scanner.setDeviceName (FAKESCAN_DEVICE);
+   QVERIFY (scanner.openDevice ());
+
+   // option 0 says how many there are, and has the empty name
+   QCOMPARE (QString (scanner.getOptionName (0)), QString ());
+   QCOMPARE (scanner.getOptionType (0), SANE_TYPE_INT);
+   QVERIFY (!scanner.isOptionSettable (0));
+   QCOMPARE (scanner.saneWordValue (0), scanner.optionCount ());
+
+   // the groups, counting from one
+   QCOMPARE (scanner.getGroupCount (), 5);
+   QCOMPARE (scanner.getGroupTitle (1), QString (SANE_TITLE_STANDARD));
+   QCOMPARE (scanner.getGroupTitle (2), QString (SANE_TITLE_GEOMETRY));
+   QCOMPARE (scanner.getGroupTitle (5), QString (SANE_TITLE_SENSORS));
+   QVERIFY (scanner.getGroupTitle (0).isNull ());
+   QVERIFY (scanner.getGroupTitle (6).isNull ());
+
+   // a string limited to a list
+   int source = scanner.findOption (SANE_NAME_SCAN_SOURCE);
+
+   QVERIFY (source > 0);
+   QCOMPARE (scanner.getOptionType (source), SANE_TYPE_STRING);
+   QCOMPARE (scanner.getConstraintType (source), SANE_CONSTRAINT_STRING_LIST);
+   QCOMPARE (scanner.getStringList (source),
+             QStringList ({"ADF Front", "ADF Back", "ADF Duplex"}));
+   QCOMPARE (scanner.saneStringValue (source), QString ("ADF Front"));
+   QCOMPARE (scanner.optionValueSize (source), int (sizeof ("ADF Duplex")));
+   QCOMPARE (scanner.getOptionTitle (source),
+             QString (SANE_TITLE_SCAN_SOURCE));
+   QCOMPARE (scanner.getOptionDescription (source),
+             QString (SANE_DESC_SCAN_SOURCE));
+   QVERIFY (scanner.saneWordList (source).isEmpty ());
+   QCOMPARE (scanner.getRangeMin (source), INT_MIN);
+   QCOMPARE (scanner.saneWordValue (source), INT_MIN);
+
+   // a whole number limited to a range
+   int res = scanner.findOption (SANE_NAME_SCAN_RESOLUTION);
+
+   QVERIFY (res > 0);
+   QCOMPARE (scanner.getOptionType (res), SANE_TYPE_INT);
+   QCOMPARE (scanner.getConstraintType (res), SANE_CONSTRAINT_RANGE);
+   QCOMPARE (scanner.getUnit (res), SANE_UNIT_DPI);
+   QCOMPARE (scanner.getRangeMin (res), 50);
+   QCOMPARE (scanner.getRangeMax (res), 600);
+   QCOMPARE (scanner.getRangeQuant (res), 1);
+   QCOMPARE (scanner.saneWordValue (res), 300);
+   QVERIFY (scanner.saneWordArray (res).isEmpty ());
+   QVERIFY (scanner.saneStringValue (res).isNull ());
+   QVERIFY (scanner.getStringList (res).isEmpty ());
+   QVERIFY (scanner.isOptionActive (res));
+   QVERIFY (scanner.isOptionSettable (res));
+
+   // the corners of the scan area
+   QCOMPARE (scanner.getTlxOption (), scanner.findOption (SANE_NAME_SCAN_TL_X));
+   QCOMPARE (scanner.getTlyOption (), scanner.findOption (SANE_NAME_SCAN_TL_Y));
+   QCOMPARE (scanner.getBrxOption (), scanner.findOption (SANE_NAME_SCAN_BR_X));
+   QCOMPARE (scanner.getBryOption (), scanner.findOption (SANE_NAME_SCAN_BR_Y));
+   QVERIFY (scanner.getBrxOption () > 0);
+   QCOMPARE (scanner.getOptionType (scanner.getBrxOption ()), SANE_TYPE_FIXED);
+   QCOMPARE (scanner.getUnit (scanner.getBrxOption ()), SANE_UNIT_MM);
+
+   // a sensor can be read but not set
+   int email = scanner.findOption (SANE_NAME_EMAIL, false);
+
+   QVERIFY (email > 0);
+   QCOMPARE (scanner.getOptionType (email), SANE_TYPE_BOOL);
+   QVERIFY (!scanner.isOptionSettable (email));
+   QCOMPARE (scanner.saneWordValue (email), 0);
+
+   // an option which is not there
+   int none = scanner.optionCount () + 10;
+
+   QVERIFY (!scanner.getOptionName (none));
+   QCOMPARE (scanner.getOptionType (none), SANE_TYPE_GROUP);
+   QVERIFY (!scanner.isOptionActive (none));
+   QCOMPARE (scanner.getRangeMax (none), INT_MIN);
+   QCOMPARE (scanner.optionValueSize (none), -1);
+
+   scanner.close ();
+   QVERIFY (!scanner.getOptionName (source));
+   QCOMPARE (scanner.saneWordValue (res), INT_MIN);
+}
+
+
+void TestQscanner::testDeviceList()
+{
+   if (!Fakescan::available ())
+      QSKIP ("the fake scanner is not built");
+
+   QScanner scanner;
+
+   QVERIFY (scanner.isInit ());
+   QVERIFY (!scanner.name (0));
+   QVERIFY (scanner.getDeviceList (true));
+
+   int found = -1;
+
+   for (int i = 0; i < scanner.deviceCount (); i++)
+      if (QString (scanner.name (i)) == FAKESCAN_DEVICE)
+         found = i;
+   QVERIFY (found != -1);
+   QCOMPARE (QString (scanner.vendor (found)), QString ("FUJITSU"));
+   QCOMPARE (QString (scanner.model (found)), QString ("fi-8170 (fake)"));
+   QCOMPARE (QString (scanner.type (found)), QString ("scanner"));
+   QVERIFY (!scanner.name (-1));
+   QVERIFY (!scanner.vendor (scanner.deviceCount ()));
+
+   // choosing it takes what the list says about it
+   scanner.setDeviceName (FAKESCAN_DEVICE);
+   QCOMPARE (scanner.name (), QString (FAKESCAN_DEVICE));
+   QCOMPARE (scanner.vendor (), QString ("FUJITSU"));
+   QCOMPARE (scanner.model (), QString ("fi-8170 (fake)"));
+   QCOMPARE (scanner.type (), QString ("scanner"));
+   QCOMPARE (scanner.deviceSettingsName (), QString ("FUJITSUfi-8170 (fake)"));
+
+   QVERIFY (!scanner.isOpen ());
+   QCOMPARE (scanner.optionCount (), -1);
+   QVERIFY (scanner.openDevice ());
+   QVERIFY (scanner.isOpen ());
+   QVERIFY (scanner.optionCount () > 10);
+   QVERIFY (scanner.openDevice ());
+
+   int count = scanner.optionCount ();
+
+   scanner.close ();
+   QVERIFY (!scanner.isOpen ());
+   QCOMPARE (scanner.optionCount (), -1);
+   QVERIFY (scanner.isInit ());
+
+   // it opens again, with the same options
+   QVERIFY (scanner.openDevice ());
+   QCOMPARE (scanner.optionCount (), count);
+   QVERIFY (scanner.findOption (SANE_NAME_SCAN_RESOLUTION) > 0);
+
+   // leaving SANE closes the device and forgets the list
+   scanner.exitScanner ();
+   QVERIFY (!scanner.isOpen ());
+   QVERIFY (!scanner.isInit ());
+   QCOMPARE (scanner.deviceCount (), 0);
+   QVERIFY (!scanner.name (found));
+   QVERIFY (!scanner.getDeviceList (true));
+
+   // a device with no name cannot be opened
+   QScanner other;
+
+   QVERIFY (!other.openDevice ());
+   QCOMPARE (other.saneStatus (), SANE_STATUS_INVAL);
+}
+
+
+void TestQscanner::testSetOption()
+{
+   if (!Fakescan::available ())
+      QSKIP ("the fake scanner is not built");
+
+   QScanner scanner;
+
+   scanner.setDeviceName (FAKESCAN_DEVICE);
+   QVERIFY (scanner.openDevice ());
+
+   // the fake has one resolution for both directions
+   int res = scanner.findOption (SANE_NAME_SCAN_RESOLUTION);
+   SANE_Word value = 200;
+
+   QVERIFY (res > 0);
+   QCOMPARE (scanner.setOption (res, &value), SANE_STATUS_GOOD);
+   QCOMPARE (scanner.xResolutionDpi (), 200);
+   QCOMPARE (scanner.yResolutionDpi (), 200);
+
+   // a value out of range is brought within it
+   QSignalSpy inexact (&scanner, &QScanner::signalInfoInexact);
+
+   value = 9999;
+   QCOMPARE (scanner.setOption (res, &value), SANE_STATUS_GOOD);
+   QCOMPARE (scanner.saneWordValue (res), 600);
+   value = 1;
+   QCOMPARE (scanner.setOption (res, &value), SANE_STATUS_GOOD);
+   QCOMPARE (scanner.saneWordValue (res), 50);
+   QCOMPARE (inexact.count (), 0);
+
+   // so is a fixed-point one
+   int brx = scanner.getBrxOption ();
+
+   value = SANE_FIX (-5);
+   QCOMPARE (scanner.setOption (brx, &value), SANE_STATUS_GOOD);
+   QCOMPARE (scanner.saneWordValue (brx), scanner.getRangeMin (brx));
+
+   // changing the source has the back end reload its options
+   QSignalSpy reload (&scanner, &QScanner::signalReloadOptions);
+   QSignalSpy params (&scanner, &QScanner::signalReloadParams);
+   QSignalSpy set (&scanner, &QScanner::signalSetOption);
+   int source = scanner.findOption (SANE_NAME_SCAN_SOURCE);
+   char back[] = "ADF Back";
+
+   QCOMPARE (scanner.setOption (source, back), SANE_STATUS_GOOD);
+   QCOMPARE (scanner.saneStringValue (source), QString ("ADF Back"));
+   QCOMPARE (reload.count (), 1);
+   QCOMPARE (params.count (), 1);
+   QCOMPARE (set.count (), 1);
+   QCOMPARE (set.at (0).at (0).toInt (), source);
+
+   // which can be held back
+   char front[] = "ADF Front";
+
+   scanner.enableReloadSignal (false);
+   QCOMPARE (scanner.setOption (source, front), SANE_STATUS_GOOD);
+   QCOMPARE (scanner.saneStringValue (source), QString ("ADF Front"));
+   QCOMPARE (reload.count (), 1);
+   scanner.enableReloadSignal (true);
+
+   scanner.reloadOptions ();
+   QCOMPARE (reload.count (), 2);
+}
+
+
+void TestQscanner::testSettingsByName()
+{
+   if (!Fakescan::available ())
+      QSKIP ("the fake scanner is not built");
+
+   ensureXmlConfig ();
+   QScanner scanner;
+
+   scanner.setDeviceName (FAKESCAN_DEVICE);
+   QVERIFY (scanner.openDevice ());
+
+   int mode = scanner.findOption (SANE_NAME_SCAN_MODE);
+   int res = scanner.findOption (SANE_NAME_SCAN_RESOLUTION);
+   int ald = scanner.findOption ("ald");
+   int threshold = scanner.findOption (SANE_NAME_THRESHOLD, false);
+
+   QVERIFY (mode > 0 && res > 0 && ald > 0 && threshold > 0);
+
+   QSignalSpy reload (&scanner, &QScanner::signalReloadOptions);
+
+   // a flag may be given as on the command line, and unknown names are
+   // passed over
+   scanner.setOptionsByName ({{SANE_NAME_SCAN_MODE, SANE_VALUE_SCAN_MODE_GRAY},
+                              {SANE_NAME_SCAN_RESOLUTION, "150"},
+                              {"ald", "Yes"},
+                              {"no-such-option", "1"}});
+   QCOMPARE (scanner.saneStringValue (mode),
+             QString (SANE_VALUE_SCAN_MODE_GRAY));
+   QCOMPARE (scanner.saneWordValue (res), 150);
+   QCOMPARE (scanner.saneWordValue (ald), 1);
+
+   // the reload is said once, at the end
+   QCOMPARE (reload.count (), 1);
+
+   // the threshold is inactive in grey, so is left alone
+   QVERIFY (!scanner.isOptionActive (threshold));
+   scanner.setOptionsByName ({{SANE_NAME_THRESHOLD, "200"}, {"ald", "off"}});
+   QCOMPARE (scanner.saneWordValue (ald), 0);
+
+   // setting the mode first makes it active, so it is set too
+   scanner.setOptionsByName ({{SANE_NAME_SCAN_MODE,
+                               SANE_VALUE_SCAN_MODE_LINEART},
+                              {SANE_NAME_THRESHOLD, "200"}});
+   QVERIFY (scanner.isOptionActive (threshold));
+   QCOMPARE (scanner.saneWordValue (threshold), 200);
+
+   // the settings come out as elements, each with its type
+   QDomDocument doc ("test");
+   QDomElement ele = doc.createElement ("sane_device");
+
+   ele.setAttribute ("username", "test");
+   scanner.settingsDomElement (doc, ele);
+
+   QMap<QString, QDomElement> opts;
+   QDomNodeList list = ele.elementsByTagName ("sane_option");
+
+   for (int i = 0; i < list.count (); i++)
+      opts[list.item (i).toElement ().attribute ("name")]
+         = list.item (i).toElement ();
+   QCOMPARE (opts[SANE_NAME_SCAN_RESOLUTION].attribute ("value"),
+             QString ("150"));
+   QCOMPARE (opts[SANE_NAME_SCAN_RESOLUTION].attribute ("type"),
+             QString::number (SANE_TYPE_INT));
+   QCOMPARE (opts[SANE_NAME_SCAN_MODE].attribute ("value"),
+             QString (SANE_VALUE_SCAN_MODE_LINEART));
+   QCOMPARE (opts[SANE_NAME_SCAN_MODE].attribute ("type"),
+             QString::number (SANE_TYPE_STRING));
+   QCOMPARE (opts[SANE_NAME_THRESHOLD].attribute ("value"), QString ("200"));
+   QCOMPARE (opts["ald"].attribute ("value"), QString ("0"));
+
+   // read-only sensors and inactive options are left out
+   QVERIFY (!opts.contains (SANE_NAME_EMAIL));
+   QVERIFY (!opts.contains ("compression-arg"));
+
+   // they match what settings() gives
+   QMap<QString, QString> settings = scanner.settings ();
+
+   QCOMPARE (opts.keys (), settings.keys ());
+   for (auto it = settings.cbegin (); it != settings.cend (); ++it)
+      QCOMPARE (opts[it.key ()].attribute ("value"), it.value ());
+}
+
+
+/* Answer the login prompt once it is up: fill it in and press OK, or press
+   Cancel if no user is given, noting what it said */
+static void answerLogin (const QString &user, const QString &pass,
+                         QString *said)
+{
+   QTimer::singleShot (0, [=] {
+      QDialog *dialog = qobject_cast<QDialog *> (
+         QApplication::activeModalWidget ());
+
+      QVERIFY (dialog);
+      for (QLabel *label : dialog->findChildren<QLabel *> ())
+         *said += label->text ();
+      if (user.isEmpty ())
+         {
+         dialog->reject ();
+         return;
+         }
+      dialog->findChild<QLineEdit *> ("user")->setText (user);
+      dialog->findChild<QLineEdit *> ("password")->setText (pass);
+      dialog->accept ();
+   });
+}
+
+
+void TestQscanner::testLogin()
+{
+   QTemporaryDir home;
+   QByteArray old_home = qgetenv ("HOME");
+   char user[SANE_MAX_USERNAME_LEN];
+   char pass[SANE_MAX_PASSWORD_LEN];
+   QString said;
+
+   bool headless = utilHeadless ();
+
+   // put things back however the test ends
+   auto restore = qScopeGuard ([=] {
+      utilSetHeadless (headless);
+      qputenv ("HOME", old_home);
+   });
+
+   QVERIFY (home.isValid ());
+   qputenv ("HOME", home.path ().toUtf8 ());
+
+   // the prompts are only shown when there is someone to see them
+   utilSetHeadless (false);
+   QVERIFY (QDir (home.path ()).mkpath (".sane"));
+
+   // no file, so the user is asked; a back end taking a hash gets one
+   answerLogin ("bob", "c", &said);
+   QScanner::qis_authorization ("net:host:fujitsu$MD5$ab", user, pass);
+   QVERIFY (!QScanner::msAuthorizationCancelled);
+   QCOMPARE (QString (user), QString ("bob"));
+   QCOMPARE (QString (pass),
+             QString ("$MD5$900150983cd24fb0d6963f7d28e17f72"));
+   QVERIFY (said.contains ("net:host:fujitsu"));
+   QVERIFY (!said.contains ("others on the network"));
+
+   // one taking the password as it is says so
+   said.clear ();
+   answerLogin ("bob", "plain", &said);
+   QScanner::qis_authorization ("net:host:fujitsu", user, pass);
+   QCOMPARE (QString (pass), QString ("plain"));
+   QVERIFY (said.contains ("others on the network"));
+
+   // the user may cancel
+   answerLogin (QString (), QString (), &said);
+   QScanner::qis_authorization ("net:host:fujitsu", user, pass);
+   QVERIFY (QScanner::msAuthorizationCancelled);
+
+   // the file gives the login for a device whose name it starts
+   QFile file (home.path () + "/.sane/pass");
+
+   QVERIFY (file.open (QIODevice::WriteOnly));
+   file.write ("carol:other:net:otherhost\n"
+               "alice:secret:net:host:fujitsu\n");
+   file.close ();
+   QVERIFY (file.setPermissions (QFile::ReadOwner | QFile::WriteOwner));
+   QScanner::qis_authorization ("net:host:fujitsu:fi-8170", user, pass);
+   QVERIFY (!QScanner::msAuthorizationCancelled);
+   QCOMPARE (QString (user), QString ("alice"));
+   QCOMPARE (QString (pass), QString ("secret"));
+   QScanner::qis_authorization ("net:host:fujitsu$MD5$ab", user, pass);
+   QCOMPARE (QString (pass), "$MD5$" + QCryptographicHash::hash (
+      "absecret", QCryptographicHash::Md5).toHex ());
+
+#ifndef Q_OS_WIN
+   // but not if others can read it, which the user is told about
+   QVERIFY (file.setPermissions (QFile::ReadOwner | QFile::WriteOwner |
+                                 QFile::ReadOther));
+   said.clear ();
+   QTimer::singleShot (0, [&] {
+      QMessageBox *box = qobject_cast<QMessageBox *> (
+         QApplication::activeModalWidget ());
+
+      QVERIFY (box);
+      said = box->text ();
+      answerLogin ("dave", "x", &said);
+      box->accept ();
+   });
+   QScanner::qis_authorization ("net:host:fujitsu", user, pass);
+   QVERIFY (said.contains ("chmod 600"));
+   QCOMPARE (QString (user), QString ("dave"));
+#endif
+
+   // with no one to ask, the login is cancelled
+   QVERIFY (file.remove ());
+   utilSetHeadless (true);
+   QTest::ignoreMessage (QtWarningMsg,
+                         "Scanner \"net:host:fujitsu\" needs a login");
+   QScanner::qis_authorization ("net:host:fujitsu", user, pass);
+   QVERIFY (QScanner::msAuthorizationCancelled);
 }
 
 

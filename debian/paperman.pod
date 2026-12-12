@@ -222,8 +222,6 @@ first though.
 
 =head1 MISSING FEATURES
 
-The integration of Quite Insane is hap-hazard and needs work.
-
 JPEG support should be improved to allow preview of JPEGs and display of directories
 full of images. More generally, display of any type of image format would be nice.
 
@@ -290,8 +288,6 @@ copyright as noted:
    TIFF code Copyright (c) 1988-1996 Sam Leffler, 
       Copyright (c) 1991-1996 Silicon Graphics, Inc.
       
-   Quite Insane is (C) 2000 by Michael Herder
-   
    PoDoFo Copyright (C) 2006 by Dominik Seichter
    
    Zip library Copyright (C) 2007-2008 Angius Fabrizio.

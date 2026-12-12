@@ -165,7 +165,7 @@
                </layout>
               </item>
               <item>
-               <widget class="SliderSpin" name="threshold" native="true">
+               <widget class="SliderBox" name="threshold" native="true">
                 <property name="minimumSize">
                  <size>
                   <width>20</width>
@@ -549,16 +549,11 @@ file to attach, or with Gmail in your web browser, pasting the file in</string>
  <layoutdefault spacing="6" margin="11"/>
  <customwidgets>
   <customwidget>
-   <class>SliderSpin</class>
+   <class>SliderBox</class>
    <extends>QWidget</extends>
-   <header>sliderspin.h</header>
+   <header>sliderbox.h</header>
   </customwidget>
  </customwidgets>
- <includes>
-  <include location="local">sliderspin.h</include>
-  <include location="local">sliderspin.h</include>
-  <include location="local">sliderspin.h</include>
- </includes>
  <resources/>
  <connections>
   <connection>

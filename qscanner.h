@@ -1,21 +1,25 @@
-#include <QPixmap>
+/*
+License: GPL-2
+  An electronic filing cabinet: scan, print, stack, arrange
+ Copyright (C) 2009 Simon Glass, chch-kiwi@users.sourceforge.net
+ .
+ This program is free software; you can redistribute it and/or modify
+ it under the terms of the GNU General Public License as published by
+ the Free Software Foundation; either version 2 of the License, or
+ (at your option) any later version.
+ .
+ This program is distributed in the hope that it will be useful,
+ but WITHOUT ANY WARRANTY; without even the implied warranty of
+ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ GNU General Public License for more details.
+ .
+ You should have received a copy of the GNU General Public License
+ along with this program; if not, write to the Free Software
+ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301 USA
 
-#include <functional>
-/***************************************************************************
-                          qscanner.h  -  description
-                             -------------------
-    begin                : Thu Jul 6 2000
-    copyright            : (C) 2000 by mh
-    email                : crapsite@gmx.net
- ***************************************************************************/
-
-/***************************************************************************
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License version 2 as     *
- *   published by the Free Software Foundation.                            *
- *                                                                         *
- ***************************************************************************/
+X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
+ Public License can be found in the /usr/share/common-licenses/GPL file.
+*/
 
 #ifndef QSCANNER_H
 #define QSCANNER_H
@@ -27,28 +31,19 @@ extern "C"
 
 #include <QAtomicInt>
 #include <QByteArray>
+#include <QDomDocument>
 #include <QElapsedTimer>
+#include <QMap>
 #include <QMultiHash>
 #include <QMutex>
+#include <QObject>
+#include <QStringList>
+#include <QVector>
 
+#include <functional>
 
-//s #include <qarray.h>
-#include <qdom.h>
-#include <qmap.h>
-#include <qobject.h>
-#include <qstringlist.h>
-
-class QImage;
-class QPixmap;
-class QProgressDialog;
-class QString;
-/** The QScanner class is mainly designed to access the SANE API
-  * from within a Qt C++ program.
-  * @author mh
-  */
-
-
-
+/** A scanner reached through SANE: finding and opening one, its options,
+    the settings Paperman offers for it, and scanning */
 class QScanner : public QObject
 {
 Q_OBJECT
@@ -67,8 +62,11 @@ public:
    };
 
 
-	QScanner();
-	~QScanner();
+  //! starts SANE, which the scanner needs before it can find a device
+  QScanner();
+
+  //! closes the device if open, and leaves SANE
+  ~QScanner();
 
   /** Point libsane at the back ends and configuration packed into the
       application bundle, when it is run from one: a Mac package carries
@@ -97,27 +95,65 @@ public:
       \returns true if both are there and libsane now looks there */
   static bool useSaneIn(const QString &backends, const QString &conf,
                         const QString &user = QString());
+  /** gives SANE the login for a device which needs one, from the SANE
+      password file if it has one for the device, else by asking the
+      user. msAuthorizationCancelled is set if the user cancels
+
+      \param resource  the device, followed by $MD5$ and a salt if the
+                       back end takes the password as an MD5 hash
+      \param username  set to the user name
+      \param password  set to the password, or its hash */
   static void qis_authorization(SANE_String_Const resource,
                        SANE_Char username[SANE_MAX_USERNAME_LEN],
-                       SANE_Char password[SANE_MAX_PASSWORD_LEN]);  /**  */
+                       SANE_Char password[SANE_MAX_PASSWORD_LEN]);
+
+  /** looks in the SANE password file, ~/.sane/pass, for a login for a
+      device, ignoring the file if others can read or change it
+
+      \param resource  the device, as qis_authorization() has it
+      \param user      set to the user name, if found
+      \param password  set to the password, if found
+      \returns true if found */
+  static bool passFileLogin(const QString &resource, QString *user,
+                            QString *password);
+
+  /** asks the user for the login for a device
+
+      \param device    the device's name
+      \param secure    true if the password is sent as a hash
+      \param user      set to the user name given
+      \param password  set to the password given
+      \returns false if the user cancels, or there is no one to ask */
+  static bool askLogin(const QString &device, bool secure, QString *user,
+                       QString *password);
+
+  /** asks SANE for the devices it can find, which deviceCount(), name()
+      and the like then give
+
+      \param local_only  true to leave out devices on the network
+      
+eturns true if SANE gave a list, else false, with saneStatus()
+               saying why */
   bool getDeviceList(bool local_only);
-  /**  */
+  //! true if an option can be set by the front end
   bool isOptionSettable(int num);
-  /**Returns the number of options for the device, including
-    * option 0.
-    */
+  /** the number of options the open device has, option 0 among them,
+      or -1 if none is open */
   int optionCount();
-  /** Returns true if the scanner was opened successfully,
-    * otherwise false
-    */
+
+  //! true if a device is open
   bool isOpen();
-  /**Set the device name. openDevice() must be called afterwards.
-    */
+
+  /** chooses the device for openDevice() to open, taking its vendor,
+      model and type from the device list if it is there */
   void setDeviceName(SANE_String_Const dev_name);
-  /**Opens the device. Returns true, if the action
-    * was successfull, otherwise false is returned.
-    * Use saneStatus() to get the exact error.
-    */
+
+  /** opens the device chosen by setDeviceName(), and notes the settings
+      it starts with, which defaults() gives
+
+      
+eturns true if it is open, else false, with saneStatus() saying
+               why */
   bool openDevice();
 
   /** Close the device handle and reopen it. Useful for recovering when
@@ -128,197 +164,144 @@ public:
     * @returns true if the reopen succeeded
     */
   bool reconnect();
-  /** Return a QString if option num exists and is of
-    * type SANE_TYPE_STRING, otherwise QString() is returned.
-    */
+  //! the value of a string option, or a null string if it has none
   QString saneStringValue(int num);
-  /**Return the value of option number num if the option exists and
-    * is of type SANE_BOOL, SANE_INT or SANE_FIXED. Otherwise
-    * INT_MIN is returned.
-    */
+
+  /** the value of a flag, whole number or fixed-point option, the first
+      if it holds several, or INT_MIN if it has none */
   int saneWordValue(int num);
-  /**Return the value of option number num if the option exists and
-    * is of type SANE_INT or SANE_FIXED with an option size >
-    * sizeof(SANE_Word>.
-    */
+
+  /** all the values of a whole-number or fixed-point option which holds
+      more than one, such as a gamma table, or none if it holds one */
   QVector<SANE_Word> saneWordArray(int num);
-  /**Return an array wich hold the possible values for this option if the
-    * option exists and is has a constraint_type SANE_CONSTRYINT_WORD_LIST.
-    * Otherwise an empty array is returned
-    */
+
+  //! the values an option may take, if it is limited to a list of words
   QVector<SANE_Word> saneWordList(int num);
-  /**  */
+
+  //! an option's type, SANE_TYPE_GROUP if there is no such option
   SANE_Value_Type getOptionType(int num);
-  /**  */
+  //! closes the device if open, and leaves SANE
   void exitScanner();
-  /**  */
+
+  //! the name of a device in the list, by number, or NULL if none
   SANE_String_Const name(int num);
-  /**  */
+
+  //! the vendor of a device in the list, by number, or NULL if none
   SANE_String_Const vendor(int num);
-  /**  */
+
+  //! the model of a device in the list, by number, or NULL if none
   SANE_String_Const model(int num);
-  /**  */
+
+  //! the type of a device in the list, by number, or NULL if none
   SANE_String_Const type(int num);
-  /**Returns the number of available devices.
-    */
+
+  //! the number of devices getDeviceList() found
   int deviceCount();
-  /**Initialises the scanner with a call to sane_init(). If this action
-    * was successfull, true is returned, otherwise false.
-    * Call saneStatus() to get the exact error.
-    * Use isInit() to see, whether Sane is initialized already.
-    */
+
+  /** starts SANE, if not started already, which loads the back ends
+
+      
+eturns true if it is started, else false, with saneStatus()
+               saying why */
   bool initScanner();
-  /**Returns true, if the device eas successfully initialised,
-    * otherwise false.
-    */
+
+  //! true if SANE is started
   bool isInit();
-  /**Returns the SANE_Constraint_Type for option number num.
-    */
+  //! how an option's values are limited: by a range, a list or not at all
   SANE_Constraint_Type getConstraintType(int num);
-  /**Returns the name of option number num.
-    */
+
+  //! an option's name, such as "resolution", or NULL if there is none
   SANE_String_Const getOptionName(int num);
-  /**Returns true if option number num is active, otherwise false.
-    */
+
+  //! true if an option applies with the other settings as they are
   bool isOptionActive(int num);
-  /**Returns the title of option number num.
-    */
+
+  //! an option's title, as the user sees it
   QString getOptionTitle(int num);
-  /** Returns the number of the last option in the group
-    * specified by num.
-    */
-  int lastGroupItem(int num);
-  /** Returns the number of the first option in the group
-    * specified by num.
-    */
-  int firstGroupItem(int num);
-  /** Returns the number of groups. A backend may decide to place
-    * related options in groups.
-    */
+
+  //! how many groups the back end puts its options in
   int getGroupCount();
-  /**Checks whether there are active
-    * items in the specified group
-    */
-  bool groupHasActiveItems(int num);
-  /**Returns the number of items in the specified
-    * group
-    */
-  int itemsInGroup(int num);
-  /**Returns the range quant if the option descriptor of option number
-  * num has a SANE_Constraint_Type of SANE_Range attached.
-  * Legal values for this option can be calculated like:
-  * <p><code>optvalue = k*q + minvalue</code>,</p>
-  * where k is a non-negative integer value such that
-  * <p><code>optvalue<=maxvalue</code>.</p>
-  * A return value of 0 means, that all values between minvalue and
-  * maxvalue are valid.
-  * INT_MIN is returned if this option doesn't have a SANE_Range
-  * attached.
-  */
+
+  /** the step between the values in an option's range, 0 if any value in
+      the range will do, or INT_MIN if it has no range */
   SANE_Word getRangeQuant(int num);
-  /**Returns the minimum range if the option descriptor of option number
-  * num has a SANE_Constraint_Type of SANE_Range attached.
-  * Otherwise INT_MIN is returned.
-  */
+
+  /** the least value an option may take, from its range or list, or
+      INT_MIN if it has neither */
   SANE_Word getRangeMin(int num);
-  /**Returns the maximum range if the option descriptor of option number
-  * num has a SANE_Constraint_Type of SANE_Range attached.
-  * Otherwise INT_MIN is returned.
-  */
+
+  /** the greatest value an option may take, from its range or list, or
+      INT_MIN if it has neither */
   SANE_Word getRangeMax(int num);
-  /** Returns the unit of the option specified by num. */
+
+  //! the unit of an option's value
   SANE_Unit getUnit(int num);
-  /**Returns string list item number item of option number num if
-    * the option has a SANE_CONSTRAINT_STRING_LIST attached,
-    * otherwise NULL.  */
-  SANE_String_Const getStringListItem(int num, int item);
-  /**Returns a string list option number num if
-    * the option has a SANE_CONSTRAINT_STRING_LIST attached,
-    * otherwise an empty list is returned.  */
-  QStringList getStringList(int option);
-  /**Returns the title of the group specified by num
-    */
+
+  //! the strings an option may take, if it is limited to a list of them
+  QStringList getStringList(int num);
+
+  //! the title of a group, counting from 1, or a null string if none
   QString getGroupTitle(int num);
-  /**Returns true if there is an settable bry-option.*/
-  bool isBrySettable();
-  /**Returns true if there is an settable brx-option.*/
-  bool isBrxSettable();
-  /**Returns true if there is an settable tly-option.*/
-  bool isTlySettable();
-  /**Returns true if there is an settable tlx-option.*/
-  bool isTlxSettable();
-  /**Returns the number of the tly-option.*/
+
+  //! the settable option for the top of the scan area, or -1 if none
   int getTlyOption();
-  /**Returns the number of the tlx-option.  */
+
+  //! the settable option for the left of the scan area, or -1 if none
   int getTlxOption();
-  /**Returns the number of the bry-option.  */
+
+  //! the settable option for the bottom of the scan area, or -1 if none
   int getBryOption();
-  /**Returns the number of the brx-option.  */
+
+  //! the settable option for the right of the scan area, or -1 if none
   int getBrxOption();
-  /**Set the option specified by num. v is a pointer to an
-    * approbiate datatype for this option. */
+  /** sets an option, emitting signals for what the back end says has
+      changed as a result, unless enableReloadSignal() holds them back. A
+      whole-number or fixed-point value outside the option's range is
+      brought within it
+
+      \param num        the option
+      \param v          the value, of the option's type, or NULL for a
+                        button
+      \param automatic  true to have the scanner choose the value itself,
+                        in which case v is not used
+      \returns the status from the back end */
   SANE_Status setOption(int num,void* v,bool automatic = false);
-  /**Call this function to cancel the currently pending operation of
-    * the device immediately or as quickly as possible.
-    */
+
+  /** cancels the scan, or the frame being read, as soon as the back end
+      can */
   void cancel();
-  /**Read image data from the device. Argument buf is a pointer to
-    * a memory area that can hold maxlen bytes at least. Argument
-    * len holds the number of bytes actually read if the call to read()
-    * succeeded, otherwise 0.
-    */
+
+  /** reads the next lot of the image being scanned
+
+      \param buf     where to put it
+      \param maxlen  the most to read
+      \param len     set to the number of bytes read
+      \returns SANE_STATUS_EOF at the end of the frame */
   SANE_Status read(SANE_Byte* buf,SANE_Int maxlen,SANE_Int* len);
-  /**This method initiates aquisition of an image from the device.
-    */
+
+  //! starts scanning a frame, which read() then fetches
   SANE_Status start();
-  /**  */
-  int resolutionOption();
-  /**  */
-  void enablePreviewOption(bool b);
-  /** Return the description for option number num.*/
+  //! an option's description, which may be a sentence or two
   QString getOptionDescription(int num);
-  /**Set the io mode to non blocking io if b is true and if non
-    * blocking io is supported by the device. Otherwise blocking
-    * io is used. */
-  void setIOMode(bool b);
-  /**  */
+  //! the size and format of the frame about to be scanned, or being scanned
   SANE_Status getParameters(SANE_Parameters* par);
-  /** Creates an QImage from the file specified by
-    * path. If path is empty, the QImage is created
-    * from the last temporary file created during the
-    * last scan. Returns NULL if the image creation fails.
-    * The caller is responsible for the deletion of the image.*/
-  QImage* createImage(QString path = "");
-  /** Creates an QPixmap from the file specified by
-    * path. If path is empty, the QPixmap is created
-    * from the last temporary file created during the
-    * last scan. Returns NULL if the pixmap creation fails.
-    * The caller is responsible for the deletion of the pixmap.*/
-  QPixmap* createPixmap(QString path = "");
-  /**  */
+
+  //! true to emit the signals setOption() gives, false to hold them back
   void enableReloadSignal(bool status);
-  /** Returns an info string which contains information
-about pixel size, colormode and byte size.
-This string can be used to inform the user about the
-current settings. */
-  QString imageInfo();
-  /**  */
+  //! the size of an option's value in bytes, or -1 if there is none
   int optionValueSize(int num);
-  /**  */
+  /** the vertical resolution in dots per inch, which is the horizontal
+      one if the back end has only one, or 0 if there is none */
   int yResolutionDpi();
-  /**  */
+
+  //! the horizontal resolution in dots per inch, or 0 if there is none
   int xResolutionDpi();
-  /**  */
+  //! closes the device if open, keeping SANE started
   void close();
-  /**  */
-  bool appCancel();
-  /**  */
-  void setAppCancel(bool app);
-  /**  */
+
+  //! true if the last scan was cancelled
   bool cancelled();
-  /**  */
-  bool isReadOnly(int num);
-  /**  */
+
   /** set options from a name/value map, as saved settings and --set do,
       after the scan if one is going
 
@@ -370,32 +353,43 @@ current settings. */
       a scan three times slower than the scanner */
   static bool isTransportOption (const QString &name)
      { return name == "buffer-size"; }
-  /**Returns the name of the selected device.
-    */
+  //! the name of the chosen device
   QString name();
-  /**Returns the vendor of the selected device.
-    */
+
+  //! the vendor of the chosen device
   QString vendor();
-  /**Returns the type of the selected device.
-    */
+
+  //! the type of the chosen device, such as "sheetfed scanner"
   QString type();
-  /**Returns the model of the selected device.
-    */
+
+  //! the model of the chosen device
   QString model();
-  /**  */
+
+  //! the status of the last call to SANE which failed
   SANE_Status saneStatus();
-  /**Appends the currently active and settable options to a QDomElement
-  */
+  /** adds the device's settings to an element of the settings file, as a
+      'sane_option' element for each option which is active and settable,
+      apart from the transport options. A vector, such as a gamma table,
+      is written to a file of its own beside the settings file, which the
+      element names, taking the settings' name from the element's
+      'username'
+
+      \param doc    the document to make the elements in
+      \param domel  the element to add them to */
   void settingsDomElement(QDomDocument doc,QDomElement domel);
-  /** No descriptions */
+  //! the name under which the device's settings are kept: vendor and model
   QString deviceSettingsName();
-  /** No descriptions */
+
+  //! sets the type, for a device not in the list
   void setType(QString type);
-  /** No descriptions */
+
+  //! sets the model, for a device not in the list
   void setModel(QString model);
-  /** No descriptions */
+
+  //! sets the vendor, for a device not in the list
   void setVendor(QString vendor);
-  /** */
+
+  //! true if the user cancelled the login for the device being opened
   static bool msAuthorizationCancelled;
 
   /** true if using the auto document feeder */
@@ -637,9 +631,9 @@ private: // Private attributes
   class CallScope;
 
   /** see callTime(): the call being made, or NULL if none */
-  const char *mCall;
+  const char *mCall = nullptr;
   /** true if interrupt() may cancel it */
-  bool mCallInterruptible;
+  bool mCallInterruptible = false;
   /** time since it was made */
   QElapsedTimer mCallTimer;
   /** guards the three above, and is held while interrupt() cancels so
@@ -653,78 +647,96 @@ private: // Private attributes
   void findOptions (void);
 
   /** option numbers for common options */
-  int mOptionSource;   // option number of 'source'
-  int mOptionDuplex;   // option number of 'duplex'
-  int mOptionXRes;     // option number of DPI x
-  int mOptionYRes;     // option number of DPI y
-  int mOptionFormat;   // option number of format
-  int mOptionCompression; // option number of compression (for JPEG)
-  int mOptionThreshold;
-  int mOptionBrightness;
-  int mOptionContrast;
+  int mOptionSource = -1;   // option number of 'source'
+  int mOptionDuplex = -1;   // option number of 'duplex'
+  int mOptionXRes = -1;     // option number of DPI x
+  int mOptionYRes = -1;     // option number of DPI y
+  int mOptionFormat = -1;   // option number of format
+  int mOptionCompression = -1; // option number of compression (for JPEG)
+  int mOptionThreshold = -1;
+  int mOptionBrightness = -1;
+  int mOptionContrast = -1;
 
-  // option number of topleft and bottom right of image
-  int mOptionX0, mOptionY0, mOptionX1, mOptionY1;
 
   /** sane option numbers for the buttons */
   int mOptionButton [BUT_count];
-  int mOptionFunction;  // function number selector
-  int mOptionDoubleFeed; // double-feed hardware status (for Fujitsu)
-  int mOptionBufferSize; // backend chunk-size knob (patched fujitsu backend)
+  int mOptionFunction = -1;  // function number selector
+  int mOptionDoubleFeed = -1; // double-feed hardware status (for Fujitsu)
+  int mOptionBufferSize = -1; // backend chunk-size knob (patched fujitsu backend)
 
-  /** set to true if the call to sane_init was
-successfull */
-  bool mInitOk;
-  const SANE_Device** mpDeviceList;
-  bool mEmitSignals;
-  /**  */
-  bool mOpenOk;
-  /**  */
+  //! true once sane_init() has worked, until sane_exit()
+  bool mInitOk = false;
+
+  //! the devices from sane_get_devices(), which SANE owns
+  const SANE_Device** mpDeviceList = nullptr;
+
+  //! false to hold back signalReloadOptions(), see enableReloadSignal()
+  bool mEmitSignals = true;
+
+  //! true while the device is open
+  bool mOpenOk = false;
+
+  //! the chosen device: its name and what the device list says of it
   QString mDeviceName;
   QString mDeviceVendor;
   QString mDeviceType;
   QString mDeviceModel;
-  /**  */
-  SANE_Handle mDeviceHandle;
-  /** */
-	int mDeviceCnt;
-  /**The number of options is guaranteed to be valid between calls to sane_open()
-     and sane_close(). We only have to query the number of options once after a call
-     to sane_open. */
-	int mOptionNumber;
+
+  //! the open device's handle
+  SANE_Handle mDeviceHandle = nullptr;
+
+  //! the number of devices in mpDeviceList
+  int mDeviceCnt = 0;
+
+  /** the number of options, or -1 if not yet known. A device keeps the
+      same number from when it is opened until it is closed */
+  int mOptionNumber = -1;
 
    /** where each option name sits in the list, so that looking one up
        by name does not mean asking the scanner about every option it
        has. Built when first needed and thrown away when the option
        list changes */
    QMultiHash<QString, int> mOptionByName;
-  /**  */
-  QString mTempFilePath;
-  /**  */
-  SANE_Bool mNonBlockingIo;
-  /**  */
-  bool mAppCancel;
-  /**  */
-  SANE_Status mSaneStatus;
-  /**  */
-  bool mCancelled;
-  bool mNoReadDup;         //!< the back end refused sane_read_dup()
-  /**  */
-  QProgressDialog* mpProgress;
+  //! see saneStatus()
+  SANE_Status mSaneStatus = SANE_STATUS_GOOD;
+
+  //! see cancelled()
+  bool mCancelled = false;
+  bool mNoReadDup = false; //!< the back end refused sane_read_dup()
 
   /** true if we are currently scanning. This inhibits updating the options */
-  bool mScanning;
+  bool mScanning = false;
 
   //! the settings the scanner had when opened, from defaults()
   QMap<QString, QString> mDefaults;
 
 private://methods
-  /**  */
-  int optionNumberByName(QString name);
- /**  */
+  //! a device in the list, by number, or NULL if there is none
+  const SANE_Device *device (int num);
+
+  /** the descriptor of an option, or NULL if the device is not open or
+      has no such option */
+  const SANE_Option_Descriptor *descriptor (int num);
+
+  //! the options which start each group, in order
+  QList<int> groupOptions ();
+
+  //! the option with a name, settable or not, or -1 if none
+  int optionNumberByName (const QString &name);
+
+  /** sets an option from its value as text, as setOptionsByName() takes
+      it: a number, a flag such as "yes" or "0", a string, or the name of
+      the file holding a vector */
+  void setOptionFromText (int opt, const QString &text);
+  //! the settable option for the vertical resolution, or -1 if none
   int yResolutionOption();
-  /**  */
+
+  /** the settable option for the horizontal resolution, or for both, or
+      -1 if none */
   int xResolutionOption();
+
+  //! the value of a resolution option in dots per inch, 0 if inactive
+  int resolutionDpi(int opt);
 
   // set a single option
   void set256 (int opt, int value);
@@ -798,11 +810,13 @@ private://methods
    void do_sane_close (SANE_Handle handle);
 
 signals: // Signals
-  /**  */
+  //! the options may have changed, so anything showing them should look again
   void signalReloadOptions();
-  /**  */
+
+  //! the back end set an option to a value near the one asked for
   void signalInfoInexact(int);
-  /**  */
+
+  //! the size or format of the frame may have changed
   void signalReloadParams();
 
   /** signal that an option value has changed */

@@ -26,7 +26,7 @@
 #include "ocrreader.h"
 #include "options.h"
 #include "printopt.h"
-#include "qxmlconfig.h"
+#include "xmlconfig.h"
 #include "test_ops.h"
 
 void TestOps::testStartup()
@@ -1034,7 +1034,7 @@ void TestOps::testRenameStacks()
 void TestOps::testOptionsDialog()
 {
    if (!xmlConfig)
-      new QXmlConfig();
+      new XmlConfig ();
    bool orig = xmlConfig->boolValue("SCAN_USE_JPEG");
 
    // The dialog loads the current setting

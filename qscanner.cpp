@@ -1,36 +1,47 @@
-/***************************************************************************
-                          qscanner.cpp  -  description
-                             -------------------
-    begin                : Thu Jul 6 2000
-    copyright            : (C) 2000 by Michael Herder
-    email                : crapsite@gmx.net
- ***************************************************************************/
+/*
+License: GPL-2
+  An electronic filing cabinet: scan, print, stack, arrange
+ Copyright (C) 2009 Simon Glass, chch-kiwi@users.sourceforge.net
+ .
+ This program is free software; you can redistribute it and/or modify
+ it under the terms of the GNU General Public License as published by
+ the Free Software Foundation; either version 2 of the License, or
+ (at your option) any later version.
+ .
+ This program is distributed in the hope that it will be useful,
+ but WITHOUT ANY WARRANTY; without even the implied warranty of
+ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ GNU General Public License for more details.
+ .
+ You should have received a copy of the GNU General Public License
+ along with this program; if not, write to the Free Software
+ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301 USA
 
-/***************************************************************************
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License version 2 as     *
- *   published by the Free Software Foundation.                            *
- *                                                                         *
- ***************************************************************************/
+X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
+ Public License can be found in the /usr/share/common-licenses/GPL file.
+*/
 
+#include <QApplication>
+#include <QCryptographicHash>
+#include <QDataStream>
+#include <QDebug>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QDir>
 #include <QFile>
-#include <QPainter>
+#include <QFileInfo>
+#include <QFormLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMessageBox>
 #include <QRegularExpression>
 #include <QTextStream>
-
-extern "C"
-{
-#include "md5.h"
-}
 
 #include "config.h"
 
 #include "err.h"
 #include "qscanner.h"
-#include "qxmlconfig.h"
-#include "resource.h"
+#include "xmlconfig.h"
 #include "utils.h"
 
 extern "C"
@@ -43,38 +54,16 @@ extern "C"
 #endif
 #include <limits.h>
 #include <math.h>
-#include <unistd.h>
-
-#include <QDebug>
-#include <QProgressDialog>
-
-#include <qapplication.h>
-//s #include <qarray.h>
-#include <qbuffer.h>
-#include <qdatastream.h>
-#include <qdialog.h>
-#include <qdir.h>
-#include <qfile.h>
-#include <qfileinfo.h>
-#include <qimage.h>
-#include <qlabel.h>
-#include <qlayout.h>
-#include <qlineedit.h>
-#include <qmessagebox.h>
-#include <qpixmap.h>
-#include <qpushbutton.h>
-#include <qstring.h>
 #include <stdlib.h>
 #include <sys/poll.h>
+#include <unistd.h>
 
+#include <algorithm>
 #include <chrono>
 #include <condition_variable>
 #include <memory>
 #include <mutex>
 #include <thread>
-
-
-
 
 
 bool QScanner::msAuthorizationCancelled = false;
@@ -117,39 +106,263 @@ private:
    bool _owner;
    };
 
-QScanner::QScanner() : QObject()
-{
-  mOptionNumber = -1;
-  mOptionBufferSize = -1;
-  mSaneStatus = SANE_STATUS_GOOD;
-  mNonBlockingIo = SANE_FALSE;
-  mAppCancel = false;
-  mCancelled = false;
-  mNoReadDup = false;
-  mOpenOk = false;
-  mInitOk = false;
-  mDeviceCnt = 0;
-  mpDeviceList = 0L;
-  mDeviceName  = "";
-  mpProgress = 0L;
-  mDeviceHandle   = 0L;
-  mEmitSignals = true;
-  mScanning = false;
-  mTempFilePath = "";
-  mCall = nullptr;
-  mCallInterruptible = false;
-	initScanner();
-}
-QScanner::~QScanner()
-{
-//     qDebug () << "~QScanner";
-  exitScanner();
-}
-/**  */
-bool QScanner::isInit()
-{
-  return mInitOk;
-}
+
+QScanner::QScanner ()
+   {
+   std::fill (std::begin (mOptionButton), std::end (mOptionButton), -1);
+   initScanner ();
+   }
+
+
+QScanner::~QScanner ()
+   {
+   exitScanner ();
+   }
+
+
+bool QScanner::initScanner ()
+   {
+   if (mInitOk)
+      return true;
+
+   SANE_Status status = sane_init (nullptr, qis_authorization);
+
+   /* the back ends are loaded by sane_init(), so this is the first point
+      at which the log can say which ones are in use */
+   utilLogBuild ("sane:");
+   mInitOk = status == SANE_STATUS_GOOD;
+   if (!mInitOk)
+      mSaneStatus = status;
+   return mInitOk;
+   }
+
+
+bool QScanner::isInit ()
+   {
+   return mInitOk;
+   }
+
+
+void QScanner::exitScanner ()
+   {
+   close ();
+   if (mInitOk)
+      {
+      sane_exit ();
+      mInitOk = false;
+
+      // the list belongs to SANE, which has now freed it
+      mpDeviceList = nullptr;
+      mDeviceCnt = 0;
+      }
+   }
+
+
+bool QScanner::getDeviceList (bool local_only)
+   {
+   if (!mInitOk)
+      return false;
+
+   mDeviceCnt = 0;
+   SANE_Status status = sane_get_devices (&mpDeviceList, local_only);
+
+   if (status != SANE_STATUS_GOOD)
+      {
+      mpDeviceList = nullptr;
+      mSaneStatus = status;
+      return false;
+      }
+   while (mpDeviceList[mDeviceCnt])
+      mDeviceCnt++;
+   return true;
+   }
+
+
+int QScanner::deviceCount ()
+   {
+   return mDeviceCnt;
+   }
+
+
+const SANE_Device *QScanner::device (int num)
+   {
+   return mpDeviceList && num >= 0 && num < mDeviceCnt ? mpDeviceList[num]
+                                                       : nullptr;
+   }
+
+
+SANE_String_Const QScanner::name (int num)
+   {
+   const SANE_Device *dev = device (num);
+
+   return dev ? dev->name : nullptr;
+   }
+
+
+SANE_String_Const QScanner::vendor (int num)
+   {
+   const SANE_Device *dev = device (num);
+
+   return dev ? dev->vendor : nullptr;
+   }
+
+
+SANE_String_Const QScanner::model (int num)
+   {
+   const SANE_Device *dev = device (num);
+
+   return dev ? dev->model : nullptr;
+   }
+
+
+SANE_String_Const QScanner::type (int num)
+   {
+   const SANE_Device *dev = device (num);
+
+   return dev ? dev->type : nullptr;
+   }
+
+
+void QScanner::setDeviceName (SANE_String_Const dev_name)
+   {
+   mDeviceName = dev_name;
+
+   // take what the list says about the device, if it is there
+   for (int i = 0; i < mDeviceCnt; i++)
+      if (mDeviceName == mpDeviceList[i]->name)
+         {
+         mDeviceVendor = mpDeviceList[i]->vendor;
+         mDeviceModel = mpDeviceList[i]->model;
+         mDeviceType = mpDeviceList[i]->type;
+         break;
+         }
+   }
+
+
+QString QScanner::name ()
+   {
+   return mDeviceName;
+   }
+
+
+QString QScanner::vendor ()
+   {
+   return mDeviceVendor;
+   }
+
+
+QString QScanner::model ()
+   {
+   return mDeviceModel;
+   }
+
+
+QString QScanner::type ()
+   {
+   return mDeviceType;
+   }
+
+
+void QScanner::setVendor (QString vendor)
+   {
+   mDeviceVendor = vendor;
+   }
+
+
+void QScanner::setModel (QString model)
+   {
+   mDeviceModel = model;
+   }
+
+
+void QScanner::setType (QString type)
+   {
+   mDeviceType = type;
+   }
+
+
+QString QScanner::deviceSettingsName ()
+   {
+   return vendor () + model ();
+   }
+
+
+bool QScanner::openDevice ()
+   {
+   msAuthorizationCancelled = false;
+   if (mOpenOk)
+      return true;
+   mOptionNumber = -1;
+   mOptionByName.clear ();
+   if (mDeviceName.isEmpty ())
+      {
+      mSaneStatus = SANE_STATUS_INVAL;
+      return false;
+      }
+
+   SANE_Status status = do_sane_open (mDeviceName.toLatin1 (), &mDeviceHandle);
+
+   if (status != SANE_STATUS_GOOD)
+      {
+      mSaneStatus = status;
+      return false;
+      }
+   mOpenOk = true;
+   mOptionNumber = optionCount ();
+   findOptions ();
+   mDefaults = settings ();
+   return true;
+   }
+
+
+bool QScanner::isOpen ()
+   {
+   return mOpenOk;
+   }
+
+
+int QScanner::optionCount ()
+   {
+   if (!mOpenOk)
+      return -1;
+   if (mOptionNumber != -1)
+      return mOptionNumber;
+
+   // option 0 holds the number of options, itself among them
+   SANE_Int count;
+
+   if (do_sane_control_option (mDeviceHandle, 0, SANE_ACTION_GET_VALUE, &count,
+                               nullptr) != SANE_STATUS_GOOD)
+      return -1;
+   mOptionNumber = count;
+   return count;
+   }
+
+
+void QScanner::close ()
+   {
+   if (!mOpenOk)
+      return;
+   if (mDeviceHandle)
+      do_sane_close (mDeviceHandle);
+   mOpenOk = false;
+   mOptionNumber = -1;
+   mOptionByName.clear ();
+   }
+
+
+bool QScanner::cancelled ()
+   {
+   return mCancelled;
+   }
+
+
+SANE_Status QScanner::saneStatus ()
+   {
+   return mSaneStatus;
+   }
+
+
 bool QScanner::useBundledSane(const QString &exe_dir)
 {
   return useSaneIn(QDir::cleanPath(exe_dir + "/../PlugIns/sane"),
@@ -175,56 +388,6 @@ bool QScanner::useSaneIn(const QString &backends, const QString &conf,
   qputenv("LD_LIBRARY_PATH", backends.toLocal8Bit()
                              + (path.isEmpty() ? "" : ":" + path));
   return true;
-}
-
-
-/**Initializes the scanner with a call to sane_init(). If this action
-  * was successfull, true is returned, otherwise false.
-  * Call saneStatus() to get the exact error.
-  * Use isInit() to see, whether Sane is initialized already.
-  */
-bool QScanner::initScanner()
-{
-  if(mInitOk == true) return true;
-	SANE_Status status;
-  status = sane_init(0,qis_authorization);//authorize
-
-  /* the back ends are loaded by sane_init(), so this is the first point
-     at which the log can say which ones are in use */
-  utilLogBuild ("sane:");
-	if(status == SANE_STATUS_GOOD)
-  {
-		mInitOk = true;
-    return true;
-  }
-	else
-  {
-    mSaneStatus = status;
-  	mInitOk = false;
-  }
-  return false;
-}
-/**  */
-bool QScanner::getDeviceList(bool local_only)
-{
-	if(mInitOk==false) return false;
-	QString qs;
-	int i;
-  SANE_Status status;
-
-  mDeviceCnt = 0;
-  status=sane_get_devices(&mpDeviceList,local_only ? SANE_TRUE:SANE_FALSE);
-	if(status==SANE_STATUS_GOOD)
-	{
-		//devices succesfully queried
-    for (i = 0; mpDeviceList[i] != 0L; i++)
- 	  {
-			mDeviceCnt += 1;
-    }
-    return true;
-	}
-  mSaneStatus = status;
-  return false;
 }
 
 
@@ -259,7 +422,6 @@ void QScanner::setFormat (format_t f, bool select_compression)
    }
 
 
-/**  */
 bool QScanner::reconnect()
    {
    /* Snapshot the value of every settable option so it can be restored
@@ -360,786 +522,389 @@ bool QScanner::reconnect()
    }
 
 
-bool QScanner::openDevice()
+const SANE_Option_Descriptor *QScanner::descriptor (int num)
    {
-   QScanner::msAuthorizationCancelled = false;
-         SANE_Status status;
-   mOptionNumber = -1;
-   mOptionByName.clear ();
-   //if device already open or no device name chosen return
-   if(mOpenOk==true) return true;
-   if(mDeviceName.isEmpty())
-      {
-      mSaneStatus = SANE_STATUS_INVAL;
-      return false;
-      }
-   status = do_sane_open(mDeviceName.toLatin1(), &mDeviceHandle);
-   if(status == SANE_STATUS_GOOD)
-      {
-      mOpenOk = true;
-      mOptionNumber = optionCount();
-      findOptions ();
-      mDefaults = settings ();
-      return true;
-      }
-   mSaneStatus = status;
-         mOpenOk = false;
-   return false;
+   if (!mOpenOk || !mDeviceHandle || num < 0)
+      return nullptr;
+   return do_sane_get_option_descriptor (mDeviceHandle, num);
    }
 
 
-/**  */
-void QScanner::setDeviceName(SANE_String_Const dev_name)
-{
-	mDeviceName = dev_name;
-  for(int i=0;i<mDeviceCnt;i++)
-  {
-	  if(QString(mpDeviceList[i]->name) == mDeviceName)
-    {
-      mDeviceVendor = mpDeviceList[i]->vendor;
-      mDeviceType = mpDeviceList[i]->type;
-      mDeviceModel = mpDeviceList[i]->model;
-      break;
-    }
-  }
-}
-/**  */
-bool QScanner::isOpen()
-{
-	return mOpenOk;
-}
-
-
-/**  */
-int QScanner::optionCount()
+SANE_Value_Type QScanner::getOptionType (int num)
    {
-   SANE_Int count;
+   const SANE_Option_Descriptor *desc = descriptor (num);
 
-   if(mOpenOk != true) return -1;
-   if(mOptionNumber > -1)
-      return mOptionNumber;
+   return desc ? desc->type : SANE_TYPE_GROUP;
+   }
+
+
+SANE_Constraint_Type QScanner::getConstraintType (int num)
+   {
+   const SANE_Option_Descriptor *desc = descriptor (num);
+
+   return desc ? desc->constraint_type : SANE_CONSTRAINT_NONE;
+   }
+
+
+SANE_String_Const QScanner::getOptionName (int num)
+   {
+   const SANE_Option_Descriptor *desc = descriptor (num);
+
+   return desc ? desc->name : nullptr;
+   }
+
+
+bool QScanner::isOptionActive (int num)
+   {
+   const SANE_Option_Descriptor *desc = descriptor (num);
+
+   return desc && SANE_OPTION_IS_ACTIVE (desc->cap);
+   }
+
+
+bool QScanner::isOptionSettable (int num)
+   {
+   const SANE_Option_Descriptor *desc = descriptor (num);
+
+   return desc && SANE_OPTION_IS_SETTABLE (desc->cap);
+   }
+
+
+QString QScanner::getOptionTitle (int num)
+   {
+   const SANE_Option_Descriptor *desc = descriptor (num);
+
+   return desc ? tr (desc->title) : QString ();
+   }
+
+
+QString QScanner::getOptionDescription (int num)
+   {
+   const SANE_Option_Descriptor *desc = descriptor (num);
+
+   return desc ? tr (desc->desc) : QString ();
+   }
+
+
+SANE_Unit QScanner::getUnit (int num)
+   {
+   const SANE_Option_Descriptor *desc = descriptor (num);
+
+   return desc ? desc->unit : SANE_UNIT_NONE;
+   }
+
+
+int QScanner::optionValueSize (int num)
+   {
+   const SANE_Option_Descriptor *desc = descriptor (num);
+
+   return desc ? desc->size : -1;
+   }
+
+
+QList<int> QScanner::groupOptions ()
+   {
+   QList<int> groups;
+
+   // option 0 is the number of options, so is never a group
+   for (int num = 1; num < mOptionNumber; num++)
+      {
+      const SANE_Option_Descriptor *desc = descriptor (num);
+
+      if (desc && desc->type == SANE_TYPE_GROUP)
+         groups << num;
+      }
+   return groups;
+   }
+
+
+int QScanner::getGroupCount ()
+   {
+   return groupOptions ().size ();
+   }
+
+
+QString QScanner::getGroupTitle (int num)
+   {
+   const QList<int> groups = groupOptions ();
+
+   if (num < 1 || num > groups.size ())
+      return QString ();
+   return getOptionTitle (groups[num - 1]);
+   }
+
+
+SANE_Word QScanner::getRangeQuant (int num)
+   {
+   const SANE_Option_Descriptor *desc = descriptor (num);
+
+   if (!desc || desc->constraint_type != SANE_CONSTRAINT_RANGE)
+      return INT_MIN;
+   return desc->constraint.range->quant;
+   }
+
+
+SANE_Word QScanner::getRangeMin (int num)
+   {
+   const SANE_Option_Descriptor *desc = descriptor (num);
+
+   if (!desc)
+      return INT_MIN;
+   if (desc->constraint_type == SANE_CONSTRAINT_RANGE)
+      return desc->constraint.range->min;
+
+   const QVector<SANE_Word> words = saneWordList (num);
+
+   return words.isEmpty () ? INT_MIN
+                           : *std::min_element (words.begin (), words.end ());
+   }
+
+
+SANE_Word QScanner::getRangeMax (int num)
+   {
+   const SANE_Option_Descriptor *desc = descriptor (num);
+
+   if (!desc)
+      return INT_MIN;
+   if (desc->constraint_type == SANE_CONSTRAINT_RANGE)
+      return desc->constraint.range->max;
+
+   const QVector<SANE_Word> words = saneWordList (num);
+
+   return words.isEmpty () ? INT_MIN
+                           : *std::max_element (words.begin (), words.end ());
+   }
+
+
+QStringList QScanner::getStringList (int num)
+   {
+   const SANE_Option_Descriptor *desc = descriptor (num);
+   QStringList list;
+
+   if (desc && desc->constraint_type == SANE_CONSTRAINT_STRING_LIST)
+      for (const SANE_String_Const *str = desc->constraint.string_list; *str;
+           str++)
+         list << QString::fromUtf8 (*str);
+   return list;
+   }
+
+
+QVector<SANE_Word> QScanner::saneWordList (int num)
+   {
+   const SANE_Option_Descriptor *desc = descriptor (num);
+   QVector<SANE_Word> words;
+
+   // the list starts with the number of words which follow
+   if (desc && desc->constraint_type == SANE_CONSTRAINT_WORD_LIST)
+      for (int i = 1; i <= desc->constraint.word_list[0]; i++)
+         words << desc->constraint.word_list[i];
+   return words;
+   }
+
+
+QString QScanner::saneStringValue (int num)
+   {
+   const SANE_Option_Descriptor *desc = descriptor (num);
+
+   if (!desc || desc->type != SANE_TYPE_STRING || desc->size <= 0)
+      return QString ();
+
+   QByteArray value (desc->size, '\0');
+
+   if (do_sane_control_option (mDeviceHandle, num, SANE_ACTION_GET_VALUE,
+                               value.data (), nullptr) != SANE_STATUS_GOOD)
+      return QString ();
+
+   // the value ends at its first nul, which may be well before the size
+   return QString::fromUtf8 (value.constData ());
+   }
+
+
+int QScanner::saneWordValue (int num)
+   {
+   const SANE_Option_Descriptor *desc = descriptor (num);
+
+   if (!desc || (desc->type != SANE_TYPE_BOOL && desc->type != SANE_TYPE_INT &&
+                 desc->type != SANE_TYPE_FIXED))
+      return INT_MIN;
+
+   /* an option may hold more than one word, such as a gamma table, so
+      make room for all of it and give the first */
+   QVector<SANE_Word> value (qMax (1, int (desc->size / sizeof (SANE_Word))));
+
+   if (do_sane_control_option (mDeviceHandle, num, SANE_ACTION_GET_VALUE,
+                               value.data (), nullptr) != SANE_STATUS_GOOD)
+      return INT_MIN;
+   return value[0];
+   }
+
+
+QVector<SANE_Word> QScanner::saneWordArray (int num)
+   {
+   const SANE_Option_Descriptor *desc = descriptor (num);
+   QVector<SANE_Word> value;
+
+   if (!desc || (desc->type != SANE_TYPE_INT && desc->type != SANE_TYPE_FIXED)
+       || desc->size <= (int)sizeof (SANE_Word))
+      return value;
+   value.resize (desc->size / sizeof (SANE_Word));
+   if (do_sane_control_option (mDeviceHandle, num, SANE_ACTION_GET_VALUE,
+                               value.data (), nullptr) != SANE_STATUS_GOOD)
+      value.clear ();
+   return value;
+   }
+
+
+int QScanner::optionNumberByName (const QString &name)
+   {
+   return findOption (name.toLatin1 ().constData (), false);
+   }
+
+
+int QScanner::getTlxOption ()
+   {
+   return findOption (SANE_NAME_SCAN_TL_X);
+   }
+
+
+int QScanner::getTlyOption ()
+   {
+   return findOption (SANE_NAME_SCAN_TL_Y);
+   }
+
+
+int QScanner::getBrxOption ()
+   {
+   return findOption (SANE_NAME_SCAN_BR_X);
+   }
+
+
+int QScanner::getBryOption ()
+   {
+   return findOption (SANE_NAME_SCAN_BR_Y);
+   }
+
+SANE_Status QScanner::setOption (int num, void *v, bool automatic)
+   {
+   SANE_Word clamped;
+
+   /* A value can stray outside an option's range, such as a fixed-point
+      value worked out from a measurement, and not every back end checks.
+      Bring a single word back within the range. A button, or the scanner
+      choosing the value itself, gives no value */
+   if (v && !automatic && getConstraintType (num) == SANE_CONSTRAINT_RANGE &&
+       optionValueSize (num) == (int)sizeof (SANE_Word))
+      {
+      SANE_Value_Type type = getOptionType (num);
+
+      if (type == SANE_TYPE_INT || type == SANE_TYPE_FIXED)
+         {
+         clamped = qBound (getRangeMin (num), *(SANE_Word *)v,
+                           getRangeMax (num));
+         v = &clamped;
+         }
+      }
+
+   SANE_Int info = 0;
    SANE_Status status;
 
-   status = do_sane_control_option (mDeviceHandle,0,SANE_ACTION_GET_VALUE,&count,0);
-//      status = do_sane_control_option(mDeviceHandle,0,SANE_ACTION_GET_VALUE,&count,0);
-   if(status == SANE_STATUS_GOOD)
+   if (automatic)
+      status = do_sane_control_option (mDeviceHandle, num,
+                                       SANE_ACTION_SET_AUTO, nullptr, &info);
+   else
+      status = do_sane_control_option (mDeviceHandle, num,
+                                       SANE_ACTION_SET_VALUE, v, &info);
+   if (mEmitSignals)
       {
-      mOptionNumber = count;
-      return int(count);
+      if (info & SANE_INFO_INEXACT)
+         emit signalInfoInexact (num);
+      if (info & SANE_INFO_RELOAD_PARAMS)
+         emit signalReloadParams ();
+      if (info & SANE_INFO_RELOAD_OPTIONS)
+         {
+         emit signalReloadOptions ();
+         emit signalSetOption (num);
+         }
       }
-   return -1;
+   return status;
    }
 
 
-/**  */
-SANE_Value_Type QScanner::getOptionType(int num)
-{
-	const SANE_Option_Descriptor *option_desc;
- 	option_desc=do_sane_get_option_descriptor(mDeviceHandle,num);
- 	return option_desc->type;
-}
-/**  */
-QString QScanner::saneStringValue(int num)
-{
-  QString qs;
-  SANE_Status status;
-  status = SANE_STATUS_INVAL;
-	if(mOpenOk != true) return 0;
-  const SANE_Option_Descriptor *option_desc;
-  SANE_Char* val;
-  val = 0L;
-	option_desc=do_sane_get_option_descriptor(mDeviceHandle,num);
-  if(option_desc)
-  {
-    if(option_desc->type == SANE_TYPE_STRING)
-  	{
-  		val = new SANE_Char[option_desc->size];
-  		status = do_sane_control_option(mDeviceHandle,num,
-                                   SANE_ACTION_GET_VALUE,val,0);
-//printf ("len %d, string '%s'", option_desc->size, val);
-  	}
-    if(status == SANE_STATUS_GOOD)
-  	{
-      qs = (const char*) val;
-      if(val) delete [] val;
-  		return qs;
-    }
-  }
-  if(val) delete [] val;
-  qs = QString();
-  return qs;
-}
-/**  */
-int QScanner::saneWordValue(int num)
-{
-  SANE_Word val;
-  SANE_Status status;
-  status = SANE_STATUS_INVAL;
-	if(mOpenOk != true) return INT_MIN;
-  const SANE_Option_Descriptor *option_desc;
- 	option_desc=do_sane_get_option_descriptor(mDeviceHandle,num);
-  if(option_desc)
-  {
-   	switch(option_desc->type)
-  	{
-  		case SANE_TYPE_BOOL:
-  		case SANE_TYPE_INT:
-  		case SANE_TYPE_FIXED:
-        status = do_sane_control_option(mDeviceHandle,num,
-                                     SANE_ACTION_GET_VALUE,&val,0);
-//                     printf ("got %d", val);
-  			break;
-  		default:;
-  	}
-    if(status == SANE_STATUS_GOOD)
-  		return int(val);
-  }
-  return INT_MIN;
-}
-QVector<SANE_Word> QScanner::saneWordArray(int num)
-{
-  QVector<SANE_Word> a;
-  a.resize(0);
-  if(mOpenOk != true) return a;
-  const SANE_Option_Descriptor *option_desc;
- 	option_desc=do_sane_get_option_descriptor(mDeviceHandle,num);
-  if(option_desc)
-  {
-    if(option_desc->size > (int)sizeof(SANE_Word))
-    {
-   	  switch(option_desc->type)
-  	  {
-    		case SANE_TYPE_INT:
-    		case SANE_TYPE_FIXED:
-          a.resize(option_desc->size/sizeof(SANE_Word));
-          (void)do_sane_control_option(mDeviceHandle,num,
-                                       SANE_ACTION_GET_VALUE,a.data(),0);
-    			break;
-    		default:;
-      }
-  	}
-  }
-  return a;
-}
-QVector<SANE_Word> QScanner::saneWordList(int num)
-{
-  int c;
-  int i;
-  QVector<SANE_Word> a;
-  a.resize(0);
-	if(mOpenOk != true) return a;
-  const SANE_Option_Descriptor *option_desc;
- 	option_desc=do_sane_get_option_descriptor(mDeviceHandle,num);
-  if(option_desc)
-  {
-    if(getConstraintType(num) == SANE_CONSTRAINT_WORD_LIST)
-    {
-      //first element in list holds the number of values
-      c = (int)option_desc->constraint.word_list[0];
-      a.resize(c);
-      for(i=0;i<c;i++)
-        a[i] = (SANE_Word)option_desc->constraint.word_list[i+1];
-  	}
-  }
-  return a;
-}
-/**  */
-void QScanner::exitScanner()
+SANE_Status QScanner::start ()
    {
-   if(mOpenOk)
+   SANE_Status status = do_sane_start (mDeviceHandle);
+
+   // reads always block, which a back end need not be told it can do
+   if (status == SANE_STATUS_GOOD)
       {
-      do_sane_close(mDeviceHandle);
-//    mDeviceHandle = 0;
-      mOpenOk       = false;
+      status = do_sane_set_io_mode (mDeviceHandle, SANE_FALSE);
+      if (status == SANE_STATUS_UNSUPPORTED)
+         status = SANE_STATUS_GOOD;
       }
-   if(mInitOk)
-      {
-      sane_exit();
-      mInitOk     = false;
-      mpDeviceList = 0;
-      }
+   if (status == SANE_STATUS_GOOD)
+      mScanning = true;
+   return status;
    }
 
 
-/**  */
-int QScanner::deviceCount()
-{
-	return mDeviceCnt;
-}
-/**  */
-SANE_String_Const QScanner::name(int num)
-{
-    if(!mpDeviceList) return 0L;
-	return (SANE_String) mpDeviceList[num]->name;
-}
-/**  */
-SANE_String_Const QScanner::vendor(int num)
-{
-    if(!mpDeviceList) return 0L;
-	return (SANE_String) mpDeviceList[num]->vendor;
-}
-/**  */
-SANE_String_Const QScanner::model(int num)
-{
-    if(!mpDeviceList) return 0L;
-	return (SANE_String) mpDeviceList[num]->model;
-}
-/**  */
-SANE_String_Const QScanner::type(int num)
-{
-    if(!mpDeviceList) return 0L;
-	return (SANE_String) mpDeviceList[num]->type;
-}
-/**  */
-SANE_Constraint_Type QScanner::getConstraintType(int num)
-{
-  const SANE_Option_Descriptor *option_desc;
-  option_desc=do_sane_get_option_descriptor(mDeviceHandle,num);
-  if(option_desc)
-    return option_desc->constraint_type;
-  return SANE_CONSTRAINT_NONE;
-}
-
-/**  */
-SANE_String_Const QScanner::getOptionName(int num)
+void QScanner::enableReloadSignal (bool status)
    {
-   const SANE_Option_Descriptor *option_desc;
-
-   option_desc = do_sane_get_option_descriptor (mDeviceHandle, num);
-   if(option_desc)
-      return option_desc->name;
-   return 0L;
+   mEmitSignals = status;
    }
 
 
-/**  */
-bool QScanner::isOptionActive(int num)
-{
-	const SANE_Option_Descriptor *option_desc;
- 	option_desc=do_sane_get_option_descriptor(mDeviceHandle,num);
-  if(option_desc)
-   	if(SANE_OPTION_IS_ACTIVE(option_desc->cap) == SANE_TRUE)
-      return true;
-  return false;
-}
-/**  */
-bool QScanner::isOptionSettable(int num)
-{
-	const SANE_Option_Descriptor *option_desc;
- 	option_desc=do_sane_get_option_descriptor(mDeviceHandle,num);
-  if(option_desc)
-   	if(SANE_OPTION_IS_SETTABLE(option_desc->cap) == SANE_TRUE)
-      return true;
-  return false;
-}
-/**  */
-QString QScanner::getOptionTitle(int num)
-{
-  QString qs=QString();
-	const SANE_Option_Descriptor *option_desc;
- 	option_desc=do_sane_get_option_descriptor(mDeviceHandle,num);
-  if(option_desc)
-    qs = tr(option_desc->title);
- 	return qs;
-}
-/**Returns the number of groups  */
-int QScanner::getGroupCount()
-{
-	int cnt;
-	int num;
-  cnt = 0;
-	num = 0;
-  const SANE_Option_Descriptor *option_desc;
-	for(num = 1;num<mOptionNumber;num++)
-	{
-		option_desc=do_sane_get_option_descriptor(mDeviceHandle,num);
-    if(option_desc)
-   		if(option_desc->type == SANE_TYPE_GROUP) cnt+=1;
-	}
-	return cnt;
-}
-/**Returns the index of the first item in the specified group
-	 or -1 if an error occurs  */
-int QScanner::firstGroupItem(int num)
-{
-	if(num>getGroupCount()) return -1;
-	int cnt;
-	int i;
-  cnt = 0;
-	i = 0;
-  const SANE_Option_Descriptor *option_desc;
-	for(i = 1;i<mOptionNumber;i++)
-	{
-		option_desc=do_sane_get_option_descriptor(mDeviceHandle,i);
-    if(option_desc)
-    {
-   		if(option_desc->type == SANE_TYPE_GROUP) cnt+=1;
-  		if(cnt == num) //group found
-  		{
-  			//get next option, if there is one
-        i+=1;
-  			if(i<mOptionNumber)
-  				  option_desc=do_sane_get_option_descriptor(mDeviceHandle,i);
-  			if(option_desc->type != SANE_TYPE_GROUP)
-  			{
-  				return i;//return number of first item
-  			}
-  			else
-  			{
-  				return -1;//error; a group without an item?
-  			}
-  		}
-    }
-	}
-	return -1;//error
-}
-/**Return the index of the last item in the specified group
-  *or -1 if an error occurs
-*/
-int QScanner::lastGroupItem(int num)
-{
-	if(num>getGroupCount()) return -1;//error
-	int cnt;
-	int i;
-  cnt = getGroupCount();
-	i = 0;
-  const SANE_Option_Descriptor *option_desc;
-	for(i=mOptionNumber-1;i>0;i--)//start with last option
-	{
-	  option_desc=do_sane_get_option_descriptor(mDeviceHandle,i);
-    if(option_desc)
-    {
-  		if(cnt == num) //group found
-  		{
-  			//in group ?
-  			if(option_desc->type != SANE_TYPE_GROUP)
-  			{
-  				return (i);//return number of last item
-  			}
-  			else
-  			{
-  				return -1;//error; a group without an item?
-  			}
-      }
-  		if(option_desc->type == SANE_TYPE_GROUP)cnt -=1;//previous group
-    }
-	}
-	return -1;//error
-}
-/**Returns the number of items in the specified
-  *group.
-*/
-int QScanner::itemsInGroup(int num)
-{
-	int i;
-	i = 0;
-	i= lastGroupItem(num) - firstGroupItem(num);
-	return i+1;
-}
-/**Checks whether there are active and settable
-  *items in the specified group.
-*/
-bool QScanner::groupHasActiveItems(int num)
-{
-  const SANE_Option_Descriptor *option_desc;
-	bool b;
-  int  i;
-	b = false;
-	i = 0;
-	for(i=firstGroupItem(num);i<=lastGroupItem(num);i++)
-	{
-	  option_desc=do_sane_get_option_descriptor(mDeviceHandle,i);
-    if(option_desc)
-    {
-  		if((SANE_OPTION_IS_ACTIVE(option_desc->cap) == SANE_TRUE) &&
-         (SANE_OPTION_IS_SETTABLE(option_desc->cap) == SANE_TRUE))
-  		{
-  			b = true;
-  			break;
-  		}
-    }
-	}
-	return b;
-}
-
-SANE_Word QScanner::getRangeMax(int num)
-{
-  QVector <SANE_Word> qa;
-  SANE_Word sw;
-	const SANE_Option_Descriptor *option_desc;
- 	option_desc=do_sane_get_option_descriptor(mDeviceHandle,num);
-  if(option_desc)
-  {
-    if(option_desc->constraint_type == SANE_CONSTRAINT_RANGE)
-  	{
-  		if(option_desc->type == SANE_TYPE_FIXED)
-  		{
-   			return SANE_Word(option_desc->constraint.range->max);
-  		}
-  		else
-  	  {
-   			return option_desc->constraint.range->max;
-  		}
-  	}
-  	else if(option_desc->constraint_type == SANE_CONSTRAINT_WORD_LIST)
-   	{
-      qa = saneWordList(num);
-      sw = INT_MIN;
-      for(int i=0;i<qa.size();i++)
-        if(qa[i] > sw) sw = qa[i];
-      return sw;
-    }
-  }
-	return  INT_MIN;
-}
-
-SANE_Word QScanner::getRangeMin(int num)
-{
-  QVector <SANE_Word> qa;
-  SANE_Word sw;
-	const SANE_Option_Descriptor *option_desc;
- 	option_desc=do_sane_get_option_descriptor(mDeviceHandle,num);
-  if(option_desc)
-  {
-    if(option_desc->constraint_type == SANE_CONSTRAINT_RANGE)
-  	{
-  		if(option_desc->type == SANE_TYPE_FIXED)
-  		{
-   			return SANE_Word(option_desc->constraint.range->min);
-  		}
-  		else
-  	  {
-   			return option_desc->constraint.range->min;
-  		}
-  	}
-  	else if(option_desc->constraint_type == SANE_CONSTRAINT_WORD_LIST)
-   	{
-      qa = saneWordList(num);
-      sw = INT_MAX;
-      for(int i=0;i<qa.size();i++)
-        if(qa[i] < sw) sw = qa[i];
-      if(sw < INT_MAX) return sw;
-    }
-  }
-  return  INT_MIN;
-}
-
-SANE_Word QScanner::getRangeQuant(int num)
-{
-	const SANE_Option_Descriptor *option_desc;
- 	option_desc=do_sane_get_option_descriptor(mDeviceHandle,num);
-  if(option_desc)
-    if(option_desc->constraint_type == SANE_CONSTRAINT_RANGE)
- 	  	return option_desc->constraint.range->quant;
-  return  INT_MIN;
-}
-/**  */
-SANE_Unit QScanner::getUnit(int num)
-{
-	const SANE_Option_Descriptor *option_desc;
- 	option_desc=do_sane_get_option_descriptor(mDeviceHandle,num);
-  if(option_desc)
-    return option_desc->unit;
-  return SANE_UNIT_NONE;
-}
-/**  */
-SANE_String_Const QScanner::getStringListItem(int num, int item)
-{
-  int c;
-	c = 0;
-	const SANE_Option_Descriptor *option_desc;
-  if(item>=0)
-  {
-    option_desc=do_sane_get_option_descriptor(mDeviceHandle,num);
-    if(option_desc)
-    {
-      if(option_desc->constraint_type == SANE_CONSTRAINT_STRING_LIST)
-      {
-	      for(c=0;c<item;c++)
-	      {
-  	    	if(!option_desc->constraint.string_list[c]) return 0L;
-  	    }
-   	    return option_desc->constraint.string_list[c];
-      }
-    }
-  }
-  return 0L;
-}
-/**  */
-QStringList QScanner::getStringList(int option)
-{
-  QStringList slist;
-  int c;
-	c = 0;
-	const SANE_Option_Descriptor *option_desc;
-  option_desc=do_sane_get_option_descriptor(mDeviceHandle,option);
-  if(option_desc)
-  {
-    if(option_desc->constraint_type == SANE_CONSTRAINT_STRING_LIST)
-    {
-      while(option_desc->constraint.string_list[c])
-      {
-        slist.append(option_desc->constraint.string_list[c]);
-        ++c;
-	    }
-    }
-  }
-  return slist;
-}
-/**  */
-QString QScanner::getGroupTitle(int num)
-{
-  QString qs;
-	if(num>getGroupCount()) return 0L;
-	int cnt;
-	int i;
-  cnt = 0;
-	i = 0;
-  qs = "";
-  const SANE_Option_Descriptor *option_desc;
-	for(i = 1;i<mOptionNumber;i++)
-	{
-		option_desc=do_sane_get_option_descriptor(mDeviceHandle,i);
-    if(!option_desc) continue;
- 		if(option_desc->type == SANE_TYPE_GROUP)
-    {
-			cnt+=1;
-			if(cnt == num) //group found
-	  	{
-			  option_desc=do_sane_get_option_descriptor(mDeviceHandle,i);
-        if(option_desc)
-        {
-          qs =tr(option_desc->title);// qApp->translate(0,option_desc->title);
-          return qs;
-        }
-		  }
-		}
-	}
-	return qs;//error
-}
-/**  */
-bool QScanner::isTlxSettable()
-{
-	int i;
-	i=0;
-  const SANE_Option_Descriptor *option_desc;
-	for(i = 1;i<mOptionNumber;i++)
-	{
-		option_desc=do_sane_get_option_descriptor(mDeviceHandle,i);
-    if(option_desc)
-   		if((QString(option_desc->name)=="tl-x") &&
-	  		 (isOptionSettable(i) == SANE_TRUE))
-        return true;
-	}
-	return false;
-}
-/**  */
-bool QScanner::isTlySettable()
-{
-	int i;
-	i=0;
-  const SANE_Option_Descriptor *option_desc;
-	for(i = 1;i<mOptionNumber;i++)
-	{
-		option_desc=do_sane_get_option_descriptor(mDeviceHandle,i);
-    if(option_desc)
-   		if((QString(option_desc->name)=="tl-y") &&
-	  		 (isOptionSettable(i) == SANE_TRUE))
-        return true;
-	}
-	return false;
-
-}
-/**  */
-bool QScanner::isBrxSettable()
-{
-	int i;
-	i=0;
-  const SANE_Option_Descriptor *option_desc;
-	for(i = 1;i<mOptionNumber;i++)
-	{
-		option_desc=do_sane_get_option_descriptor(mDeviceHandle,i);
-    if(option_desc)
-   		if((QString(option_desc->name)=="br-x") &&
-  			 (isOptionSettable(i) == SANE_TRUE))
-        return true;
-	}
-	return false;
-}
-/**  */
-bool QScanner::isBrySettable()
-{
-	int i;
-	i=0;
-  const SANE_Option_Descriptor *option_desc;
-	for(i = 1;i<mOptionNumber;i++)
-	{
-		option_desc=do_sane_get_option_descriptor(mDeviceHandle,i);
-    if(option_desc)
-   		if((QString(option_desc->name)=="br-y") &&
-  			 (isOptionSettable(i) == SANE_TRUE))
-        return true;
-	}
-	return false;
-}
-/**  */
-int QScanner::getBrxOption()
-{
-	int i;
-	i=0;
-  const SANE_Option_Descriptor *option_desc;
-	for(i = 1;i<mOptionNumber;i++)
-	{
-		option_desc=do_sane_get_option_descriptor(mDeviceHandle,i);
-    if(option_desc)
-   		if((QString(option_desc->name)=="br-x") &&
-	  		 (isOptionSettable(i) == SANE_TRUE))
-	  		return i;
-	}
-	return -1;
-}
-/**  */
-int QScanner::getBryOption()
-{
-	int i;
-	i=0;
-  const SANE_Option_Descriptor *option_desc;
-	for(i = 1;i<mOptionNumber;i++)
-	{
-		option_desc=do_sane_get_option_descriptor(mDeviceHandle,i);
-    if(option_desc)
-   		if((QString(option_desc->name)=="br-y") &&
-  			 (isOptionSettable(i)  == SANE_TRUE))
-  			return i;
-	}
-	return -1;
-}
-/**  */
-int QScanner::getTlxOption()
-{
-	int i;
-	i=0;
-  const SANE_Option_Descriptor *option_desc;
-	for(i = 1;i<mOptionNumber;i++)
-	{
-		option_desc=do_sane_get_option_descriptor(mDeviceHandle,i);
-    if(option_desc)
- 		  if((QString(option_desc->name)=="tl-x") &&
-		  	 (isOptionSettable(i)  == SANE_TRUE))
-		  	return i;
-	}
-	return -1;
-}
-/**  */
-int QScanner::getTlyOption()
-{
-	int i;
-	i=0;
-  const SANE_Option_Descriptor *option_desc;
-	for(i = 1;i<mOptionNumber;i++)
-	{
-		option_desc=do_sane_get_option_descriptor(mDeviceHandle,i);
-    if(option_desc)
- 		  if((QString(option_desc->name)=="tl-y") &&
-		  	 (isOptionSettable(i)  == SANE_TRUE))
-		  	return i;
-	}
-	return -1;
-}
-/**  */
-SANE_Status QScanner::setOption(int num,void* v,bool automatic)
-{
-	SANE_Status sst;
-  SANE_Int i = 0;
-  void* pval = 0;
-  SANE_Int si;
-  SANE_Fixed sf;
-  SANE_Value_Type stype;
-//For options of type SANE_INT and SANE_FIXED with a constraint type
-//SANE_CONSTRAINT_RANGE and a size of sizeof(SANE_Word), we perform
-//an additional check to ensure that the value really is within the
-//allowed range; especially for option values of type SANE_FIXED it's
-//possible that lossy transformations result in a value outside the
-//specified range. Most backends will check this anyways, but you never
-//know...
-  stype = getOptionType(num);
-  pval = v;
-  // a button, or the scanner choosing the value itself, gives no value
-  if(v && getConstraintType(num) == SANE_CONSTRAINT_RANGE)
-  {
-    if((stype == SANE_TYPE_INT) &&
-       (optionValueSize(num) == sizeof(SANE_Int)))
-    {
-      if(*(SANE_Int*)v < getRangeMin(num))
-      {
-        si = getRangeMin(num);
-        pval = &si;
-      }
-      if(*(SANE_Int*)v > getRangeMax(num))
-      {
-        si = getRangeMax(num);
-        pval = &si;
-      }
-    }
-    if((stype == SANE_TYPE_FIXED) &&
-       (optionValueSize(num) == sizeof(SANE_Fixed)))
-    {
-      if(*(SANE_Fixed*)v < getRangeMin(num))
-      {
-        sf = getRangeMin(num);
-        pval = &sf;
-      }
-      if(*(SANE_Fixed*)v > getRangeMax(num))
-      {
-        sf = getRangeMax(num);
-        pval = &sf;
-      }
-    }
-  }
-//  printf ("set value %d", *(SANE_Int*)pval);
-  if(automatic)
-  	sst = do_sane_control_option(mDeviceHandle,num,SANE_ACTION_SET_AUTO,
-														  0L,&i);
-  else
-  {
-	  sst = do_sane_control_option(mDeviceHandle,num,SANE_ACTION_SET_VALUE,
-		  												pval,&i);
-  }
-  if(mEmitSignals)
-  {
-//       qDebug () << "num=" << num << "i=" << i;
-  	if(i & SANE_INFO_INEXACT)
-    	emit signalInfoInexact(num);
-  	if(i & SANE_INFO_RELOAD_PARAMS)
-    	emit signalReloadParams();
-    if (i & SANE_INFO_RELOAD_OPTIONS) {
-    	emit signalReloadOptions();
-        emit signalSetOption(num);
-    }
-  }
-	return sst;
-}
-/**  */
-SANE_Status QScanner::start()
-{
-  SANE_Status st;
-
-  st = do_sane_start(mDeviceHandle);
-  if (st == SANE_STATUS_GOOD)
-    {
-    st = do_sane_set_io_mode(mDeviceHandle, mNonBlockingIo);
-    if (st == SANE_STATUS_UNSUPPORTED)
-       st = SANE_STATUS_GOOD;
-    }
-  if (st == SANE_STATUS_GOOD)
-     mScanning = true;
-  return st;
-}
-
-/**  */
-SANE_Status QScanner::read(SANE_Byte* buf,SANE_Int maxlen,SANE_Int* len)
+void QScanner::reloadOptions ()
    {
-   return do_sane_read(mDeviceHandle,buf,maxlen,len);
+   emit signalReloadOptions ();
+   }
+
+
+int QScanner::xResolutionOption ()
+   {
+   int opt = findOption (SANE_NAME_SCAN_X_RESOLUTION);
+
+   return opt != -1 ? opt : findOption (SANE_NAME_SCAN_RESOLUTION);
+   }
+
+
+int QScanner::yResolutionOption ()
+   {
+   return findOption (SANE_NAME_SCAN_Y_RESOLUTION);
+   }
+
+
+int QScanner::resolutionDpi (int opt)
+   {
+   if (opt == -1 || !isOptionActive (opt))
+      return 0;
+
+   SANE_Word value = saneWordValue (opt);
+
+   return getOptionType (opt) == SANE_TYPE_FIXED ? int (SANE_UNFIX (value))
+                                                 : value;
+   }
+
+
+int QScanner::xResolutionDpi ()
+   {
+   return resolutionDpi (xResolutionOption ());
+   }
+
+
+/* Most back ends, the fujitsu and finet ones among them, have a single
+   resolution for both directions rather than one for each, so that is
+   the vertical resolution too */
+int QScanner::yResolutionDpi ()
+   {
+   int opt = yResolutionOption ();
+
+   return opt != -1 ? resolutionDpi (opt) : xResolutionDpi ();
+   }
+
+
+SANE_Status QScanner::read (SANE_Byte *buf, SANE_Int maxlen, SANE_Int *len)
+   {
+   return do_sane_read (mDeviceHandle, buf, maxlen, len);
    }
 
 
@@ -1221,7 +986,6 @@ SANE_Status QScanner::readDup (SANE_Byte *front_buf, SANE_Byte *back_buf,
    }
 
 
-/**  */
 void QScanner::cancel()
    {
    mCancelled = true;
@@ -1333,375 +1097,310 @@ void QScanner::noteCallsLeft (int change)
    }
 
 
-/**  */
-void QScanner::setAppCancel(bool app)
-{
-  if(mpProgress)
-  {
-    mpProgress->cancel();
-    qApp->processEvents();
-  }
-  mAppCancel = app;
-}
-/**returns the number of the resolution option or 0 if
-	 the resolution isn't settable. */
-int QScanner::resolutionOption()
-{
-	int i;
-	i=0;
-  const SANE_Option_Descriptor *option_desc;
-	for(i = 1;i<mOptionNumber;i++)
-	{
-		option_desc=do_sane_get_option_descriptor(mDeviceHandle,i);
-    if(option_desc)
- 		  if((QString(option_desc->name)==SANE_NAME_SCAN_RESOLUTION) &&
-		  	 (isOptionSettable(i) == true))
-		  	return i;
-	}
-	return 0;
-}
-  /**Returns the number of the preview option or 0 if
-	 there is no preview option. */
-/**  */
-QString QScanner::getOptionDescription(int num)
-{
-  QString qs;
-	const SANE_Option_Descriptor *option_desc;
- 	option_desc=do_sane_get_option_descriptor(mDeviceHandle,num);
-  qs = tr(option_desc->desc);//qApp->translate("QScanner",option_desc->desc);
- 	return qs;
-}
-
-
-/**  */
-void QScanner::setIOMode(bool b)
-{
-  mNonBlockingIo = (b == true) ? SANE_TRUE : SANE_FALSE;
-}
-
-
-/**  */
-SANE_Status QScanner::getParameters(SANE_Parameters* par)
+SANE_Status QScanner::getParameters (SANE_Parameters *par)
 {
    if (!mOpenOk || !mDeviceHandle)
       return SANE_STATUS_INVAL;
-   return do_sane_get_parameters(mDeviceHandle, par);
+   return do_sane_get_parameters (mDeviceHandle, par);
 }
-/**  */
-void QScanner::enableReloadSignal(bool status)
-{
-  mEmitSignals = status;
-}
-/** Creates an QImage from the file specified by
- * path. If path is empty, the QImage is created
- * from the last temporary file created during the
- * last scan. Returns NULL if the Image creation fails.
- * The caller is responsible for the deletion of the image.*/
-QImage* QScanner::createImage(QString path)
-{
-  QImage* image;
-  image = 0L;
-  //first, try to open the image under path
-  if((path.isNull() != true) && (path.isEmpty() != true))
-  {
-    image = new QImage(path);
-  } //no path given, try to open the image last scanned
-  else if ((mTempFilePath.isNull() != true) &&
-           (mTempFilePath.isEmpty() != true))
-  {
-    image = new QImage(path);
-  }
-  if(image)
-  {
-    if(image->isNull() != true)
-      return image; //we have a valid image
-    else
-      delete image;//the image is a null image
-  }
-  return 0L;
-}
-/** Creates an QPixmap from the file specified by
-  * path. If path is empty, the QPixmap is created
-  * from the last temporary file created during the
-  * last scan. Returns NULL if the pixmap creation fails.
-  * The caller is responsible for the deletion of the pixmap.*/
-QPixmap* QScanner::createPixmap(QString path)
-{
-  QPixmap* pixmap;
-  pixmap = 0L;
-  //first, try to open the image under path
-  if((path.isNull() != true) && (path.isEmpty() != true))
-  {
-    pixmap = new QPixmap(path);
-  } //no path given, try to open the image last scanned
-  else if ((mTempFilePath.isNull() != true) &&
-           (mTempFilePath.isEmpty() != true))
-  {
-    pixmap = new QPixmap(path);
-  }
-  if(pixmap)
-  {
-    if(pixmap->isNull() != true)
-      return pixmap; //we have a valid pixmap
-    else
-      delete pixmap;//the pixmap is a null pixmap
-  }
-  return 0L;
-}
-/** Returns an info string which contains information
-about pixel size, colormode and byte size.
-This string can be used to inform the user about the
-current settings. */
-QString QScanner::imageInfo()
-{
-	SANE_Status status;
-  SANE_Parameters parameters;
-  QString info;
-  double bytesize;
-  QString qs;
-  QString qs2;
-  qs = tr("byte");
-  status = getParameters(&parameters);
-  if(status != SANE_STATUS_GOOD)
-  {  //we couldn't get the parameters, return status
-     info = tr("Image size: not available");
-		 return info;
-  }
-  bytesize = fabs((double)(parameters.lines * parameters.bytes_per_line));
-  if((parameters.format != SANE_FRAME_RGB) &&
-     (parameters.format != SANE_FRAME_GRAY))
-    bytesize *= 3;
-  if(bytesize > 1024.0 * 1024.0)
-  {
-    bytesize = bytesize / (1024.0*1024.0);
-    qs = tr("MB");
-  }
-  else if (bytesize > 1024.0)
-  {
-    bytesize = bytesize / 1024.0;
-    qs = tr("kB");
-  }
-  qs2 = tr("Image size: ");
-  if(parameters.lines != -1)
-    info.asprintf("%d x %d, %.2f %s",abs(parameters.pixels_per_line),
-                                    abs(parameters.lines),
-                                    bytesize,
-                                    qs.toLatin1().constData());
-  else
-    info.asprintf("%d x %d",abs(parameters.pixels_per_line),parameters.lines);
-  qs2+=info;
-  return qs2;
-}
-/**  */
-int QScanner::optionValueSize(int num)
-{
-	const SANE_Option_Descriptor *option_desc;
- 	option_desc=do_sane_get_option_descriptor(mDeviceHandle,num);
-  if(option_desc)
- 	  return option_desc->size;
-  return -1;
-}
-/**  */
-int QScanner::xResolutionOption()
-{
-	int i;
-	i=0;
-  const SANE_Option_Descriptor *option_desc;
-	for(i = 1;i<mOptionNumber;i++)
-	{
-		option_desc=do_sane_get_option_descriptor(mDeviceHandle,i);
-    if(option_desc)
-		  {
-            if ((0 == QString(option_desc->name).compare (SANE_NAME_SCAN_X_RESOLUTION, Qt::CaseInsensitive)
-                 || 0 == QString(option_desc->name).compare (SANE_NAME_SCAN_RESOLUTION, Qt::CaseInsensitive)) &&
-		  	 (isOptionSettable(i) == true))
-		   	return i;
-			}
-	}
-	return 0;
-}
-/**  */
-int QScanner::yResolutionOption()
-{
-	int i;
-	i=0;
-  const SANE_Option_Descriptor *option_desc;
-	for(i = 1;i<mOptionNumber;i++)
-	{
-		option_desc=do_sane_get_option_descriptor(mDeviceHandle,i);
-    if(option_desc)
-		  {
-            if(0 == QString(option_desc->name).compare (SANE_NAME_SCAN_Y_RESOLUTION, Qt::CaseInsensitive) &&
-		  	 (isOptionSettable(i) == true))
-		  	return i;
-			}
-	}
-    return 0;
-}
-/**  */
-int QScanner::xResolutionDpi()
-{
-  SANE_Word val;
-  int onum;
-  onum = 0;
-  val = 0;
-  onum = xResolutionOption();
-  if(onum)
-  {
-    if(isOptionActive(onum))
-    {
-      val = saneWordValue(onum);
-      if(getOptionType(onum) == SANE_TYPE_FIXED)
-        val = int(SANE_UNFIX(val));
-    }
-  }
-  return val;
-}
-/**  */
-/* Most back ends, the fujitsu and finet ones among them, have a single
-   resolution for both directions rather than one for each, so that is
-   the vertical resolution too */
-int QScanner::yResolutionDpi()
-{
-  SANE_Word val;
-  int onum;
-  onum = 0;
-  val = 0;
-  onum = yResolutionOption();
-  if (!onum)
-     return xResolutionDpi ();
-  if(onum)
-  {
-    if(isOptionActive(onum))
-    {
-      val = saneWordValue(onum);
-      if(getOptionType(onum) == SANE_TYPE_FIXED)
-        val = int(SANE_UNFIX(val));
-    }
-  }
-  return val;
-}
-/**  */
-void QScanner::close()
-{
-  if(mOpenOk)
-	{
-		if(mDeviceHandle) do_sane_close(mDeviceHandle);
-		mOpenOk = false;
-    mOptionNumber = -1;
-	}
-}
-/**  */
-bool QScanner::appCancel()
-{
-  return mAppCancel;
-}
-/**  */
-bool QScanner::cancelled()
-{
-  return mCancelled;
-}
-/**  */
-bool QScanner::isReadOnly(int num)
-{
-	const SANE_Option_Descriptor *option_desc;
- 	option_desc=do_sane_get_option_descriptor(mDeviceHandle,num);
- 	if((option_desc->cap & SANE_CAP_SOFT_DETECT) &&
-     !(option_desc->cap & SANE_CAP_SOFT_SELECT))// &&
-//     !(option_desc->cap & SANE_CAP_HARD_SELECT))
-    return true;
-  else
-    return false;
-}
-/**  */
-void QScanner::setOptionsByName(QMap <QString,QString> omap,
-                                bool allowTransport)
-{
-  if (!allowTransport)
-    {
-    foreach (const QString &name, omap.keys ())
-      if (isTransportOption (name))
-        omap.remove (name);
-    }
-  //We can only set active and settable options, otherwise
-  //most backends return an error.
-  //The following approach is used
-  //--set the active+settable options and mark them in
-  //  the map
-  //--iterate over the map again, until all options have been set
-  //  or the map contains inactive options only
-  bool inactive_only;
-  SANE_Word sw;
-  QString qs;
-  int optnum;
-  if(omap.isEmpty()) return;
-  if (deferWhileScanning ([this, omap] { setOptionsByName (omap, true); }))
-    return;
-  inactive_only = false;
-  QMap<QString,QString>::Iterator it;
-  enableReloadSignal(false);
-  while(!inactive_only)
-  {
-    inactive_only = true;
-    for( it = omap.begin(); it != omap.end(); ++it )
-    {
-      optnum = optionNumberByName(it.key());
-      if(optnum<0) continue;
-      if(isOptionSettable(optnum) && isOptionActive(optnum) &&
-         omap[it.key()] != "---set")
+
+
+bool QScanner::passFileLogin (const QString &resource, QString *user,
+                              QString *password)
+   {
+   // as scanimage does, look in $HOME, not the Windows profile folder
+   QString path = qEnvironmentVariable ("HOME", QDir::homePath ()) +
+         "/.sane/pass";
+   QFileInfo info (path);
+
+   if (!info.exists ())
+      return false;
+
+#ifndef Q_OS_WIN
+   /* as scanimage does, ignore a file which others can read or change; Qt
+      cannot tell this on Windows, where the file is always used */
+   QFile::Permissions others = QFile::ReadGroup | QFile::WriteGroup |
+         QFile::ExeGroup | QFile::ReadOther | QFile::WriteOther |
+         QFile::ExeOther;
+
+   if (info.permissions () & others)
       {
-        inactive_only = false;
-        switch(getOptionType(optnum))
-        {
-          case SANE_TYPE_INT:
-          case SANE_TYPE_FIXED:
-           if(optionValueSize(optnum)==sizeof(SANE_Word))
-           {
-             sw = it.value().toInt();
-             setOption(optnum,&sw);
-           }
-           if((unsigned int)optionValueSize(optnum)>sizeof(SANE_Word))
-           {
-             QString fname;
-             QFile qf(it.value());
-             if(qf.open(QIODevice::ReadOnly))
-             {
-               QDataStream ds(&qf);
-               QVector <SANE_Word> a;
-               a.resize(optionValueSize(optnum)/sizeof(SANE_Word));
-               int i = 0;
-               qint32 data;
-               while(i<a.size() && !ds.atEnd())
-               {
-                 ds >> data;
-                 a[i] = (SANE_Word) data;
-                 i += 1;
-               }
-               qf.close();
-               setOption(optnum,a.data());
-             }
-           }
-           break;
-          case SANE_TYPE_BOOL:
-           /* as on the command line: yes/no, true/false, on/off or 1/0 */
-           qs = it.value().trimmed().toLower();
-           sw = qs == "yes" || qs == "true" || qs == "on" || qs.toInt();
-           setOption(optnum,&sw);
-           break;
-          case SANE_TYPE_STRING:
-           qs = it.value();
-             setOption(optnum,(SANE_String*)qs.toLatin1().constData());
-           break;
-          default:;
-        }
-        omap[it.key()] = "---set";
+      if (utilHeadless ())
+         qWarning () << "Ignoring" << path << "as others can read it";
+      else
+         QMessageBox::warning (nullptr, tr ("Password file not used"),
+            tr ("Others can read or change the SANE password file %1, so "
+                "Paperman does not use it. Make it readable only by you, "
+                "with 'chmod 600', to have the login taken from it.")
+               .arg (path));
+      return false;
       }
-      if(!inactive_only) break;//break for loop
-    }
-  }
-  enableReloadSignal(true);
-  emit signalReloadOptions();
-}
+#endif
+
+   QFile file (path);
+
+   if (!file.open (QIODevice::ReadOnly))
+      return false;
+
+   /* each line is user:password:device, the device matching the start of
+      the resource, so that an empty one matches any */
+   QTextStream in (&file);
+
+   while (!in.atEnd ())
+      {
+      QStringList parts = in.readLine ().split (':');
+
+      if (parts.size () < 3)
+         continue;
+
+      QString device = parts.mid (2).join (':');
+
+      if (resource.startsWith (device))
+         {
+         *user = parts[0];
+         *password = parts[1];
+         return true;
+         }
+      }
+   return false;
+   }
+
+
+bool QScanner::askLogin (const QString &device, bool secure, QString *user,
+                         QString *password)
+   {
+   // with no one to ask, the login cannot be had
+   if (utilHeadless ())
+      {
+      qWarning () << "Scanner" << device << "needs a login";
+      return false;
+      }
+
+   QDialog dialog;
+   QFormLayout *form = new QFormLayout (&dialog);
+   QLabel *text = new QLabel (&dialog);
+   QLineEdit *user_edit = new QLineEdit (&dialog);
+   QLineEdit *pass_edit = new QLineEdit (&dialog);
+   QDialogButtonBox *buttons = new QDialogButtonBox (QDialogButtonBox::Ok |
+         QDialogButtonBox::Cancel, &dialog);
+
+   dialog.setWindowTitle (tr ("Scanner login"));
+   text->setWordWrap (true);
+   text->setText (secure
+      ? tr ("The scanner <b>%1</b> needs a user name and password.")
+         .arg (device.toHtmlEscaped ())
+      : tr ("The scanner <b>%1</b> needs a user name and password. The "
+            "password is sent as it is, so others on the network may see "
+            "it.").arg (device.toHtmlEscaped ()));
+   form->addRow (text);
+   user_edit->setObjectName ("user");
+   user_edit->setMaxLength (SANE_MAX_USERNAME_LEN - 1);
+   form->addRow (tr ("&User name:"), user_edit);
+   pass_edit->setObjectName ("password");
+   pass_edit->setMaxLength (SANE_MAX_PASSWORD_LEN - 1);
+   pass_edit->setEchoMode (QLineEdit::Password);
+   form->addRow (tr ("&Password:"), pass_edit);
+   form->addRow (buttons);
+   connect (buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+   connect (buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+   user_edit->setFocus ();
+
+   if (dialog.exec () != QDialog::Accepted)
+      return false;
+   *user = user_edit->text ();
+   *password = pass_edit->text ();
+   return true;
+   }
+
+
+void QScanner::qis_authorization (SANE_String_Const resource,
+                                  SANE_Char username[SANE_MAX_USERNAME_LEN],
+                                  SANE_Char password[SANE_MAX_PASSWORD_LEN])
+   {
+   /* A back end which can keep the password from the network sends a
+      resource of the form device$MD5$salt, and takes back the MD5 hash of
+      the salt and password rather than the password itself */
+   QString res = QString::fromUtf8 (resource);
+   int md5 = res.indexOf ("$MD5$");
+   bool secure = md5 != -1;
+   QString device = secure ? res.left (md5) : res;
+   QString user, pass;
+
+   msAuthorizationCancelled = false;
+   if (!passFileLogin (res, &user, &pass) &&
+       !askLogin (device, secure, &user, &pass))
+      msAuthorizationCancelled = true;
+
+   QByteArray answer = pass.toUtf8 ();
+
+   if (secure)
+      answer = "$MD5$" + QCryptographicHash::hash (res.mid (md5 + 5).toUtf8 ()
+                                                   + answer,
+                                                   QCryptographicHash::Md5)
+                          .toHex ();
+   qstrncpy (username, user.toUtf8 ().constData (), SANE_MAX_USERNAME_LEN);
+   qstrncpy (password, answer.constData (), SANE_MAX_PASSWORD_LEN);
+   }
+
+
+void QScanner::setOptionFromText (int opt, const QString &text)
+   {
+   int size = optionValueSize (opt);
+
+   switch (getOptionType (opt))
+      {
+      case SANE_TYPE_INT:
+      case SANE_TYPE_FIXED:
+         if (size == (int)sizeof (SANE_Word))
+            {
+            SANE_Word word = text.toInt ();
+
+            setOption (opt, &word);
+            }
+         else if (size > (int)sizeof (SANE_Word))
+            {
+            // a vector is kept in a file of its own, which the text names
+            QFile file (text);
+
+            if (file.open (QIODevice::ReadOnly))
+               {
+               QDataStream in (&file);
+               QVector<SANE_Word> words (size / sizeof (SANE_Word));
+
+               for (SANE_Word &word : words)
+                  {
+                  if (in.atEnd ())
+                     break;
+
+                  qint32 value;
+
+                  in >> value;
+                  word = value;
+                  }
+               setOption (opt, words.data ());
+               }
+            }
+         break;
+
+      case SANE_TYPE_BOOL:
+         {
+         // as on the command line: yes/no, true/false, on/off or 1/0
+         QString flag = text.trimmed ().toLower ();
+         SANE_Word word = flag == "yes" || flag == "true" || flag == "on" ||
+                          flag.toInt ();
+
+         setOption (opt, &word);
+         break;
+         }
+
+      case SANE_TYPE_STRING:
+         {
+         /* the back end may read as much as the option's size, so give it
+            that much, padded with nuls */
+         QByteArray value = text.toUtf8 ();
+
+         value.append (QByteArray (qMax (1, size - int (value.size ())), '\0'));
+         setOption (opt, value.data ());
+         break;
+         }
+
+      default:
+         break;
+      }
+   }
+
+
+void QScanner::setOptionsByName (QMap<QString, QString> omap,
+                                 bool allowTransport)
+   {
+   if (!allowTransport)
+      for (auto it = omap.begin (); it != omap.end (); )
+         it = isTransportOption (it.key ()) ? omap.erase (it) : std::next (it);
+   if (omap.isEmpty ())
+      return;
+   if (deferWhileScanning ([this, omap] { setOptionsByName (omap, true); }))
+      return;
+
+   /* A back end refuses to set an option which is inactive, and setting
+      one can make another active, as choosing lineart does the threshold.
+      So set one which can be set now, then look through the rest again,
+      until none is left which can be set */
+   enableReloadSignal (false);
+   for (bool found = true; found; )
+      {
+      found = false;
+      for (auto it = omap.begin (); it != omap.end (); ++it)
+         {
+         int opt = optionNumberByName (it.key ());
+
+         if (opt > 0 && isOptionSettable (opt) && isOptionActive (opt))
+            {
+            setOptionFromText (opt, it.value ());
+            omap.erase (it);
+            found = true;
+            break;
+            }
+         }
+      }
+   enableReloadSignal (true);
+   emit signalReloadOptions ();
+   }
+
+
+void QScanner::settingsDomElement (QDomDocument doc, QDomElement domel)
+   {
+   for (int opt = 1; opt < mOptionNumber; opt++)
+      {
+      SANE_String_Const name = getOptionName (opt);
+
+      if (!name || !isOptionActive (opt) || !isOptionSettable (opt) ||
+          isTransportOption (name))
+         continue;
+
+      SANE_Value_Type type = getOptionType (opt);
+      int size = optionValueSize (opt);
+      QString value;
+
+      if (type == SANE_TYPE_STRING)
+         value = saneStringValue (opt);
+      else if (type != SANE_TYPE_INT && type != SANE_TYPE_FIXED &&
+               type != SANE_TYPE_BOOL)
+         continue;
+      else if (size == (int)sizeof (SANE_Word))
+         value = QString::number (saneWordValue (opt));
+      else if (size > (int)sizeof (SANE_Word))
+         {
+         /* a vector, such as a gamma table, goes in a file of its own
+            beside the settings, named for the device, the option and the
+            settings' name */
+         QString file = QString ("%1-%2-%3.vec")
+                           .arg (mDeviceName, QString::fromLatin1 (name),
+                                 domel.attribute ("username"));
+
+         file.replace (QRegularExpression ("[/:]"), "_");
+         value = xmlConfig->absConfDirPath () + file;
+
+         QFile out_file (value);
+
+         if (out_file.open (QIODevice::WriteOnly))
+            {
+            QDataStream out (&out_file);
+
+            for (SANE_Word word : saneWordArray (opt))
+               out << qint32 (word);
+            }
+         }
+      else
+         continue;
+
+      QDomElement ele = doc.createElement ("sane_option");
+
+      ele.setAttribute ("name", name);
+      ele.setAttribute ("type", int (type));
+      ele.setAttribute ("value", value);
+      domel.appendChild (ele);
+      }
+   }
 
 
 QMap<QString, QString> QScanner::settings()
@@ -1763,333 +1462,6 @@ QList<int> QScanner::mainOptions()
     if (opt > 0 && !opts.contains (opt))
       opts << opt;
   return opts;
-}
-
-
-void QScanner::reloadOptions (void)
-{
-  emit signalReloadOptions();
-}
-
-
-/**  */
-int QScanner::optionNumberByName(QString name)
-{
-	int i;
-	i=0;
-  const SANE_Option_Descriptor *option_desc;
-	for(i = 1;i<mOptionNumber;i++)
-	{
-		option_desc=do_sane_get_option_descriptor(mDeviceHandle,i);
-    if(option_desc)//might be 0
- 		  if(QString(option_desc->name)==name)
-		  	return i;
-	}
-	return -1;
-}
-/**Returns the name of the selected device.
-  */
-QString QScanner::name()
-{
-  return mDeviceName;
-}
-/**Returns the name of the selected device.
-  */
-QString QScanner::vendor()
-{
-  return mDeviceVendor;
-}
-/**Returns the name of the selected device.
-  */
-QString QScanner::type()
-{
-  return mDeviceType;
-}
-/**Returns the name of the selected device.
-  */
-QString QScanner::model()
-{
-  return mDeviceModel;
-}
-/**Appends the currently active and settable options to a QDomElement
-*/
-void QScanner::settingsDomElement(QDomDocument doc,QDomElement domel)
-{
-  int type;
-  QString sval;
-  for(int i=0;i<mOptionNumber;i++)
-  {
-    //only append active & settable options
-    if(isOptionActive(i) && isOptionSettable(i)
-       && !isTransportOption(getOptionName(i)))
-    {
-      type = getOptionType(i);
-      //we don't save vectors here
-      if((type==SANE_TYPE_INT || type==SANE_TYPE_FIXED ||
-          type==SANE_TYPE_BOOL))
-      {
-         if(optionValueSize(i)==sizeof(SANE_Word))
-         {//a normal fixed or int value
-           QDomElement newelement = doc.createElement("sane_option");
-           newelement.setAttribute("name",getOptionName(i));
-           newelement.setAttribute("type",sval.setNum(type));
-           newelement.setAttribute("value",sval.setNum(saneWordValue(i)));
-           domel.appendChild(newelement);
-         }
-         if((unsigned int)optionValueSize(i)>sizeof(SANE_Word))
-         { //a vector
-           //Vector data isn't stored in the XML file. We create
-           //a file instead, with a name like:
-           //device_name-optionname-username.vec
-           //The attribute value is set to the filename under which
-           //the vector has been stored
-           QDomElement newelement = doc.createElement("sane_option");
-           newelement.setAttribute("name",getOptionName(i));
-           newelement.setAttribute("type",sval.setNum(type));
-           QString fname;
-           QString fname2;
-           fname  = xmlConfig->absConfDirPath();
-           fname2 = mDeviceName+"-"+getOptionName(i)+"-"+
-                   domel.attribute("username")+".vec";
-           //we replace ":" and "/" with "_"
-           fname2.replace(QRegularExpression("[/:]"),"_");
-           fname += fname2;
-           newelement.setAttribute("value",fname);
-           QFile qf(fname);
-           if(qf.open(QIODevice::WriteOnly))
-           {
-             QDataStream ds(&qf);
-             QVector <SANE_Word> a = saneWordArray(i);
-             for(int i=0;i<a.size();i++)
-               ds << (qint32)a[i];
-           }
-           domel.appendChild(newelement);
-         }
-      }
-      if(type==SANE_TYPE_STRING)
-      {
-         QDomElement newelement = doc.createElement("sane_option");
-         newelement.setAttribute("name",getOptionName(i));
-         newelement.setAttribute("type",sval.setNum(type));
-         sval = saneStringValue(i);
-         newelement.setAttribute("value",sval);
-         domel.appendChild(newelement);
-      }
-    }
-  }
-}
-/**  */
-SANE_Status QScanner::saneStatus()
-{
-  return mSaneStatus;
-}
-
-void QScanner::qis_authorization(SANE_String_Const resource,
-                       SANE_Char username[SANE_MAX_USERNAME_LEN],
-                       SANE_Char password[SANE_MAX_PASSWORD_LEN])
-{
-  QDialog* pd = 0L;
-  QFile passfile;
-  QFileInfo fileinfo;
-  unsigned char md5digest[16];
-  QString buf;
-  bool is_secure = false;
-  bool pass_file_insecure = false;
-  bool ask_user = true;
-  QString qs;
-  QString string_username;
-  QString string_password;
-  QString res_string;
-  QString dev_name;
-
-  buf = QString();
-  qs = QString();
-  res_string = QString();
-  dev_name = QString();
-  string_username = QString();
-  string_password = QString();
-
-  res_string = resource;
-
-  if(res_string.indexOf("$MD5$") > -1) //secure
-  {
-    is_secure = true;
-    dev_name = res_string.left(res_string.indexOf("$MD5$"));
-  }
-  else //insecure
-  {
-    dev_name = res_string;
-    is_secure = false;
-  }
-  //If password transmission is secure, we can try to read
-  //the password file; if it exists, it's located under
-  //~/.sane/pass
-  qs = QDir::homePath();
-  if(qs.right(1) != "/") qs += "/";
-  qs += ".sane/pass";
-  fileinfo.setFile(qs);
-  if(fileinfo.exists())
-  {
-     pass_file_insecure = true;
-     if(!fileinfo.permission(QFile::WriteGroup)  &&
-        !fileinfo.permission(QFile::ReadGroup)   &&
-        !fileinfo.permission(QFile::ExeGroup)   &&
-        !fileinfo.permission(QFile::WriteOther) &&
-        !fileinfo.permission(QFile::ReadOther)  &&
-        !fileinfo.permission(QFile::ExeOther))
-     {
-       if(fileinfo.permission(QFile::ReadUser))
-         pass_file_insecure = false;
-     }
-     //If passfile insecure print error message, else
-     //try to find username and password for the chosen device
-     if(pass_file_insecure)
-     {
-       QMessageBox::warning(nullptr,
-                    QObject::tr("Warning - Insecure password file"),
-                    QObject::tr("<html>A password file with insecure "
-                    "permissions has been found. You should change the "
-                    "permissions of the file<br>"
-                    "<center><code><b>~/.sane/pass</b></code></center><br>"
-                    "to 0600 or stricter. That means, that only the "
-                    "owner may have read/write permission. If you don't "
-                    "change the permissions, you will be prompted for your "
-                    "username and password.</html>"),
-                    QMessageBox::Ok);
-     }
-     else
-     {
-       passfile.setFileName(qs);
-       if(passfile.open(QIODevice::ReadOnly))
-       {
-         QTextStream ts(&passfile);
-         QString s;
-         int n = 0;
-         //A valid entry in the pass file looks like this:
-         //<user>:<password>:<device>
-         //See e.g. "man scanimage" for reference
-         while(!ts.atEnd())
-         {
-           s = ts.readLine();
-           //get username
-           n = s.indexOf(":");
-           string_username = s.left(n);
-           s = s.right(s.length()-n-1);
-           n = s.indexOf(":");
-           string_password = s.left(n);
-           s = s.right(s.length()-n-1);
-           if(s == res_string.left(s.length()))
-           {
-             ask_user = false;
-             break;
-           }
-         }
-         passfile.close();
-       }
-     }
-  }
-  //If we couldn't load password from pass file or if password
-  //transmission is insecure, then we have to prompt the user.
-  if(ask_user)
-  {
-    pd = new QDialog();
-    pd->setModal(true);
-    pd->setWindowTitle(QObject::tr("QuiteInsane Authorization"));
-    QGridLayout* mainlayout = new QGridLayout(pd);
-    mainlayout->setContentsMargins(12, 12, 12, 12);
-    mainlayout->setSpacing(5);
-
-    qs = QObject::tr("<center>The device</center>"
-                     "<center><b>%1</b></center>"
-                     "<center>requires authorization.</center><br>").arg(dev_name);
-    if(is_secure)
-      qs += QObject::tr("<center>Password transmission is secure.</center>");
-    else
-      qs += QObject::tr("<center>Password transmission is <b>insecure</b>!</center>");
-    QLabel* infolabel = new QLabel(qs,pd);
-    mainlayout->addWidget(infolabel,0,0,0,3);
-
-    QLabel* userlabel = new QLabel(QObject::tr("Username:"),pd);
-    mainlayout->addWidget(userlabel,1,1,0,1);
-
-    QLineEdit* userle = new QLineEdit(pd);
-    userle->setMaxLength(SANE_MAX_USERNAME_LEN-1);
-    mainlayout->addWidget(userle,1,1,2,3);
-    userle->setFocus();
-
-    QLabel* passlabel = new QLabel(QObject::tr("Password:"),pd);
-    mainlayout->addWidget(passlabel,2,2,0,1);
-
-    QLineEdit* passle = new QLineEdit(pd);
-    passle->setMaxLength(SANE_MAX_PASSWORD_LEN-1);
-    passle->setEchoMode(QLineEdit::NoEcho);
-    mainlayout->addWidget(passle,2,2,2,3);
-
-    QPushButton* okbutton = new QPushButton(QObject::tr("&OK"),pd);
-    mainlayout->addWidget(okbutton,3,0);
-    okbutton->setDefault(true);
-
-    QPushButton* cancelbutton = new QPushButton(QObject::tr("&Cancel"),pd);
-    mainlayout->addWidget(cancelbutton,3,3);
-
-    QObject::connect(okbutton,SIGNAL(clicked()),pd,SLOT(accept()));
-    QObject::connect(cancelbutton,SIGNAL(clicked()),pd,SLOT(reject()));
-
-    QScanner::msAuthorizationCancelled = false;
-    if(!pd->exec())
-    {
-      QScanner::msAuthorizationCancelled = true;
-    }
-    string_username  =  userle->text();
-    string_password  =  passle->text();
-  }
-
-  sprintf(username,"%s",string_username.toLatin1().constData());
-  if(is_secure)
-  {
-    buf = res_string.mid(res_string.indexOf("$MD5$")+5);
-    buf += string_password.toLatin1();
-    md5_buffer(buf.toLatin1().constData(),buf.length(), md5digest);
-    memset(password, 0, SANE_MAX_PASSWORD_LEN); /* clear password */
-    sprintf(password, "$MD5$%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x",
-            md5digest[0],  md5digest[1],  md5digest[2],  md5digest[3],
-            md5digest[4],  md5digest[5],  md5digest[6],  md5digest[7],
-            md5digest[8],  md5digest[9],  md5digest[10], md5digest[11],
-            md5digest[12], md5digest[13], md5digest[14], md5digest[15]);
-  }
-  else
-  {
-    sprintf(password,"%s",string_password.toLatin1().constData());
-  }
-  buf = QString();
-  qs = QString();
-  res_string = QString();
-  dev_name = QString();
-  string_password = QString();
-  string_username = QString();
-  if (pd) delete pd;
-}
-/** No descriptions */
-QString QScanner::deviceSettingsName()
-{
-  QString qs;
-  qs = vendor() + model();
-  return qs;
-}
-/** No descriptions */
-void QScanner::setVendor(QString vendor)
-{
-  mDeviceVendor = vendor;
-}
-/** No descriptions */
-void QScanner::setModel(QString model)
-{
-  mDeviceModel = model;
-}
-/** No descriptions */
-void QScanner::setType(QString type)
-{
-  mDeviceType = type;
 }
 
 
@@ -2524,15 +1896,6 @@ int QScanner::findOption (const char *opt, bool settable)
 
 void QScanner::findOptions (void)
 {
-/* print all options
-    int i;
-    const SANE_Option_Descriptor *option_desc;
-    for(i = 1;i<mOptionNumber;i++)
-    {
-        option_desc=do_sane_get_option_descriptor(mDeviceHandle,i);
-        qDebug () << option_desc->name;
-    }
-*/
   mOptionSource = findOption (SANE_NAME_SCAN_SOURCE);
   mOptionDuplex = findOptionOfType ("duplex", SANE_TYPE_STRING);
   mOptionXRes = findOption (SANE_NAME_SCAN_X_RESOLUTION);
