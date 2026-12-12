@@ -272,6 +272,9 @@ private slots:
    //! a PDF made from a stack has its pages' words as searchable text
    void testPdfTextLayer();
 
+   //! a page added to a PDF is the size of its image at its resolution
+   void testPdfPageSize();
+
 private:
    //! Copy a file from test/files into destDir; returns full path
    QString copyFixture(const QString &name, const QString &destDir);

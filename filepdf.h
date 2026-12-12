@@ -125,7 +125,8 @@ public:
    virtual err_info *addPage (const Filepage *mp, bool flush);
 
    virtual err_info *addPageJpeg (const QByteArray &jpegData, int width,
-                                  int height, bool colour);
+                                  int height, bool colour,
+                                  const QSize &dpi = QSize ());
 
    virtual bool supportsJpeg () { return true; }
 

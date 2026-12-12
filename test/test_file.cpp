@@ -2276,6 +2276,71 @@ void TestFile::testPdfStackProps()
    QVERIFY(!fileBytes(dir + "made.pdf").contains("/PieceInfo"));
 }
 
+/* a grey page of the given size in pixels, scanned at the given dots per
+   inch across and down */
+static void greyPage(Filepage &mp, int w, int h, int dpi_x, int dpi_y,
+                     int rotate = 0)
+{
+   QByteArray data(w * h, (char)0xc0);
+   QString name("page");
+
+   mp.addData(w, h, 8, w, name, false, false, 0, data, data.size());
+   mp.setDpi(dpi_x, dpi_y);
+   mp._rotate = rotate;
+}
+
+void TestFile::testPdfPageSize()
+{
+   QTemporaryDir tmp;
+   QVERIFY(tmp.isValid());
+   const QString dir = tmp.path() + "/";
+   Filepage letter, unknown, turned;
+
+   // US Letter at 100 dpi, one with no resolution and one turned as stored
+   greyPage(letter, 850, 1100, 100, 100);
+   greyPage(unknown, 850, 1100, 0, 0);
+   greyPage(turned, 400, 300, 100, 200, 90);
+
+   QImage image(170, 110, QImage::Format_RGB32);
+   image.fill(Qt::white);
+   QByteArray jpeg;
+   QBuffer buf(&jpeg);
+   QVERIFY(buf.open(QIODevice::WriteOnly));
+   QVERIFY(image.save(&buf, "JPEG"));
+
+   Filepdf *pdf = new Filepdf(dir, "sized.pdf", nullptr);
+   QVERIFY(!pdf->create());
+   QVERIFY(!pdf->addPage(&letter, false));
+   QVERIFY(!pdf->addPage(&unknown, false));
+   QVERIFY(!pdf->addPage(&turned, false));
+   QVERIFY(!pdf->addPageJpeg(jpeg, image.width(), image.height(), true,
+                             QSize(20, 20)));
+   QVERIFY(!pdf->addPageJpeg(jpeg, image.width(), image.height(), true));
+   QVERIFY(!pdf->flush());
+   delete pdf;
+
+   std::unique_ptr<Poppler::Document> doc(
+      Poppler::Document::load(dir + "sized.pdf"));
+   QVERIFY(doc);
+   QCOMPARE(doc->numPages(), 5);
+
+   /* a page scanned across at 200 dpi which was turned as it was stored
+      is 200 dpi down */
+   const QSizeF expect[] = {
+      QSizeF(612, 792), QSizeF(595, 842), QSizeF(144, 216),
+      QSizeF(612, 396), QSizeF(595, 842),
+   };
+   for (int i = 0; i < 5; i++) {
+      std::unique_ptr<Poppler::Page> page(doc->page(i));
+      QSizeF size = page->pageSizeF();
+
+      QVERIFY2(qAbs(size.width() - expect[i].width()) < 1 &&
+               qAbs(size.height() - expect[i].height()) < 1,
+               qPrintable(QString("page %1: %2 x %3").arg(i + 1)
+                          .arg(size.width()).arg(size.height())));
+   }
+}
+
 /* Looking for the text of a page which has none used to leave the file
    open, which on Windows stops the stack being renamed */
 void TestFile::testMaxPageTextCloses()
