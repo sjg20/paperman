@@ -293,6 +293,34 @@
         </widget>
        </item>
        <item>
+        <layout class="QHBoxLayout" name="horizontalLayout_stackName">
+         <item>
+          <widget class="QLabel" name="stackPatternLabel">
+           <property name="text">
+            <string>&amp;Name new stacks</string>
+           </property>
+           <property name="buddy">
+            <cstring>stackPattern</cstring>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QLineEdit" name="stackPattern">
+           <property name="toolTip">
+            <string>The name a new stack takes when the scan panel gives none, made from the date and time: for example yyyy-MM-dd hh.mm for 2026-12-05 14.07. Put words in single quotes, such as 'Scan' yyyy-MM-dd. Leave blank for the usual dd-MMM-yy</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QLabel" name="stackPatternExample">
+           <property name="toolTip">
+            <string>The name a stack would take now</string>
+           </property>
+          </widget>
+         </item>
+        </layout>
+       </item>
+       <item>
         <layout class="QHBoxLayout" name="horizontalLayout_2">
          <item>
           <widget class="QLabel" name="label">

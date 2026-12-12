@@ -71,6 +71,7 @@ namespace Help
       Activity,         //!< what has been done
       Crash,            //!< when Paperman crashes
       Login,            //!< logging in to a server
+      StackNames,       //!< how new stacks are named
 
       Count
       };

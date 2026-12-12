@@ -150,6 +150,15 @@ void TestHelp::testOptions()
       QCOMPARE(_opened.last(), Help::url(Help::topic(tab.second)));
    }
    QCOMPARE(_opened.size(), tabs.size());
+
+   // while the pattern for new stacks is being typed, its own section
+   opt.show();
+   QVERIFY(QTest::qWaitForWindowActive(&opt));
+   opt.tabWidget->setCurrentWidget(opt.files);
+   opt.stackPattern->setFocus();
+   QTRY_VERIFY(opt.stackPattern->hasFocus());
+   opt.help->click();
+   QCOMPARE(_opened.last(), Help::url(Help::topic(Help::StackNames)));
 }
 
 void TestHelp::testMenu()

@@ -58,7 +58,9 @@ To scan at once with the panel's settings, without opening it, press
 **F5** or choose **File > Scan now**.
 
 Stack name, Page name and Folder
-   What to call the new stack and its pages, and where to put it. Type in
+   What to call the new stack and its pages, and where to put it. Leave
+   the stack name empty and the stack is named for the date, as described
+   in `Naming new stacks`_. Type in
    the Folder field (F4 reaches it) to find or create a folder:
    folders named by year and month, such as ``2026/09sep``, are matched as
    you type, and Enter scans straight into the match.
@@ -137,6 +139,52 @@ Advanced...
    which has it choose; the setting then shows what it chose. A change
    made during a scan is made once the scan is over. Lists of values,
    such as gamma tables, are shown but cannot be changed here.
+
+.. _naming-new-stacks:
+
+Naming new stacks
+-----------------
+
+A stack scanned without a name, from the scanner or the camera, is named
+for the date, such as *05-Dec-26*. To name them another way, set **Name
+new stacks** on the **Files** tab of **Options**, with a pattern made of
+these codes. The tab shows the name the pattern gives as you type.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 15 40 20
+
+   * - Code
+     - Gives
+     - For 5 December 2026, 2:07:09 pm
+   * - ``d`` / ``dd``
+     - The day of the month, with ``dd`` padding it to two digits
+     - 5 / 05
+   * - ``ddd`` / ``dddd``
+     - The day of the week, short or in full
+     - Sat / Saturday
+   * - ``M`` / ``MM``
+     - The month as a number
+     - 12 / 12
+   * - ``MMM`` / ``MMMM``
+     - The month's name, short or in full
+     - Dec / December
+   * - ``yy`` / ``yyyy``
+     - The year in two or four digits
+     - 26 / 2026
+   * - ``hh`` / ``mm`` / ``ss``
+     - The hour (00 to 23), minute and second
+     - 14 / 07 / 09
+   * - ``'text'``
+     - The words in quotes, as they are
+     - text
+
+For example ``yyyy-MM-dd hh.mm`` gives *2026-12-05 14.07*, which sorts by
+date when the stacks are arranged by name, and ``'Scan' d MMMM`` gives
+*Scan 5 December*. A character which a file name cannot have, such as
+``/`` or ``:``, becomes ``-``. Leave the pattern empty for the usual
+``dd-MMM-yy``. If a stack already has the name, the new one gets a number
+after it.
 
 While a scan runs
 -----------------
