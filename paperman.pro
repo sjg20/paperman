@@ -142,6 +142,7 @@ HEADERS += desktopwidget.h \
    pagewidget.h \
    qscanner.h \
    paperstack.h \
+   stackname.h \
    err.h \
    mem.h \
    op.h \
@@ -232,6 +233,7 @@ SOURCES += desktopwidget.cpp \
    md5.c \
    qscanner.cpp \
    paperstack.cpp \
+   stackname.cpp \
    err.cpp \
    mem.cpp \
    op.cpp \
@@ -387,6 +389,7 @@ test {
       test/test_sliderbox.cpp \
       test/test_scanstatus.cpp \
       test/test_xmlconfig.cpp \
+      test/test_stackname.cpp \
       test/test_async.cpp \
       test/test_traffic.cpp \
       test/remoteharness.cpp \
@@ -437,6 +440,7 @@ test {
       test/test_sliderbox.h \
       test/test_scanstatus.h \
       test/test_xmlconfig.h \
+      test/test_stackname.h \
       test/test_async.h \
       test/test_traffic.h \
       test/remoteharness.h \
