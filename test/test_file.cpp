@@ -1605,6 +1605,53 @@ void TestFile::testArrangeBy()
    QCOMPARE(deskOrder(desk), QStringList({"c.jpg", "a.max", "b.pdf"}));
 }
 
+/* A stack on a server has no file here to look at, so it takes its size
+   and time from the server's listing, which arranging by them then uses */
+void TestFile::testArrangeListed()
+{
+   QTemporaryDir tmp;
+   QVERIFY(tmp.isValid());
+   const QString dir = tmp.path() + "/";
+   const QDateTime when(QDate(2026, 3, 4), QTime(5, 6, 7), Qt::UTC);
+
+   // the orders by name, by size and by date all differ
+   struct { const char *name; qint64 size; int age; } stacks[] = {
+      {"a.max", 300, 2},
+      {"b.pdf", 200, 3},
+      {"c.jpg", 100, 1},
+   };
+   DirectoryListing listing;
+
+   for (const auto &st : stacks) {
+      DirectoryEntry entry;
+
+      entry.name = st.name;
+      entry.size = st.size;
+      entry.modified = when.addDays(-st.age).toString(Qt::ISODate);
+      listing.entries << entry;
+   }
+   listing.ok = true;
+
+   Desk desk(dir, dir);
+
+   desk.addListing(listing, dir, nullptr);
+   QCOMPARE(desk.fileCount(), 3);
+
+   int pos;
+   File *f = desk.findFile("b.pdf", pos);
+
+   QVERIFY(f);
+   QCOMPARE(f->size(), qint64(200));
+   QCOMPARE(f->time(), when.addDays(-3));
+
+   // none of the files is here, so arranging keeps what the listing said
+   desk.setBackend(nullptr, "repo", true);
+   desk.arrangeBy(Mainwidget::bySize);
+   QCOMPARE(deskOrder(desk), QStringList({"c.jpg", "b.pdf", "a.max"}));
+   desk.arrangeBy(Mainwidget::byDate);
+   QCOMPARE(deskOrder(desk), QStringList({"b.pdf", "a.max", "c.jpg"}));
+}
+
 void TestFile::testTextOfPage()
 {
    QTemporaryDir tmp;
