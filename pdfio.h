@@ -155,7 +155,22 @@ public :
    err_info *getImageSize (int pagenum, bool preview, QSize &size, int &bpp);
    err_info *getPageText (int pagenum, QString &str);
    err_info *getPageTitle (int pagenum, QString &title);
+   /** get one of the document's details
+
+      \param type   Title, Author or Keywords, from the document's
+                    information, or Notes, which is Paperman's own
+      \param str    returns the text, empty if there is none
+      \returns error, or NULL if ok */
    err_info *getAnnot (QString type, QString &str);
+
+   /** set one of the document's details, as getAnnot() gives them
+
+      Use flush() to write the result.
+
+      \param type   Title, Author, Keywords or Notes
+      \param text   the text, or empty to clear it
+      \returns error, or NULL if ok */
+   err_info *putAnnot (const QString &type, const QString &text);
 
    /** the properties kept for the document as a whole
 
