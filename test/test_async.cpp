@@ -1731,6 +1731,80 @@ void TestAsync::testDragToServer ()
    }
 
 
+void TestAsync::testMoveToShownFolder_data ()
+   {
+   QTest::addColumn<bool> ("before");
+
+   QTest::newRow ("loaded before") << true;
+   QTest::newRow ("shown meanwhile") << false;
+   }
+
+
+void TestAsync::testMoveToShownFolder ()
+   {
+   QFETCH (bool, before);
+   Desktopmodel *model = _desktop->getModel ();
+   QString dest = _repo->path () + "/archive/2026/";
+   QString there = repoPath () + "/archive/2026";
+
+   QVERIFY (QFile::copy (testSrc + "/testfile.max", serverPath ("second.max")));
+   connectServer ();
+   makeFolder ("archive/2026");
+
+   // the folder they go to may be shown first, so that it is loaded
+   if (before)
+      {
+      QTRY_VERIFY (_desktop->getDirIndex (there).isValid ());
+      _desktop->selectDir (_desktop->getDirIndex (there));
+      QTRY_VERIFY_WITH_TIMEOUT (!model->opsPending (), kDelayMs * 10);
+      }
+   openFolder ();
+   QTRY_COMPARE (_desktop->getView ()->model ()->rowCount (
+                    _desktop->getView ()->rootIndex ()), 2);
+
+   _desktop->getView ()->selectAll ();
+   QTRY_VERIFY (_desktop->_act_move->isEnabled ());
+   QVERIFY (moveByKey (_me.get (), "2026", false));
+
+   // the folder is shown once the first has gone, while the other goes
+   QTRY_VERIFY_WITH_TIMEOUT (QFile::exists (dest + "testfile.max")
+                             || QFile::exists (dest + "second.max"),
+                             kDelayMs * 10);
+   QTRY_VERIFY (_desktop->getDirIndex (there).isValid ());
+   _desktop->selectDir (_desktop->getDirIndex (there));
+   QTRY_VERIFY_WITH_TIMEOUT (QFile::exists (dest + "testfile.max")
+                             && QFile::exists (dest + "second.max"),
+                             kDelayMs * 10);
+   QTRY_VERIFY_WITH_TIMEOUT (!model->opsPending (), kDelayMs * 10);
+
+   // each is there once, and has its picture from the server
+   Desktopview *view = _desktop->getView ();
+   QStringList names;
+
+   QTRY_VERIFY_WITH_TIMEOUT ([&] {
+      names.clear ();
+      for (int i = 0; i < view->model ()->rowCount (view->rootIndex ()); i++)
+         names << view->model ()->index (i, 0, view->rootIndex ()).data ()
+                     .toString ();
+      names.sort ();
+      return names.size () >= 2;
+      } (), kDelayMs * 10);
+   QCOMPARE (names, QStringList ({"second", "testfile"}));
+
+   QModelIndex parent = model->deskFromDirname (there);
+
+   QVERIFY (parent.isValid ());
+   for (int i = 0; i < model->rowCount (parent); i++)
+      {
+      File *f = model->getFile (model->index (i, 0, parent));
+
+      QVERIFY (f);
+      QTRY_VERIFY2_WITH_TIMEOUT (f->hasImage (), qPrintable (f->filename ()),
+                                 kDelayMs * 10);
+      }
+   }
+
+
 void TestAsync::testMoveToNewFolder ()
    {
    // last year's folder has the chooser suggest one for this year

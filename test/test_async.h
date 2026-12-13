@@ -169,6 +169,11 @@ private slots:
    //! dragging stacks on this machine onto a folder on a server
    void testDragToServer ();
    void testMoveToNewFolder ();
+
+   /** stacks moved to a folder on the server which is loaded, or is
+       shown while they go, are there once each, with their pictures */
+   void testMoveToShownFolder ();
+   void testMoveToShownFolder_data ();
    void testNewSubdirectory ();
 
    //! scanning a stack into a folder on the server
