@@ -237,6 +237,7 @@ static PdfPage *create_page (PdfMemDocument *doc, const QSizeF &size)
 #define PIECE_PRIVATE   "Private"
 #define PIECE_PROPS     "Props"
 #define PIECE_WORDS     "Words"
+#define PIECE_NOTES     "Notes"
 
 //! what a PDF which Paperman makes gives as its creator
 #define CREATOR         "Paperman - manage your paper"
@@ -338,6 +339,59 @@ static QByteArray pdf_string_text (const PdfString &str)
 #endif
 
    return QByteArray (text.data (), text.size ());
+   }
+
+/* the text kept under @key in Paperman's private dictionary in @owner,
+   the catalog's or a page's, or empty if there is none */
+static QByteArray piece_text (PdfDictionary &owner, const char *key)
+   {
+   PdfDictionary *dict = dict_sub (owner, PIECE_INFO, false);
+
+   if (dict)
+      dict = dict_sub (*dict, PIECE_APP, false);
+   if (dict)
+      dict = dict_sub (*dict, PIECE_PRIVATE, false);
+
+   PdfObject *obj = dict ? dict_find (*dict, key) : nullptr;
+
+   return obj && obj->IsString () ? pdf_string_text (obj->GetString ())
+                                  : QByteArray ();
+   }
+
+/* keep @text under @key in Paperman's private dictionary in @owner, noting
+   when it changed, or remove it if @text is empty, along with anything
+   left empty by that
+
+   eturns false if the dictionary cannot be made */
+static bool piece_put (PdfDictionary &owner, const char *key,
+                       const QByteArray &text)
+   {
+   bool make = !text.isEmpty ();
+   PdfDictionary *info = dict_sub (owner, PIECE_INFO, make);
+   PdfDictionary *app = info ? dict_sub (*info, PIECE_APP, make) : nullptr;
+   PdfDictionary *priv = app ? dict_sub (*app, PIECE_PRIVATE, make)
+                             : nullptr;
+
+   if (!priv)
+      return !make;
+   if (!make)
+      {
+      // leave nothing behind, but keep what anything else has put there
+      dict_remove (*priv, key);
+      if (dict_empty (*priv))
+         dict_remove (*info, PIECE_APP);
+      if (dict_empty (*info))
+         dict_remove (owner, PIECE_INFO);
+      return true;
+      }
+
+   QString when = QDateTime::currentDateTimeUtc ().toString (
+                        "'D:'yyyyMMddHHmmss'Z'");
+
+   priv->AddKey (PdfName (std::string (key)), PdfObject (pdf_string (text)));
+   app->AddKey (PdfName (std::string (PIECE_MODIFIED)),
+                PdfObject (pdf_string (when.toLatin1 ())));
+   return true;
    }
 
 
@@ -1218,6 +1272,22 @@ err_info *Pdfio::getPageTitle (int pagenum, QString &title)
 
 err_info *Pdfio::getAnnot (QString type, QString &str)
    {
+   // notes have no place in a PDF's information, so are Paperman's own
+   if (type == "Notes")
+      {
+      if (!_doc)
+         CALL (open ());
+      try
+         {
+         str = QString::fromUtf8 (piece_text (catalog_dict (_doc),
+                                              PIECE_NOTES));
+         }
+      catch (const PdfError &eCode)
+         {
+         return make_error (eCode);
+         }
+      return NULL;
+      }
 #ifdef CONFIG_use_poppler
    if (!_pop)
       return err_make (ERRFN, ERR_cannot_read_pdf_file1, qPrintable (_pathname));
@@ -1226,6 +1296,49 @@ err_info *Pdfio::getAnnot (QString type, QString &str)
 #else
    return err_make (ERRFN, ERR_pdf_previewing_requires_poppler);
 #endif
+   }
+
+
+err_info *Pdfio::putAnnot (const QString &type, const QString &text)
+   {
+   if (!_doc)
+      CALL (open ());
+   try
+      {
+      QByteArray utf8 = text.toUtf8 ();
+
+      if (type == "Notes")
+         {
+         if (!piece_put (catalog_dict (_doc), PIECE_NOTES, utf8))
+            return err_make (ERRFN, ERR_pdf_creation_error1, PIECE_INFO);
+         return NULL;
+         }
+#ifdef PODOFO_1X
+      PdfMetadata &meta = _doc->GetMetadata ();
+
+      if (type == "Title")
+         meta.SetTitle (pdf_string (utf8));
+      else if (type == "Author")
+         meta.SetAuthor (pdf_string (utf8));
+      else if (type == "Keywords")
+         meta.SetKeywords (text.isEmpty () ? std::vector<std::string> ()
+               : std::vector<std::string> {utf8.toStdString ()});
+#else
+      PdfInfo *info = _doc->GetInfo ();
+
+      if (type == "Title")
+         info->SetTitle (pdf_string (utf8));
+      else if (type == "Author")
+         info->SetAuthor (pdf_string (utf8));
+      else if (type == "Keywords")
+         info->SetKeywords (pdf_string (utf8));
+#endif
+      }
+   catch (const PdfError &eCode)
+      {
+      return make_error (eCode);
+      }
+   return NULL;
    }
 
 

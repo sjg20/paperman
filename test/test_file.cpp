@@ -2571,6 +2571,38 @@ void TestFile::testPdfInfo()
       QVERIFY(!pdf->getAnnot(type, text));
       QVERIFY2(text.isEmpty(), qPrintable(text));
    }
+
+   // the stack's details are kept, the notes in Paperman's own part
+   QHash<int, QString> annots;
+   annots[File::Annot_title] = "Water bill";
+   annots[File::Annot_author] = "City water";
+   annots[File::Annot_keywords] = "water, bills";
+   annots[File::Annot_notes] = "Paid by card, \u20ac12";
+   QVERIFY(!pdf->putAnnot(annots));
+   delete pdf;
+
+   pdf = new Filepdf(dir, "info.pdf", nullptr);
+   QVERIFY(!pdf->load());
+   for (auto it = annots.cbegin(); it != annots.cend(); ++it) {
+      QString text;
+
+      QVERIFY(!pdf->getAnnot((File::e_annot)it.key(), text));
+      QCOMPARE(text, it.value());
+   }
+
+   // one changed or cleared leaves the others
+   QHash<int, QString> change;
+   change[File::Annot_title] = "Gas bill";
+   change[File::Annot_notes] = "";
+   QVERIFY(!pdf->putAnnot(change));
+
+   QString text;
+   QVERIFY(!pdf->getAnnot(File::Annot_title, text));
+   QCOMPARE(text, QString("Gas bill"));
+   QVERIFY(!pdf->getAnnot(File::Annot_notes, text));
+   QVERIFY(text.isEmpty());
+   QVERIFY(!pdf->getAnnot(File::Annot_author, text));
+   QCOMPARE(text, QString("City water"));
 }
 
 /* Looking for the text of a page which has none used to leave the file

@@ -173,9 +173,21 @@ err_info *Filepdf::getAnnot (e_annot type, QString &text)
 
 
 
-err_info *Filepdf::putAnnot (QHash<int, QString> &)
+err_info *Filepdf::putAnnot (QHash<int, QString> &updates)
    {
-   return not_impl ();
+   bool loaded = _pdfio && _valid;
+   err_info *err = load ();
+
+   // the PDF keeps the stack's details, though not the text OCR read
+   for (auto it = updates.cbegin (); !err && it != updates.cend (); ++it)
+      if (it.key () != Annot_ocr)
+         err = _pdfio->putAnnot (getAnnotName ((e_annot)it.key ()),
+                                 it.value ());
+   if (!err)
+      err = _pdfio->flush ();
+   if (!loaded)
+      release ();
+   return err;
    }
 
 
