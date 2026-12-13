@@ -2696,6 +2696,35 @@ void TestFile::testPdfPageProps()
    QVERIFY(props.isEmpty());
 }
 
+void TestFile::testPdfDpi()
+{
+   QTemporaryDir tmp;
+   QVERIFY(tmp.isValid());
+   const QString dir = tmp.path() + "/";
+   Filepage low, high;
+
+   // two pages of US letter, at different resolutions
+   greyPage(low, 850, 1100, 100, 100);
+   greyPage(high, 1700, 2200, 200, 200);
+
+   Filepdf *pdf = new Filepdf(dir, "dpi.pdf", nullptr);
+   auto drop = qScopeGuard([&pdf] { delete pdf; });
+   QVERIFY(!pdf->create());
+   QVERIFY(!pdf->addPage(&low, false));
+   QVERIFY(!pdf->addPage(&high, false));
+   QVERIFY(!pdf->flush());
+   delete pdf;
+
+   pdf = new Filepdf(dir, "dpi.pdf", nullptr);
+   QVERIFY(!pdf->load());
+
+   QSize dpi;
+   QVERIFY(!pdf->getDpi(0, dpi));
+   QCOMPARE(dpi, QSize(100, 100));
+   QVERIFY(!pdf->getDpi(1, dpi));
+   QCOMPARE(dpi, QSize(200, 200));
+}
+
 /* Looking for the text of a page which has none used to leave the file
    open, which on Windows stops the stack being renamed */
 void TestFile::testMaxPageTextCloses()

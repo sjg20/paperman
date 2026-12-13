@@ -229,6 +229,14 @@ err_info *Filepdf::putStackProps (const QMap<QString, QString> &props)
    }
 
 
+err_info *Filepdf::getDpi (int pagenum, QSize &dpi)
+   {
+   if (!_pdfio)
+      return notOpen ();
+   return _pdfio->getDpi (pagenum, dpi);
+   }
+
+
 err_info *Filepdf::getPageProps (int pagenum,
                                  QMap<QString, QString> &props)
    {

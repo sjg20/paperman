@@ -1650,6 +1650,53 @@ err_info *Pdfio::getImageSize (int pagenum, bool preview, QSize &size,
    }
 
 
+err_info *Pdfio::getDpi (int pagenum, QSize &dpi)
+   {
+   dpi = QSize ();
+   if (!_doc)
+      CALL (open ());
+   mytry
+      {
+      const PdfDictionary *dict;
+      const PdfObject *obj = get_image_obj (pagenum, dict);
+
+      if (obj)
+         {
+         int width, height, bpp;
+#ifdef PODOFO_1X
+         const PdfPage &page = _doc->GetPages ().GetPageAt (pagenum);
+#else
+         const PdfPage &page = *_doc->GetPage (pagenum);
+#endif
+         QRectF media = page_box (page, false);
+
+         get_image_details (dict, width, height, bpp);
+         if (!media.isEmpty () && width > 0 && height > 0)
+            {
+            // the image's pixels over the inches of the page it covers
+            QRectF place = image_box (media, QSize (width, height));
+
+            dpi = QSize (qRound (width * 72.0 / place.width ()),
+                         qRound (height * 72.0 / place.height ()));
+            if (page_rotation (pagenum) % 180)
+               dpi.transpose ();
+            return NULL;
+            }
+         }
+      }
+#ifdef EXCEPTIONS
+   catch (const PdfError &)
+      {
+      // as getImageSize(), the page is drawn instead
+      }
+#endif
+
+   // a page which is drawn is drawn at the resolution getImage() uses
+   dpi = QSize (300, 300);
+   return NULL;
+   }
+
+
 QImage Pdfio::apply_rotation (int pagenum, const QImage &image) const
    {
    if (!_doc)
