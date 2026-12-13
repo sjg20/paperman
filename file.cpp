@@ -1483,7 +1483,8 @@ err_info *File::processPages (File *fnew, Operation &op, page_func func,
 
    // the adjustments leave the words where they were
    fnew->load ();
-   return copyPageDataTo (fnew, copied);
+   CALL (copyPageDataTo (fnew, copied));
+   return copyStackDataTo (fnew);
    }
 #endif  // QT_NO_WIDGETS
 
@@ -1678,7 +1679,8 @@ err_info *File::copyTo (File *fnew, int odd_even, Operation &op, bool verbose,
       }
    fnew->flush ();
    fnew->load ();
-   return copyPageDataTo (fnew, copied);
+   CALL (copyPageDataTo (fnew, copied));
+   return copyStackDataTo (fnew);
    }
 
 
@@ -1694,11 +1696,20 @@ err_info *File::copyPageDataTo (File *fnew,
    {
    /* a page which was not read, or a file which cannot keep what was
       read, is simply left for OCR to read again; likewise a file which
-      cannot keep properties goes without them */
+      cannot keep properties or titles goes without them */
    bool kept = false;
+   QMap<int, QString> titles;
 
    for (const QPair<int, int> &pair : pages)
       {
+      QString title;
+
+      /* a .max gives a page with no title 'Page' and its number, which is
+         not a title to keep, since the page may have another number */
+      if (!getPageTitle (pair.first, title) && !title.isEmpty ()
+          && title != QString ("Page %1").arg (pair.first + 1))
+         titles.insert (pair.second, title);
+
       OcrPage ocr;
       err_info *err;
 
@@ -1722,6 +1733,44 @@ err_info *File::copyPageDataTo (File *fnew,
       }
    if (kept)
       CALL (fnew->flush ());
+   if (!titles.isEmpty ())
+      {
+      err_info *err = fnew->putPageTitles (titles);
+
+      if (err && err->errnum != ERR_no_available_for_this_file_type)
+         return err;
+      }
+   return NULL;
+   }
+
+
+err_info *File::copyStackDataTo (File *fnew)
+   {
+   QHash<int, QString> annots;
+   QMap<QString, QString> props;
+   err_info *err;
+
+   // what is not there, or which the new file cannot keep, is left out
+   for (e_annot type : {Annot_author, Annot_title, Annot_keywords,
+                        Annot_notes})
+      {
+      QString text;
+
+      if (!getAnnot (type, text) && !text.isEmpty ())
+         annots [type] = text;
+      }
+   if (!annots.isEmpty ())
+      {
+      err = fnew->putAnnot (annots);
+      if (err && err->errnum != ERR_no_available_for_this_file_type)
+         return err;
+      }
+   if (!getStackProps (props) && !props.isEmpty ())
+      {
+      err = fnew->putStackProps (props);
+      if (err && err->errnum != ERR_no_available_for_this_file_type)
+         return err;
+      }
    return NULL;
    }
 

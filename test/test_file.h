@@ -296,6 +296,11 @@ private slots:
    //! a PDF gives the resolution of each page's image
    void testPdfDpi();
 
+   /** a .max made a PDF and back keeps what it holds besides its images:
+       each page's words, title, properties and resolution, and the
+       stack's title, author, keywords, notes and own properties */
+   void testPdfRoundTrip();
+
 private:
    //! Copy a file from test/files into destDir; returns full path
    QString copyFixture(const QString &name, const QString &destDir);

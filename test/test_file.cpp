@@ -2725,6 +2725,150 @@ void TestFile::testPdfDpi()
    QCOMPARE(dpi, QSize(200, 200));
 }
 
+/* What a stack holds besides its images, as read from @f */
+struct StackData
+{
+   int pages = 0;
+   QList<QSize> sizes;
+   QList<QSize> dpi;
+   QStringList titles;
+   QList<QStringList> words;
+   QList<QMap<QString, QString>> pageProps;
+   QMap<QString, QString> stackProps;
+   QStringList annots;
+
+   static StackData of(File *f)
+   {
+      StackData d;
+
+      d.pages = f->pagecount();
+      for (int i = 0; i < d.pages; i++) {
+         QSize size, trueSize, res;
+         int bpp, imageSize, compressed;
+         QDateTime when;
+         OcrPage ocr;
+         QMap<QString, QString> props;
+         QStringList texts;
+
+         f->getImageInfo(i, size, trueSize, bpp, imageSize, compressed, when);
+         d.sizes << size;     // without the padding a .max may give
+         f->getDpi(i, res);
+         d.dpi << res;
+         d.titles << f->pageTitle(i);
+         f->getPageOcr(i, ocr);
+         for (const OcrWord &w : ocr.words)
+            texts << w.text;
+         d.words << texts;
+         f->getPageProps(i, props);
+         d.pageProps << props;
+      }
+      f->getStackProps(d.stackProps);
+      for (File::e_annot type : {File::Annot_title, File::Annot_author,
+                                 File::Annot_keywords, File::Annot_notes}) {
+         QString text;
+
+         f->getAnnot(type, text);
+         d.annots << text;
+      }
+      return d;
+   }
+};
+
+/* Convert @from to a new stack @name of @type in @dir, returning it */
+static File *convert(File *from, const QString &dir, const QString &name,
+                     File::e_type type)
+{
+   File *to = File::createFile(dir, name, nullptr, type);
+   Operation op("convert", from->pagecount(), nullptr);
+
+   if (!to || to->create() || from->copyTo(to, 3, op, false)
+       || to->flush()) {
+      delete to;
+      return nullptr;
+   }
+   delete to;
+   to = File::createFile(dir, name, nullptr, type);
+   if (to->load()) {
+      delete to;
+      return nullptr;
+   }
+   return to;
+}
+
+void TestFile::testPdfRoundTrip()
+{
+   QTemporaryDir tmp;
+   QVERIFY(tmp.isValid());
+   const QString dir = tmp.path() + "/";
+   QVERIFY(!copyFixture("testfile.max", tmp.path()).isEmpty());
+
+   // a stack with all it can hold besides its images
+   {
+      Filemax max(dir, "testfile.max", nullptr);
+      QVERIFY(!max.load());
+      QVERIFY(max.pagecount() >= 3);
+
+      QString front = "Front page";
+      QVERIFY(!max.renamePage(0, front));
+
+      OcrPage ocr;
+      ocr.size = QSize(850, 1100);
+      ocr.words << OcrWord{QRect(100, 100, 400, 60), "Invoice", 90, 0, 0}
+                << OcrWord{QRect(100, 200, 300, 60), "caf\u00e9", 80, 1, 0};
+      QVERIFY(!max.putPageOcr(1, ocr));
+      QVERIFY(!max.putPageProps(2, {{"cover", "0.1,0.2,0.3,0.4"}}));
+      QVERIFY(!max.putStackProps({{"type", "invoice"},
+                                  {"date", "2026-03-14"}}));
+
+      QHash<int, QString> annots;
+      annots[File::Annot_title] = "Water bill";
+      annots[File::Annot_author] = "City water";
+      annots[File::Annot_keywords] = "water, bills";
+      annots[File::Annot_notes] = "Paid by card";
+      QVERIFY(!max.putAnnot(annots));
+      QVERIFY(!max.flush());
+   }
+
+   File *max = File::createFile(dir, "testfile.max", nullptr, File::Type_max);
+   QVERIFY(max && !max->load());
+   StackData want = StackData::of(max);
+
+   QCOMPARE(want.titles.value(0), QString("Front page"));
+   QCOMPARE(want.words.value(1), QStringList({"Invoice", "caf\u00e9"}));
+   QCOMPARE(want.annots.value(3), QString("Paid by card"));
+
+   // made a PDF, it holds it all
+   File *pdf = convert(max, dir, "round.pdf", File::Type_pdf);
+   delete max;
+   QVERIFY(pdf);
+   StackData got = StackData::of(pdf);
+
+   QCOMPARE(got.pages, want.pages);
+   QCOMPARE(got.sizes, want.sizes);
+   QCOMPARE(got.dpi, want.dpi);
+   QCOMPARE(got.words, want.words);
+   QCOMPARE(got.titles, want.titles);
+   QCOMPARE(got.pageProps, want.pageProps);
+   QCOMPARE(got.stackProps, want.stackProps);
+   QCOMPARE(got.annots, want.annots);
+
+   // and back again
+   File *back = convert(pdf, dir, "back.max", File::Type_max);
+   delete pdf;
+   QVERIFY(back);
+   got = StackData::of(back);
+   delete back;
+
+   QCOMPARE(got.pages, want.pages);
+   QCOMPARE(got.sizes, want.sizes);
+   QCOMPARE(got.dpi, want.dpi);
+   QCOMPARE(got.words, want.words);
+   QCOMPARE(got.titles, want.titles);
+   QCOMPARE(got.pageProps, want.pageProps);
+   QCOMPARE(got.stackProps, want.stackProps);
+   QCOMPARE(got.annots, want.annots);
+}
+
 /* Looking for the text of a page which has none used to leave the file
    open, which on Windows stops the stack being renamed */
 void TestFile::testMaxPageTextCloses()
