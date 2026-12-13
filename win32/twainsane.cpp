@@ -471,6 +471,7 @@ enum
    OPT_ADVANCED_GROUP,
    OPT_COMPRESSION,
    OPT_AUTO_COLOR,
+   OPT_BUFFERMODE,
    NUM_OPTIONS
    };
 
@@ -481,6 +482,8 @@ const char *string_Lineart = "Lineart";
 const char *string_Gray = "Gray";
 const char *string_Color = "Color";
 const char *string_None = "None";
+const char *string_Off = "Off";
+const char *string_On = "On";
 
 const double MM_PER_INCH = 25.4;
 
@@ -506,10 +509,11 @@ struct Scanner
    SANE_String_Const source_items [4];
    SANE_String_Const mode_items [4];
    SANE_String_Const compress_items [2];
+   SANE_String_Const buffer_items [3];
    SANE_Range res_range;
    SANE_Range x_range, y_range, page_x_range, page_y_range;
    SANE_Range brightness_range, contrast_range, threshold_range;
-   char source [32], mode [32], compression [32];
+   char source [32], mode [32], compression [32], buffermode [32];
    SANE_Int resolution;
    SANE_Fixed tl_x, tl_y, br_x, br_y, page_width, page_height;
    SANE_Int brightness, contrast, threshold;
@@ -1038,6 +1042,19 @@ void build_options (void)
             | (s.has_auto_color ? 0 : SANE_CAP_INACTIVE);
    ac.constraint_type = SANE_CONSTRAINT_NONE;
 
+   /* whether the feeder keeps going while the images are fetched, as the
+      fujitsu backend's buffer mode does, which paperman turns on; off,
+      the source is given one sheet at a time, pausing between them, so
+      that stopping leaves the rest of the stack in the feeder */
+   s.buffer_items [0] = string_Off;
+   s.buffer_items [1] = string_On;
+   s.buffer_items [2] = NULL;
+   set_string_option (s.opt [OPT_BUFFERMODE], "buffermode", "Buffer mode",
+                      "Keep the feeder going while the images are fetched, "
+                      "rather than pausing after each sheet",
+                      s.buffer_items);
+   strcpy (s.buffermode, string_Off);
+
    /* log the rest of what the source offers, for bringing up new models */
    if (debug_enabled ())
       {
@@ -1101,12 +1118,13 @@ bool apply_options (void)
 
    /* Left to itself a source scans the whole feeder ahead into its own
       buffer, as fast as the scanner goes, so stopping after a few pages
-      wastes the rest of the stack. Paperman works a sheet at a time, so
-      ask for one sheet's images per enable and re-enable for the next.
-      That needs the source to say whether paper is loaded, otherwise the
-      end of the stack could not be told from a slow feeder */
+      wastes the rest of the stack. Unless buffer mode is on, ask for one
+      sheet's images per enable and re-enable for the next, which pauses
+      the feeder between sheets. That needs the source to say whether
+      paper is loaded, otherwise the end of the stack could not be told
+      from a slow feeder */
    CapValue v;
-   s.per_sheet = adf
+   s.per_sheet = adf && strcmp (s.buffermode, string_On) != 0
          && cap_get (ds, CAP_PAPERDETECTABLE, MSG_GETCURRENT, v) && v.current;
    cap_set (ds, CAP_XFERCOUNT, TWTY_INT16,
             s.per_sheet ? (duplex ? 2 : 1) : -1);
@@ -1612,6 +1630,7 @@ SANE_Status sane_control_option (SANE_Handle, SANE_Int option,
          case OPT_THRESHOLD: *(SANE_Word *)value = s.threshold; break;
          case OPT_COMPRESSION: strcpy ((char *)value, s.compression); break;
          case OPT_AUTO_COLOR: *(SANE_Word *)value = s.auto_color; break;
+         case OPT_BUFFERMODE: strcpy ((char *)value, s.buffermode); break;
          default: return SANE_STATUS_INVAL;
          }
       return SANE_STATUS_GOOD;
@@ -1705,6 +1724,9 @@ SANE_Status sane_control_option (SANE_Handle, SANE_Int option,
          strcpy (s.compression, (const char *)value);
          break;
       case OPT_AUTO_COLOR: s.auto_color = word != 0; break;
+      case OPT_BUFFERMODE:
+         strcpy (s.buffermode, (const char *)value);
+         break;
       default:
          return SANE_STATUS_INVAL;
       }
