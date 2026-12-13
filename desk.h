@@ -249,8 +249,7 @@ public:
     *  any made while another is on its way follow it
 
        \param wait   wait for it to finish rather than carry on
-       
-eturns true if the moves were made, or have started */
+       \returns true if the moves were made, or have started */
    bool sendMoves (bool wait);
 
    /** given a filename, try to make it unique by adding numbers, etc.

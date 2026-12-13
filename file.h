@@ -447,8 +447,7 @@ public:
 
       \param pagenum  page to transform
       \param op       transformation to apply
-      
-eturns error, or NULL if ok */
+      \returns error, or NULL if ok */
    virtual err_info *transformPage (int pagenum, e_transform op) = 0;
 
    /** crop a page, modifying the file
