@@ -3424,6 +3424,7 @@ void Desktopmodel::addFilesToDesk (QString dir, QStringList &fnamelist)
 
    // add the files
    Desk *desk = getDesk (parent);
+   RemoteBackend *remote = dynamic_cast<RemoteBackend *> (desk->backend ());
 
    QList <File *> flist;
 
@@ -3431,6 +3432,13 @@ void Desktopmodel::addFilesToDesk (QString dir, QStringList &fnamelist)
    desk->advance ();
    foreach (QString fname, fnamelist)
       {
+      /* a folder on a server may have been listed since the stack got
+         there, and then has it already */
+      int pos;
+
+      if (desk->findFile (fname, pos))
+         continue;
+
       File *fnew = desk->createFile (desk->dir (), fname);
 
       // a JPEG stack's other pages are files of their own
@@ -3438,7 +3446,14 @@ void Desktopmodel::addFilesToDesk (QString dir, QStringList &fnamelist)
       desk->newFile (fnew);
       flist << fnew;
       }
+   if (flist.isEmpty ())
+      return;
    insertRows (flist, parent);
+
+   // a stack on a server has its picture from there
+   if (remote)
+      for (File *f : flist)
+         refreshRemoteThumbnail (desk, remote, f);
    }
 
 
