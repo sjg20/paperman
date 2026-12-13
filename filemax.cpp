@@ -802,7 +802,7 @@ err_info *Filemax::merr_make (const char *func_name, int errnum, ...)
    va_end (ptr);
 
    // the stack's name first, cut short if the whole will not fit
-   QByteArray str = _filename.toLatin1 () + ": " + e->errstr;
+   QByteArray str = _filename.toLatin1 () + ": " + QByteArray (e->errstr);
 
    qstrncpy (e->errstr, str.constData (), sizeof (e->errstr));
    err_report (e);
