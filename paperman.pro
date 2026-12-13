@@ -160,6 +160,7 @@ HEADERS += desktopwidget.h \
  dirmodel.h \
  dirview.h \
  desktopview.h \
+ desktopdetails.h \
  desktopdelegate.h \
  desktopundo.h \
  printopt.h \
@@ -251,6 +252,7 @@ SOURCES += desktopwidget.cpp \
  dirmodel.cpp \
  dirview.cpp \
  desktopview.cpp \
+ desktopdetails.cpp \
  desktopdelegate.cpp \
  desktopundo.cpp \
  printopt.cpp \

@@ -218,6 +218,9 @@ signals:
    //! Indicates that a new selection has been made
    void newSelection();
 
+   //! Indicates that another folder is shown, by setRootIndex()
+   void rootChanged();
+
 public slots:
    /** Show another folder, leaving nothing selected or current. Otherwise
        the stack picked in the last folder stays selected though it is no

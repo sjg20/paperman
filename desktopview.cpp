@@ -205,6 +205,7 @@ void Desktopview::setRootIndex (const QModelIndex &index)
    if (index != rootIndex () && selectionModel ())
       selectionModel ()->clear ();
    QListView::setRootIndex (index);
+   emit rootChanged ();
    }
 
 
