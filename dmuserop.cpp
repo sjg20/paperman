@@ -339,6 +339,17 @@ void Desktopmodel::changeDir (QString dirPath, QString rootPath,
    }
 
 
+/* The file name for a stack @p f named @p name. The desktop shows the
+   name of any stack but a .max with its extension, so the name given may
+   have it already */
+static QString withExt (const QString &name, File *f)
+   {
+   if (name.endsWith (f->ext (), Qt::CaseInsensitive))
+      return name;
+   return name + f->ext ();
+   }
+
+
 void Desktopmodel::renameStack (const QModelIndex &index, QString newname)
    {
    _modelconv->assertIsSource (0, &index, 0);
@@ -359,7 +370,7 @@ void Desktopmodel::renameStack (const QModelIndex &index, QString newname)
       return;
       }
 
-   newname += f->ext ();
+   newname = withExt (newname, f);
    if (f->filename () != newname)
       _undo->push (new UCRenameStack (this, index, newname));
    }
@@ -395,7 +406,7 @@ int Desktopmodel::renameStacks (const QModelIndexList &list,
          continue;
       change.stack = QPersistentModelIndex (list [i]);
       if (!names.value (i).isEmpty ()
-          && f->filename () != names [i] + f->ext ())
+          && f->filename () != withExt (names [i], f))
          change.name = names [i];
       if (i < facts.size () && !facts [i].isEmpty () && keepsFacts (f)
           && facts [i] != this->facts (list [i]))
