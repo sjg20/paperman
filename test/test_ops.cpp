@@ -508,6 +508,45 @@ void TestOps::testRenameStack()
    QCOMPARE(model->data(ind, Qt::DisplayRole).toString(), "testfile");
 }
 
+/* Any stack but a .max is shown with its extension, which is in the box
+   for its name too. Left there, or typed, it is not added a second time */
+void TestOps::testRenameStackExt()
+{
+   QModelIndex repo_ind;
+   Desktopmodel *model;
+   Mainwindow me;
+
+   getTestRepo(&me, model, repo_ind);
+
+   QString path = me.getDesktop()->getSelectedPath();
+   QModelIndex ind = model->index("testpdf.pdf", repo_ind);
+   QVERIFY(ind.isValid());
+   QCOMPARE(model->data(ind, Qt::EditRole).toString(), QString("testpdf.pdf"));
+   Desktopundostack *stk = model->getUndoStack();
+   int steps = stk->count();
+
+   // the name as it is shown changes nothing
+   QVERIFY(model->setData(ind, QString("testpdf.pdf"), Qt::EditRole));
+   QCOMPARE(stk->count(), steps);
+   QVERIFY(QFile::exists(path + "/testpdf.pdf"));
+
+   // a new name with the extension keeps just the one
+   QVERIFY(model->setData(ind, QString("bill.pdf"), Qt::EditRole));
+   QVERIFY(QFile::exists(path + "/bill.pdf"));
+   QVERIFY(!QFile::exists(path + "/bill.pdf.pdf"));
+
+   // one without it is given it
+   ind = model->index("bill.pdf", repo_ind);
+   QVERIFY(model->setData(ind, QString("notes"), Qt::EditRole));
+   QVERIFY(QFile::exists(path + "/notes.pdf"));
+
+   // and in another case it is still the extension
+   ind = model->index("notes.pdf", repo_ind);
+   QVERIFY(model->setData(ind, QString("Statement.PDF"), Qt::EditRole));
+   QVERIFY(QFile::exists(path + "/Statement.PDF"));
+   QVERIFY(!QFile::exists(path + "/Statement.PDF.pdf"));
+}
+
 void TestOps::testRenamePage()
 {
    QModelIndex repo_ind;

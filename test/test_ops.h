@@ -58,6 +58,9 @@ private slots:
    //! Test renaming stacks
    void testRenameStack();
 
+   //! A stack's extension, left in its new name, is not added again
+   void testRenameStackExt();
+
    //! Test renaming a page
    void testRenamePage();
 
