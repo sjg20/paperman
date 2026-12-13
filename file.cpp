@@ -161,6 +161,8 @@ File::File (File *orig, Desk *new_desk)
    _pathname = orig->_pathname;
    _pagenum = orig->_pagenum;
    _listedPagecount = orig->_listedPagecount;
+   _listedTitles = orig->_listedTitles;
+   _titlesListed = orig->_titlesListed;
    _size = orig->_size;
    _preview_maxsize = orig->_preview_maxsize;
    _title_maxsize = orig->_title_maxsize;
@@ -640,9 +642,23 @@ QString File::pageTitle (int pagenum)
    if (pagenum == -1)
       pagenum = _pagenum;
    err = getPageTitle (pagenum, title);
-   if (err || title.isEmpty ())
+
+   // a stack not read yet may have its titles from the server's listing
+   if ((err || title.isEmpty ()) && !pagecount ())
+      title = _listedTitles.value (pagenum);
+   if (title.isEmpty ())
       title = QString (tr ("Page %1")).arg (pagenum + 1);
    return title;
+   }
+
+
+void File::setListedTitles (const QMap<int, QString> &titles)
+   {
+   if (_titlesListed && titles == _listedTitles)
+      return;
+   _listedTitles = titles;
+   _titlesListed = true;
+   _pagename_maxsize = QSize (-1, -1);
    }
 
 

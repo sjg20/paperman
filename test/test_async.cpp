@@ -1055,6 +1055,43 @@ void TestAsync::testUndoTrash ()
    }
 
 
+void TestAsync::testListedTitle ()
+   {
+   File *f = File::createFile (_repo->path () + "/papers/", "testfile.max",
+                               nullptr, File::Type_max);
+   QString title = "minutes";
+
+   QVERIFY (f && !f->load ());
+   QVERIFY (!f->renamePage (0, title));
+   QVERIFY (!f->flush ());
+   delete f;
+
+   connectServer ();
+   openFolder ();
+
+   AsyncCheck check;
+   Desktopmodel *model = _desktop->getModel ();
+   QModelIndex stack = stackIndex ();
+   File *shown = model->getFile (stack);
+
+   /* the server lists the title once it has counted the pages, which the
+      desktop asks for again until it has them */
+   QTRY_COMPARE_WITH_TIMEOUT (model->data (stack, Desktopmodel::Role_pagename)
+                              .toString (), title, kDelayMs * 30);
+   QVERIFY (shown->titlesListed ());
+   QCOMPARE (shown->pagecount (), 0);   // not read, so not fetched
+
+   // the other pages have no title, so are named as usual
+   QStringList names = model->data (stack, Desktopmodel::Role_pagename_list)
+                          .toStringList ();
+
+   QCOMPARE (names.size (), shown->knownPagecount ());
+   QCOMPARE (names.value (0), title);
+   QCOMPARE (names.value (1), QString ("Page 2"));
+   CHECK_ASYNC (check, nullptr);
+   }
+
+
 void TestAsync::testRenamePage ()
    {
    connectServer ();

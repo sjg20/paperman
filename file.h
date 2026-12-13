@@ -541,6 +541,14 @@ public:
    int listedPagecount () const { return _listedPagecount; }
    void setListedPagecount (int count) { _listedPagecount = count; }
 
+   /** The titles of the stack's pages from the server's listing, by page
+       from 0, shown until the stack is read. Setting them forgets the
+       size measured for the pages' titles, which may differ */
+   void setListedTitles (const QMap<int, QString> &titles);
+
+   //! true if the server's listing gave the titles of the stack's pages
+   bool titlesListed () const { return _titlesListed; }
+
    /** what the server's listing says of the stack, which changes when
        the stack does, such as its time and size; empty if not listed */
    const QString &listedVersion () const { return _listedVersion; }
@@ -1023,6 +1031,8 @@ protected:
    bool _valid;      //!< true if we have scanned this file and know what it contains
    bool _remoteChecked = false;  //!< remote content fetched/revalidated this session
    int _listedPagecount = 0;     //!< page count from the server's listing
+   QMap<int, QString> _listedTitles; //!< see setListedTitles()
+   bool _titlesListed = false;   //!< see titlesListed()
    QString _listedVersion;       //!< see listedVersion()
    bool _localOnly = false;      //!< see localOnly()
 
