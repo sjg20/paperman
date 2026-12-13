@@ -1,8 +1,10 @@
 #include <QBuffer>
+#include <QElapsedTimer>
 #include <QPainter>
 #include <QtConcurrent>
 #include <QSet>
 #include <QTextStream>
+#include <QThread>
 #include <QTemporaryDir>
 #include <QtTest/QtTest>
 #include <QJsonArray>
@@ -3436,9 +3438,22 @@ void TestFile::testAddWhileRendering()
          if (max.getImage (0, false, image, size, trueSize, bpp, false))
             break;
          decoded.fetchAndAddRelaxed (1);
+
+         /* the file's lock is not handed to a thread waiting for it, so
+            reading again at once could keep the pages out for minutes */
+         QThread::usleep (200);
          }
       });
 
+   /* the pages are added while the page is read, so wait until it is:
+      on a busy machine they could otherwise all go in before the thread
+      reading it has started. This does not return before the thread
+      stops, which uses the file */
+   QElapsedTimer started;
+
+   started.start ();
+   while (!decoded.loadRelaxed () && started.elapsed () < 5000)
+      QThread::msleep (1);
    for (int i = 0; i < adds; i++)
       QVERIFY (!max.addPage (page [i], false));
    stop.storeRelease (1);
