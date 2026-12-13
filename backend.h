@@ -7,6 +7,7 @@ License: GPL-2
 
 #include <QList>
 #include <QPoint>
+#include <QMap>
 #include <QString>
 
 
@@ -37,6 +38,12 @@ struct DirectoryEntry
      *  -1 if the backend does not say */
     int subfolders = -1;
     int pages = 0;       //!< Pages in a stack, if the server says (else 0)
+    /** The title of each page of a stack which has one, by page from 0,
+     *  as far as the server says: see @c hasTitles */
+    QMap<int, QString> titles;
+    /** True if the server gave the stack's titles, so that a page not in
+     *  @c titles has none */
+    bool hasTitles = false;
     bool placed = false; //!< True if the server says where it is on the desk
     QPoint pos;          //!< Where it is on the desk, if @c placed
 };

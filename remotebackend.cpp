@@ -349,6 +349,15 @@ DirectoryListing RemoteBackend::parseBrowseReply(QNetworkReply *reply)
       e.size     = f.value("size").toVariant().toLongLong();
       e.modified = f.value("modified").toString();
       e.pages    = f.value("pages").toInt();
+      if (f.contains("titles")) {
+         const QJsonObject titles = f.value("titles").toObject();
+
+         // the server numbers the pages from 1
+         e.hasTitles = true;
+         for (auto it = titles.constBegin(); it != titles.constEnd(); ++it)
+            if (it.key().toInt() > 0)
+               e.titles.insert(it.key().toInt() - 1, it.value().toString());
+      }
       e.placed   = f.contains("x") && f.contains("y");
       e.pos      = QPoint(f.value("x").toInt(), f.value("y").toInt());
       out.entries.append(e);
