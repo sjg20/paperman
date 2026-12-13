@@ -2545,6 +2545,34 @@ void TestFile::testPdfPageOcr()
    QVERIFY(other.getPageOcr(0, ocr));
 }
 
+void TestFile::testPdfInfo()
+{
+   QTemporaryDir tmp;
+   QVERIFY(tmp.isValid());
+   const QString dir = tmp.path() + "/";
+   Filepage page;
+
+   greyPage(page, 850, 1100, 100, 100);
+
+   Filepdf *pdf = new Filepdf(dir, "info.pdf", nullptr);
+   auto drop = qScopeGuard([&pdf] { delete pdf; });
+   QVERIFY(!pdf->create());
+   QVERIFY(!pdf->addPage(&page, false));
+   QVERIFY(!pdf->flush());
+   delete pdf;
+
+   // a new PDF says nothing of who wrote it or what it is about
+   pdf = new Filepdf(dir, "info.pdf", nullptr);
+   QVERIFY(!pdf->load());
+   for (File::e_annot type : {File::Annot_title, File::Annot_author,
+                              File::Annot_keywords, File::Annot_notes}) {
+      QString text = "none yet";
+
+      QVERIFY(!pdf->getAnnot(type, text));
+      QVERIFY2(text.isEmpty(), qPrintable(text));
+   }
+}
+
 /* Looking for the text of a page which has none used to leave the file
    open, which on Windows stops the stack being renamed */
 void TestFile::testMaxPageTextCloses()

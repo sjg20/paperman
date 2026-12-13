@@ -446,21 +446,12 @@ err_info *Pdfio::create (void)
 //       qDebug () << _pathname;
       _doc = new PdfMemDocument ();
       _text_font = nullptr;
-      //FIXME: put proper fields in here
+      /* the program which made it; the title, author and the rest are
+         the stack's own, so are left out until it has them */
 #ifdef PODOFO_1X
-      PdfMetadata &meta = _doc->GetMetadata ();
-
-      meta.SetCreator (PdfString (CREATOR));
-      meta.SetAuthor (PdfString ("Simon Glass"));
-      meta.SetTitle (PdfString (""));
-      meta.SetSubject (PdfString (""));
-      meta.SetKeywords (std::vector<std::string> {"sep", "sep"});
+      _doc->GetMetadata ().SetCreator (PdfString (CREATOR));
 #else
       _doc->GetInfo()->SetCreator ( PdfString(CREATOR) );
-      _doc->GetInfo()->SetAuthor  ( PdfString("Simon Glass") );
-      _doc->GetInfo()->SetTitle   ( PdfString("") );
-      _doc->GetInfo()->SetSubject ( PdfString("") );
-      _doc->GetInfo()->SetKeywords( PdfString("sep;sep;") );
 #endif
       }
    catch (const PdfError &eCode)

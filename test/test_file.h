@@ -284,6 +284,9 @@ private slots:
    //! a PDF which Paperman made keeps the words read from each page
    void testPdfPageOcr();
 
+   //! a PDF keeps the stack's title, author, keywords and notes
+   void testPdfInfo();
+
 private:
    //! Copy a file from test/files into destDir; returns full path
    QString copyFixture(const QString &name, const QString &destDir);
