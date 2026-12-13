@@ -118,6 +118,8 @@ private slots:
 
    //! the server lists how many pages each stack has
    void testBrowsePageCount();
+   //! a listing gives the titles of a stack's pages, once it is read
+   void testBrowsePageTitles();
    void testDeskLayout();
    void testServerKeepsLayout();
    void testLayoutMoves();

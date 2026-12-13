@@ -1033,6 +1033,21 @@ can be opened. An older server leaves it out:
 
    {"name": "2026", "path": "bills/2026", "count": 12, "folders": false}
 
+Each stack it lists gives, once the server has read it, ``pages``, how
+many pages it has, and ``titles``, the title of each page which has one,
+keyed by the page's number from 1. A page not in ``titles`` has no title
+of its own, and a desktop shows it as ``Page`` and its number, so a
+stack can show the title of the page it is turned to before any of it is
+fetched. The server reads its stacks in the background, so a listing
+leaves both out for a stack not read yet. An older server leaves out
+``titles``:
+
+.. code:: json
+
+   {"name": "minutes.max", "path": "club/minutes.max", "size": 92310,
+    "modified": "2026-02-08T12:47:33", "pages": 2,
+    "titles": {"1": "Annual meeting"}}
+
 A desktop uploads the whole ``.paperdesk`` with ``/upload?overwrite=true``
 as it last read it.  The server takes the position of each stack the
 upload mentions and keeps the stacks it does not, such as one which

@@ -65,6 +65,31 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include <zlib.h>
 #endif
 
+/* The titles of a stack's pages, by page from 0, as JSON: an object
+   whose keys are the page numbers from 1, as the API numbers pages */
+static QJsonObject titlesToJson(const QMap<int, QString> &titles)
+{
+    QJsonObject obj;
+
+    for (auto it = titles.cbegin(); it != titles.cend(); ++it)
+        obj[QString::number(it.key() + 1)] = it.value();
+    return obj;
+}
+
+//! the titles of a stack's pages from JSON made by titlesToJson()
+static QMap<int, QString> titlesFromJson(const QJsonObject &obj)
+{
+    QMap<int, QString> titles;
+
+    for (auto it = obj.constBegin(); it != obj.constEnd(); ++it) {
+        int page = it.key().toInt() - 1;
+
+        if (page >= 0)
+            titles.insert(page, it.value().toString());
+    }
+    return titles;
+}
+
 /* The server keeps its page, thumbnail and conversion caches in the
  * platform temporary directory */
 static QString cacheDirPath(const QString &name)
@@ -1099,10 +1124,17 @@ QByteArray SearchServer::handleRequest(const QString &method, const QString &pat
 
                 /* so a client can show a stack's page controls before
                    fetching anything of it */
+                const PageCount *known = nullptr;
                 int pages = repoPath.isEmpty() ? 0
-                    : knownPageCount(repoPath + "/" + e.path);
+                    : knownPageCount(repoPath + "/" + e.path, &known);
                 if (pages > 0)
                     f["pages"] = pages;
+
+                /* and the titles of its pages, so that it can show the
+                   one it is turned to: given, if empty, whenever they
+                   are known, so that a client knows there are none */
+                if (pages > 0 && known && known->titlesKnown)
+                    f["titles"] = titlesToJson(known->titles);
 
                 QPoint pos;
                 if (layout.pos(e.name, &pos)) {
@@ -1830,37 +1862,61 @@ QString SearchServer::extractPageFile(const QString &stackPath, int page,
 }
 
 
-/* How many pages the stack at @fullPath has, reading it; this touches
-   nothing but the file, so can be done on another thread */
-static int readPageCount(const QString &fullPath)
+/* How many pages the stack at @fullPath has, reading it, and the title
+   of each page which has one, in @titles; this touches nothing but the
+   file, so can be done on another thread */
+static int readPageCount(const QString &fullPath, QMap<int, QString> &titles)
 {
     QFileInfo fi(fullPath);
     File::e_type type = File::typeFromName(fi.fileName());
     int pages = 0;
 
+    titles.clear();
     if (type == File::Type_other || !fi.isFile())
         return 0;
 
     File *file = File::createFile(fi.absolutePath() + "/", fi.fileName(),
                                   nullptr, type);
-    if (file && !file->load())
+    if (file && !file->load()) {
         pages = file->pagecount();
+        for (int i = 0; i < pages; i++) {
+            QString title;
+
+            /* a page given no title has 'Page' and its number, as the
+               desktop shows such a page anyway */
+            if (!file->getPageTitle(i, title) && !title.isEmpty()
+                && title != QString("Page %1").arg(i + 1))
+                titles.insert(i, title);
+        }
+    }
     delete file;
     return pages;
 }
 
-int SearchServer::knownPageCount(const QString &fullPath)
+int SearchServer::knownPageCount(const QString &fullPath,
+                                 const PageCount **known)
 {
     QFileInfo fi(fullPath);
 
+    if (known)
+        *known = nullptr;
     if (File::typeFromName(fi.fileName()) == File::Type_other
         || !fi.isFile())
         return 0;
 
     auto it = _pageCounts.constFind(fullPath);
     if (it != _pageCounts.constEnd() && it->size == fi.size()
-        && it->modified == fi.lastModified())
+        && it->modified == fi.lastModified()) {
+        if (known)
+            *known = &*it;
+
+        // its titles are to be found, but meanwhile it has its count
+        if (!it->titlesKnown && !_toCount.contains(fullPath)) {
+            _toCount.insert(fullPath);
+            countPagesLater();
+        }
         return it->pages;
+    }
 
     /* reading a stack, as a PDF, can take a while, and a large folder
        has many: count its pages in the background for the next to ask */
@@ -1888,12 +1944,14 @@ void SearchServer::countPagesLater()
         qint64 size;
         QDateTime modified;
         int pages;
+        QMap<int, QString> titles;
     };
     auto *watcher = new QFutureWatcher<QList<Counted>>(this);
 
     connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher]() {
         for (const Counted &c : watcher->result()) {
-            _pageCounts.insert(c.path, {c.size, c.modified, c.pages});
+            _pageCounts.insert(c.path, {c.size, c.modified, c.pages,
+                                        c.titles});
             _toCount.remove(c.path);
         }
         watcher->deleteLater();
@@ -1915,9 +1973,10 @@ void SearchServer::countPagesLater()
 
         for (const QString &path : batch) {
             QFileInfo fi(path);
+            Counted c {path, fi.size(), fi.lastModified(), 0, {}};
 
-            counted.append({path, fi.size(), fi.lastModified(),
-                            readPageCount(path)});
+            c.pages = readPageCount(path, c.titles);
+            counted.append(c);
         }
         return counted;
     }));
@@ -1930,8 +1989,10 @@ static const char kPageCountsFile[] = ".paperman-server-pages";
 void SearchServer::loadPageCounts()
 {
     /* a line per stack: its size, its modification time in ms, its page
-       count and its path in the repository, tab-separated; a stack which
-       has changed since does not match, so is counted again */
+       count, its pages' titles and its path in the repository,
+       tab-separated; a stack which has changed since does not match, so
+       is counted again. A line without the titles, as an older server
+       wrote, gives the count, and the stack is read again for those */
     for (const QString &root : _rootPaths) {
         QFile file(root + "/" + kPageCountsFile);
 
@@ -1939,13 +2000,20 @@ void SearchServer::loadPageCounts()
             continue;
         while (!file.atEnd()) {
             QList<QByteArray> parts = file.readLine().trimmed().split('\t');
+            PageCount count;
 
-            if (parts.size() != 4)
+            if (parts.size() != 4 && parts.size() != 5)
                 continue;
-            _pageCounts.insert(root + "/" + QString::fromUtf8(parts[3]),
-                {parts[0].toLongLong(),
-                 QDateTime::fromMSecsSinceEpoch(parts[1].toLongLong()),
-                 parts[2].toInt()});
+            count.size = parts[0].toLongLong();
+            count.modified = QDateTime::fromMSecsSinceEpoch(
+                parts[1].toLongLong());
+            count.pages = parts[2].toInt();
+            count.titlesKnown = parts.size() == 5;
+            if (count.titlesKnown)
+                count.titles = titlesFromJson(QJsonDocument::fromJson(
+                    parts[3]).object());
+            _pageCounts.insert(root + "/" + QString::fromUtf8(parts.last()),
+                               count);
         }
     }
 }
@@ -1961,13 +2029,23 @@ void SearchServer::savePageCounts()
 
         if (!file.open(QIODevice::WriteOnly | QIODevice::Text))
             continue;
-        for (auto it = _pageCounts.cbegin(); it != _pageCounts.cend(); ++it)
-            if (it.key().startsWith(prefix))
-                file.write(QString("%1\t%2\t%3\t%4\n")
-                           .arg(it->size)
-                           .arg(it->modified.toMSecsSinceEpoch())
-                           .arg(it->pages)
-                           .arg(it.key().mid(prefix.size())).toUtf8());
+        for (auto it = _pageCounts.cbegin(); it != _pageCounts.cend(); ++it) {
+            if (!it.key().startsWith(prefix))
+                continue;
+
+            // without its titles, the stack is read again when next seen
+            QString titles = it->titlesKnown
+                ? QString::fromUtf8(QJsonDocument(titlesToJson(it->titles))
+                                    .toJson(QJsonDocument::Compact))
+                : QString();
+
+            file.write(QString("%1\t%2\t%3\t%4%5\n")
+                       .arg(it->size)
+                       .arg(it->modified.toMSecsSinceEpoch())
+                       .arg(it->pages)
+                       .arg(it->titlesKnown ? titles + "\t" : QString())
+                       .arg(it.key().mid(prefix.size())).toUtf8());
+        }
         if (!file.commit())
             qWarning() << "SearchServer: cannot keep the page counts in"
                        << file.fileName();

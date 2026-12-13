@@ -995,11 +995,16 @@ private:
     };
     QHash<QString, ConvertProgress> _convertProgress;  //!< Keyed by source path
 
-    /** How many pages a stack has, as last read from it */
+    /** How many pages a stack has, and their titles, as last read from
+        it */
     struct PageCount {
         qint64 size;        //!< the file's size when it was read
         QDateTime modified; //!< and its modification time
         int pages;
+        QMap<int, QString> titles;  //!< each page's title, by page from 0
+        /** false if the titles were not noted, as by a server before
+            this one kept them, so the stack is to be read again */
+        bool titlesKnown = true;
     };
     QHash<QString, PageCount> _pageCounts;  //!< Keyed by full path
 
@@ -1011,10 +1016,13 @@ private:
      * when it was last read, if it has not changed since; otherwise have
      * it counted in the background, for the next to ask
      *
+     * @param known  if not null, set to what is known of the stack, such
+     *               as its pages' titles, or to null if nothing is
      * @return the page count, 0 if the file is not a stack, or -1 if it
      *         is not known yet
      */
-    int knownPageCount(const QString &fullPath);
+    int knownPageCount(const QString &fullPath,
+                       const PageCount **known = nullptr);
 
     //! count the pages of the next stacks waiting, on a worker thread
     void countPagesLater();

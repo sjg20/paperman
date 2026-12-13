@@ -5251,6 +5251,84 @@ void TestSearchServer::testBrowsePageCount()
 }
 
 
+/* Give page @pagenum of the stack @fname in @dir the title @title */
+static bool titlePage(const QString &dir, const QString &fname, int pagenum,
+                      QString title)
+{
+    File *f = File::createFile(dir + "/", fname, nullptr, File::Type_max);
+    bool ok = f && !f->load() && !f->renamePage(pagenum, title)
+              && !f->flush();
+
+    delete f;
+    return ok;
+}
+
+void TestSearchServer::testBrowsePageTitles()
+{
+    QTemporaryDir tmpDir;
+    QVERIFY(tmpDir.isValid());
+    QVERIFY(copyTestFile("testfile.max", tmpDir.path()) > 0);
+    QVERIFY(titlePage(tmpDir.path(), "testfile.max", 1, "Second page"));
+    QString repo = QFileInfo(tmpDir.path()).fileName();
+    const QMap<int, QString> want {{1, "Second page"}};
+
+    SearchServer server(tmpDir.path(), PORT);
+    QVERIFY(server.start());
+    auto stop = qScopeGuard([&] { server.stop(); });
+
+    RemoteBackend client(QUrl(QString("http://localhost:%1").arg(PORT)));
+    QVERIFY(!client.serverId().isEmpty());
+    auto listed = [&]() {
+        DirectoryListing listing = client.browseDirectory(repo, QString());
+        for (const DirectoryEntry &e : listing.entries)
+            if (e.name == "testfile.max")
+                return e;
+        return DirectoryEntry();
+    };
+
+    // the titles come with the page count, once the stack is read
+    QVERIFY(!listed().hasTitles);
+    QTRY_VERIFY(listed().hasTitles);
+    QCOMPARE(listed().pages, 5);
+    QCOMPARE(listed().titles, want);
+
+    // they are kept with the count, so a server started again has them
+    server.stop();
+    QString counts = tmpDir.path() + "/.paperman-server-pages";
+    QFile file(counts);
+
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QByteArray line = file.readAll().trimmed();
+    file.close();
+    QCOMPARE(line.split('\t').size(), 5);
+    {
+        SearchServer again(tmpDir.path(), PORT);
+        QVERIFY(again.start());
+        auto stopAgain = qScopeGuard([&] { again.stop(); });
+        QVERIFY(listed().hasTitles);
+        QCOMPARE(listed().titles, want);
+    }
+
+    /* a count kept by an older server has no titles: it is given at once,
+       and the stack is read again for its titles */
+    QList<QByteArray> parts = line.split('\t');
+    parts.removeAt(3);
+    QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    file.write(parts.join('\t') + "\n");
+    file.close();
+
+    SearchServer older(tmpDir.path(), PORT);
+    QVERIFY(older.start());
+    auto stopOlder = qScopeGuard([&] { older.stop(); });
+    DirectoryEntry first = listed();
+
+    QCOMPARE(first.pages, 5);
+    QVERIFY(!first.hasTitles);
+    QTRY_VERIFY(listed().hasTitles);
+    QCOMPARE(listed().titles, want);
+}
+
+
 /* Make an empty file for each of @names in @dir */
 static void makeStacks(const QString &dir, const QStringList &names)
 {
