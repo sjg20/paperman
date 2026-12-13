@@ -75,7 +75,7 @@ public:
    };
 
    //! how far apart the lines down a page of curvedBook() are
-   enum { RULE = 40 };
+   static constexpr int RULE = 40;
 
    /** draw an open book whose pages curve, as a camera above it sees it
 

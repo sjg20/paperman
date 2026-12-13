@@ -455,9 +455,11 @@ int jpegCrop (const byte *data, int size, int lo, int hi, QByteArray &out)
    }
 
 
-void jpeg_decode (byte *data, int size, byte * volatile dest, int line_bytes,
+void jpeg_decode (byte *data, int size, byte *dest_buf, int line_bytes,
                   int bpp, int max_width, int max_height)
    {
+   // moved on as rows are written, so it must survive the jump out too
+   byte * volatile dest = dest_buf;
    struct jpeg_decompress_struct cinfo;
    JSAMPARRAY buffer;/* Output row buffer */
    jpeg_source_info source;

@@ -177,6 +177,18 @@ double fix32_to_double (const TW_FIX32 &fix)
    return fix.Whole + fix.Frac / 65536.0;
    }
 
+/* A range keeps each of its values in a TW_UINT32, which holds a TW_FIX32
+   when the range is of those; copy it out rather than read it through a
+   cast pointer */
+double fix32_in_uint32 (TW_UINT32 value)
+   {
+   TW_FIX32 fix;
+
+   static_assert (sizeof (fix) == sizeof (value), "TW_FIX32 size");
+   memcpy (&fix, &value, sizeof (fix));
+   return fix32_to_double (fix);
+   }
+
 TW_FIX32 double_to_fix32 (double val)
    {
    TW_FIX32 fix;
@@ -286,10 +298,10 @@ void decode_container (const TW_CAPABILITY &cap, CapValue &out)
          out.type = (TW_UINT16)r->ItemType;
          if (out.type == TWTY_FIX32)
             {
-            out.min = fix32_to_double (*(const TW_FIX32 *)&r->MinValue);
-            out.max = fix32_to_double (*(const TW_FIX32 *)&r->MaxValue);
-            out.step = fix32_to_double (*(const TW_FIX32 *)&r->StepSize);
-            out.current = fix32_to_double (*(const TW_FIX32 *)&r->CurrentValue);
+            out.min = fix32_in_uint32 (r->MinValue);
+            out.max = fix32_in_uint32 (r->MaxValue);
+            out.step = fix32_in_uint32 (r->StepSize);
+            out.current = fix32_in_uint32 (r->CurrentValue);
             }
          else
             {

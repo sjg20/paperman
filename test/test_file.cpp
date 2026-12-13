@@ -1614,7 +1614,8 @@ void TestFile::testArrangeListed()
    QTemporaryDir tmp;
    QVERIFY(tmp.isValid());
    const QString dir = tmp.path() + "/";
-   const QDateTime when(QDate(2026, 3, 4), QTime(5, 6, 7), Qt::UTC);
+   const QDateTime when = QDateTime::fromString("2026-03-04T05:06:07Z",
+                                                Qt::ISODate);
 
    // the orders by name, by size and by date all differ
    struct { const char *name; qint64 size; int age; } stacks[] = {

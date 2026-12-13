@@ -3524,7 +3524,8 @@ void Desktopmodel::opUnstackFromStack (const QModelIndex &src,
 
    steps->what = "unstack";
    for (int i = 0; i < count; i++)
-      steps->requests << [=] (RemoteBackend::Done d) {
+      steps->requests << [this, server, repo, path, srcpagenum, pagepos,
+                           newnames, i] (RemoteBackend::Done d) {
          if (!server)
             {
             d (RemoteBackend::Result ());
@@ -3537,7 +3538,8 @@ void Desktopmodel::opUnstackFromStack (const QModelIndex &src,
    steps->each = [=] (int i, const RemoteBackend::Result &result) {
       (*newnames) [i] = result.json ().value ("name").toString ();
    };
-   steps->finish = [=] (int upto, err_info *err) {
+   steps->finish = [this, dir, fname, newnames, pagepos, server,
+                    done] (int upto, err_info *err) {
       QModelIndex ind = stackFor (dir, fname);
       File *f = getFile (ind);
       QList<File *> flist;
