@@ -88,8 +88,8 @@ private slots:
    //! the crop bar opens on the cover page with the cover's box marked
    void testCoverBarStart();
 
-   //! a stack which cannot keep a cover says so, rather than offering one
-   void testCoverNotOffered();
+   //! a PDF stack, which keeps page properties, can have a cover
+   void testCoverOnPdf();
 
    //! Test a rotated page's thumbnail is ready at once, not blanked
    void testRotateThumbnailReady();

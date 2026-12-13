@@ -1151,7 +1151,7 @@ void TestPagewidget::testCoverBarStart()
    QCOMPARE(page->_area->cropArea(), whole);
 }
 
-void TestPagewidget::testCoverNotOffered()
+void TestPagewidget::testCoverOnPdf()
 {
    Desktopmodel *model;
    Pagewidget *page;
@@ -1162,7 +1162,7 @@ void TestPagewidget::testCoverNotOffered()
    QToolButton *crop = page->findChild<QToolButton *>("crop");
    QToolButton *set = page->findChild<QToolButton *>("setCover");
 
-   // the PDF beside the .max stack cannot keep properties
+   // the PDF beside the .max stack keeps properties, so can have a cover
    QModelIndex other = page->_index.sibling(page->_index.row() + 1, 0);
    QVERIFY(other.isValid());
    page->showPages(page->_model, other, 0, -1, -1);
@@ -1170,29 +1170,26 @@ void TestPagewidget::testCoverNotOffered()
    QVERIFY(page->getCurrentIndex(ind, true));
    QVERIFY(model->data(ind, Desktopmodel::Role_filename).toString()
               .endsWith(".pdf"));
+   File *f = model->getFile(ind);
+   QCOMPARE(coverOf(f, 0), QString());
 
    crop->click();
    QVERIFY(page->_area->isCropping());
-   QVERIFY(!set->isEnabled());
-   QVERIFY(set->toolTip().contains(".max"));
-   int undos = model->getUndoStack()->count();
-   set->click();
-   page->slotSetCover();
-   WAIT_OPS(*model);
-   QCOMPARE(model->getUndoStack()->count(), undos);
-   QVERIFY(page->_area->isCropping());
-   page->findChild<QToolButton *>("cropCancel")->click();
-
-   // nor is there a cover for the page list to show
-   QVERIFY(!coverShown(page, 0));
-   QVERIFY(!page->pageMenu(page->_pagemodel->index(0, 0, QModelIndex())));
-
-   // and back on the .max stack it is offered again
-   QModelIndex max = page->_index.sibling(page->_index.row() - 1, 0);
-   page->showPages(page->_model, max, 0, -1, -1);
-   crop->click();
    QVERIFY(set->isEnabled());
    QVERIFY(!set->toolTip().contains(".max"));
+
+   page->_area->setCropArea(QRectF(0.5, 0, 0.5, 1));
+   Pagecover expect = Pagecover::fromBox(page->markedArea());
+   QVERIFY(expect.isBox());
+   set->click();
+   WAIT_OPS(*model);
+   QVERIFY(!page->_area->isCropping());
+   QCOMPARE(coverOf(f, 0), expect.toString());
+
+   // and taking it back leaves the PDF without one
+   model->getUndoStack()->undo();
+   WAIT_OPS(*model);
+   QCOMPARE(coverOf(model->getFile(ind), 0), QString());
 }
 
 void TestPagewidget::testRotateButtons()
