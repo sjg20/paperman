@@ -281,7 +281,13 @@ QVariant Desktopmodel::data(const QModelIndex &index, int role) const
          QStringList name;
          int i;
 
-         for (i = 0; i < f->pagecount (); i++)
+         /* a stack not read yet has its pages' titles if the server
+            listed them */
+         int count = f->pagecount ();
+
+         if (!count && f->titlesListed ())
+            count = f->knownPagecount ();
+         for (i = 0; i < count; i++)
             name << f->pageTitle (i);
          return name;
          }
@@ -2101,6 +2107,8 @@ int Desktopmodel::takePageCounts(Desk *desk, const DirectoryListing &listing)
       if (f->knownPagecount())
          continue;      // it has one, from being read or listed
       f->setListedPagecount(e.pages);
+      if (e.hasTitles)
+         f->setListedTitles(e.titles);
 
       // the stack is drawn again, now with its page controls
       if (pos >= 0 && pos < desk->rowCount()) {

@@ -1014,6 +1014,8 @@ void Desk::addListing(const DirectoryListing &listing, const QString &dirPath,
          continue;
       if (e.pages)
          f->setListedPagecount (e.pages);
+      if (e.hasTitles)
+         f->setListedTitles (e.titles);
       f->setListedVersion (e.modified + "/" + QString::number (e.size));
       f->setSize (e.size);
       f->setTime (QDateTime::fromString (e.modified, Qt::ISODate));

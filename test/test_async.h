@@ -120,6 +120,9 @@ private slots:
    //! renaming a page
    void testRenamePage ();
 
+   //! a stack shows its page's title from the listing, before it is read
+   void testListedTitle ();
+
    //! changing a stack's annotations
    void testAnnotations ();
 
