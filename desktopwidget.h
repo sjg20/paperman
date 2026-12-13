@@ -38,12 +38,14 @@ class QTreeView;
 class QListWidgetItem;
 
 class Desktopdelegate;
+class Desktopdetails;
 class Desktopitem;
 class Desktopmodel;
 class Desktopmodelconv;
 class Desktopproxy;
 class Desktopview;
 class QListView;
+class QStackedWidget;
 class Dirmodel;
 class Dirproxy;
 class Dirview;
@@ -202,6 +204,16 @@ public:
 
    /** returns a pointer to the view,, which contains the view of the items */
    Desktopview *getView (void) { return _view; }
+
+   //! returns the list of the stacks with their details
+   Desktopdetails *getDetails (void) { return _details; }
+
+   //! returns true if the stacks are shown as a list with their details
+   bool showingDetails (void) const;
+
+   /** shows the stacks as a list with their details, or as images on the
+      desktop, and remembers which for next time */
+   void showDetails (bool details);
 
    /** returns a pointer to the model converter, which allows access to the
        proxy <-> source model conversion features */
@@ -763,6 +775,13 @@ private:
    /** this is the desktop viewer (the right pane) which contains
    thumbnails of the files in the current directory */
    Desktopview *_view;
+
+   /** the stacks shown as a list with their details instead, which follows
+      the view */
+   Desktopdetails *_details;
+
+   //! holds the view and the list, showing one of them
+   QStackedWidget *_views;
 
    /** this is the item delegate for the view */
    Desktopdelegate *_delegate;
