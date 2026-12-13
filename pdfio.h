@@ -206,6 +206,22 @@ public :
       \returns error, or NULL if ok */
    err_info *putStackProps (const QMap<QString, QString> &props);
 
+   /** the properties kept for a page, in Paperman's own part of it
+
+      \param pagenum  the page, from 0
+      \param props    returns the properties, empty if there are none
+      \returns error, or NULL if ok */
+   err_info *getPageProps (int pagenum, QMap<QString, QString> &props);
+
+   /** keep properties for a page, in place of any it has
+
+      Use flush() to write the result.
+
+      \param pagenum  the page, from 0
+      \param props    the properties, or an empty map to remove them
+      \returns error, or NULL if ok */
+   err_info *putPageProps (int pagenum, const QMap<QString, QString> &props);
+
    /** appends a pdf file into another file
 
       \param from    source PDF files

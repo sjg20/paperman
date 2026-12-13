@@ -229,6 +229,50 @@ err_info *Filepdf::putStackProps (const QMap<QString, QString> &props)
    }
 
 
+err_info *Filepdf::getPageProps (int pagenum,
+                                 QMap<QString, QString> &props)
+   {
+   bool loaded = _pdfio && _valid;
+   err_info *err;
+
+   // a stack's cover is looked for before it is opened
+   props.clear ();
+   err = load ();
+   if (!err)
+      err = _pdfio->getPageProps (pagenum, props);
+
+   // one which was not in use goes back to that, so it is not held open
+   if (!loaded)
+      release ();
+   return err;
+   }
+
+
+err_info *Filepdf::putPageProps (int pagenum,
+                                 const QMap<QString, QString> &props)
+   {
+   bool loaded = _pdfio && _valid;
+   QMap<QString, QString> old;
+   err_info *err;
+
+   CALL (propsCheck (props));
+   err = load ();
+
+   // writing a PDF writes all of it, so leave it alone if nothing changes
+   if (!err)
+      err = _pdfio->getPageProps (pagenum, old);
+   if (!err && props != old)
+      {
+      err = _pdfio->putPageProps (pagenum, props);
+      if (!err)
+         err = flush ();
+      }
+   if (!loaded)
+      release ();
+   return err;
+   }
+
+
 err_info *Filepdf::getPageText (int pagenum, QString &str)
    {
    if (!_pdfio)

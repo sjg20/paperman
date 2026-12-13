@@ -1465,6 +1465,52 @@ err_info *Pdfio::putStackProps (const QMap<QString, QString> &props)
    }
 
 
+err_info *Pdfio::getPageProps (int pagenum, QMap<QString, QString> &props)
+   {
+   props.clear ();
+   if (!_doc)
+      CALL (open ());
+   try
+      {
+      PdfDictionary *dict = page_dict (_doc, pagenum);
+
+      if (!dict)
+         return err_make (ERRFN, ERR_could_not_find_image_chunk_for_page1,
+                          pagenum + 1);
+      File::propsFromBytes (piece_text (*dict, PIECE_PROPS), props);
+      }
+   catch (const PdfError &eCode)
+      {
+      return make_error (eCode);
+      }
+   return NULL;
+   }
+
+
+err_info *Pdfio::putPageProps (int pagenum,
+                               const QMap<QString, QString> &props)
+   {
+   if (!_doc)
+      CALL (open ());
+   try
+      {
+      PdfDictionary *dict = page_dict (_doc, pagenum);
+
+      if (!dict)
+         return err_make (ERRFN, ERR_could_not_find_image_chunk_for_page1,
+                          pagenum + 1);
+      if (!piece_put (*dict, PIECE_PROPS, props.isEmpty () ? QByteArray ()
+                      : File::propsToBytes (props)))
+         return err_make (ERRFN, ERR_pdf_creation_error1, PIECE_INFO);
+      }
+   catch (const PdfError &eCode)
+      {
+      return make_error (eCode);
+      }
+   return NULL;
+   }
+
+
 err_info *Pdfio::getPageOcr (int pagenum, OcrPage &ocr)
    {
    ocr = OcrPage ();

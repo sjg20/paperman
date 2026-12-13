@@ -2035,10 +2035,10 @@ void TestFile::testMaxProps()
    QVERIFY(!pdf->create());
    QVERIFY(!max.copyTo(pdf, 3, op, false));
    QCOMPARE(pdf->pagecount(), count);
-   QMap<QString, QString> props;
-   err_info *err = pdf->getPageProps(0, props);
-   QVERIFY(err);
-   QCOMPARE(err->errnum, int(ERR_no_available_for_this_file_type));
+
+   // a PDF keeps them too
+   for (int i = 0; i < count; i++)
+      QCOMPARE(propsName(pdf, i), names[i]);
    delete pdf;
 }
 
@@ -2648,6 +2648,52 @@ void TestFile::testPdfPageTitles()
    QCOMPARE(pdf->pageTitle(0), QString("First"));
    QCOMPARE(pdf->pageTitle(1), QString("Page 2"));
    QCOMPARE(pdf->pageTitle(2), QString("Third"));
+}
+
+void TestFile::testPdfPageProps()
+{
+   QTemporaryDir tmp;
+   QVERIFY(tmp.isValid());
+   const QString dir = tmp.path() + "/";
+   Filepage page;
+
+   greyPage(page, 850, 1100, 100, 100);
+
+   Filepdf *pdf = new Filepdf(dir, "props.pdf", nullptr);
+   auto drop = qScopeGuard([&pdf] { delete pdf; });
+   QVERIFY(!pdf->create());
+   QVERIFY(!pdf->addPage(&page, false));
+   QVERIFY(!pdf->addPage(&page, false));
+   QVERIFY(!pdf->flush());
+
+   QMap<QString, QString> props;
+   QVERIFY(!pdf->getPageProps(1, props));
+   QVERIFY(props.isEmpty());
+
+   // a page's properties are kept, and the other page has none
+   const QMap<QString, QString> cover {{"cover", "0.1,0.2,0.3,0.4"},
+                                       {"note", "caf\u00e9"}};
+   QVERIFY(!pdf->putPageProps(1, cover));
+   delete pdf;
+   pdf = new Filepdf(dir, "props.pdf", nullptr);
+   QVERIFY(!pdf->load());
+   QVERIFY(!pdf->getPageProps(1, props));
+   QCOMPARE(props, cover);
+   QVERIFY(!pdf->getPageProps(0, props));
+   QVERIFY(props.isEmpty());
+
+   // a key which cannot be kept is refused, leaving what was there
+   QVERIFY(pdf->putPageProps(1, {{"a=b", "c"}}));
+   QVERIFY(!pdf->getPageProps(1, props));
+   QCOMPARE(props, cover);
+
+   // and they can be taken away
+   QVERIFY(!pdf->putPageProps(1, QMap<QString, QString>()));
+   delete pdf;
+   pdf = new Filepdf(dir, "props.pdf", nullptr);
+   QVERIFY(!pdf->load());
+   QVERIFY(!pdf->getPageProps(1, props));
+   QVERIFY(props.isEmpty());
 }
 
 /* Looking for the text of a page which has none used to leave the file

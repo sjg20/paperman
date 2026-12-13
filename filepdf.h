@@ -86,6 +86,10 @@ public:
 
    /** keeps them in the PDF itself, which is written again in full */
    err_info *putStackProps (const QMap<QString, QString> &props) override;
+   err_info *getPageProps (int pagenum,
+                           QMap<QString, QString> &props) override;
+   err_info *putPageProps (int pagenum,
+                           const QMap<QString, QString> &props) override;
 
    err_info *getPageText (int pagenum, QString &str) override;
 
