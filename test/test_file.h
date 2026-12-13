@@ -227,6 +227,9 @@ private slots:
    //! Stacks are arranged by name, date or size
    void testArrangeBy();
 
+   //! A server's stacks take their size and time from its listing
+   void testArrangeListed();
+
    //! what OCR read from a page stays with it through each page operation
    void testMaxOcr();
 

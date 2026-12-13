@@ -1005,7 +1005,8 @@ void Desk::addListing(const DirectoryListing &listing, const QString &dirPath,
 
    /* tell each stack how many pages it has, so its page controls
     * can show before any of it is fetched, and which version of it the
-    * server has, so a thumbnail of it can come from the cache */
+    * server has, so a thumbnail of it can come from the cache. Its size
+    * and time are the server's, since there is no file here to look at */
    for (const DirectoryEntry &e : listing.entries)
       {
       File *f = e.isDir ? nullptr : findFile (e.name);
@@ -1014,6 +1015,8 @@ void Desk::addListing(const DirectoryListing &listing, const QString &dirPath,
       if (e.pages)
          f->setListedPagecount (e.pages);
       f->setListedVersion (e.modified + "/" + QString::number (e.size));
+      f->setSize (e.size);
+      f->setTime (QDateTime::fromString (e.modified, Qt::ISODate));
       }
    }
 
@@ -1207,10 +1210,14 @@ void Desk::arrangeBy (int type)
       not the same as the top left of the image */
    foreach (f, _files)
       {
-      QFileInfo fi (f->pathname ());
+      // a stack on a server keeps the size and time its listing gave
+      if (!_isRemote)
+         {
+         QFileInfo fi (f->pathname ());
 
-      f->setTime (fi.lastModified ());
-      f->setSize (fi.size ());
+         f->setTime (fi.lastModified ());
+         f->setSize (fi.size ());
+         }
       todo.push_back (f);
       }
 
