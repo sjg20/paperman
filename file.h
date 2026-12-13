@@ -162,7 +162,7 @@ public:
 
    /** bring along what is kept with pages, to another file, where both
        files can keep it: what OCR read, for which a PDF gets a text
-       layer, and the pages' properties
+       layer, the pages' properties and their titles
 
       \param fnew    the file to copy to, holding the pages
       \param pages   each page copied, as a (from, to) pair of page
@@ -170,6 +170,14 @@ public:
       \returns error, or NULL if ok */
    err_info *copyPageDataTo (File *fnew,
                              const QList<QPair<int, int>> &pages);
+
+   /** copy what the stack holds as a whole to another file: its title,
+       author, keywords and notes, and its own properties. What the other
+       file cannot keep is left out
+
+      \param fnew    the file to copy to
+      \returns error, or NULL if ok */
+   err_info *copyStackDataTo (File *fnew);
 
    err_info *copyTo (File *fnew, int odd_even, Operation &op, bool verbose = false,
                      int first_page = 0, int last_page = -1);
