@@ -287,6 +287,9 @@ private slots:
    //! a PDF keeps the stack's title, author, keywords and notes
    void testPdfInfo();
 
+   //! a PDF keeps the titles of its pages
+   void testPdfPageTitles();
+
 private:
    //! Copy a file from test/files into destDir; returns full path
    QString copyFixture(const QString &name, const QString &destDir);

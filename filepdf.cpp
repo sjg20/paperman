@@ -275,9 +275,24 @@ int Filepdf::getSize (void)
 
 
 
-err_info *Filepdf::renamePage (int, QString &)
+err_info *Filepdf::renamePage (int pagenum, QString &name)
    {
-   return not_impl ();
+   if (!_pdfio)
+      return notOpen ();
+   CALL (_pdfio->putPageTitle (pagenum, name));
+   return flush ();
+   }
+
+
+err_info *Filepdf::putPageTitles (const QMap<int, QString> &titles)
+   {
+   if (!_pdfio)
+      return notOpen ();
+
+   // writing a PDF writes all of it, so do so once for them all
+   for (auto it = titles.cbegin (); it != titles.cend (); ++it)
+      CALL (_pdfio->putPageTitle (it.key (), it.value ()));
+   return titles.isEmpty () ? NULL : flush ();
    }
 
 

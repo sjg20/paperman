@@ -238,6 +238,7 @@ static PdfPage *create_page (PdfMemDocument *doc, const QSizeF &size)
 #define PIECE_PROPS     "Props"
 #define PIECE_WORDS     "Words"
 #define PIECE_NOTES     "Notes"
+#define PIECE_TITLE     "Title"
 
 //! what a PDF which Paperman makes gives as its creator
 #define CREATOR         "Paperman - manage your paper"
@@ -362,7 +363,8 @@ static QByteArray piece_text (PdfDictionary &owner, const char *key)
    when it changed, or remove it if @text is empty, along with anything
    left empty by that
 
-   eturns false if the dictionary cannot be made */
+   
+eturns false if the dictionary cannot be made */
 static bool piece_put (PdfDictionary &owner, const char *key,
                        const QByteArray &text)
    {
@@ -1258,15 +1260,61 @@ int Pdfio::page_rotation (int pagenum) const
 
 err_info *Pdfio::getPageTitle (int pagenum, QString &title)
    {
+   title.clear ();
+
+   // a title given in Paperman comes first
+   if (!_doc)
+      CALL (open ());
+   try
+      {
+      PdfDictionary *dict = page_dict (_doc, pagenum);
+
+      if (dict)
+         title = QString::fromUtf8 (piece_text (*dict, PIECE_TITLE));
+      }
+   catch (const PdfError &eCode)
+      {
+      return make_error (eCode);
+      }
+   if (!title.isEmpty ())
+      return NULL;
+
 #ifdef CONFIG_use_poppler
+   /* else the page's label, as another program may give it, though not
+      one which is just the page's number, as a PDF without labels gives
+      each page, so that it is named as a page with no title is */
    std::unique_ptr<Poppler::Page> page;
 
    CALL (find_page (pagenum, page));
    title = page->label ();
+   if (title == QString::number (pagenum + 1))
+      title.clear ();
    return NULL;
 #else
    return err_make (ERRFN, ERR_pdf_previewing_requires_poppler);
 #endif
+   }
+
+
+err_info *Pdfio::putPageTitle (int pagenum, const QString &title)
+   {
+   if (!_doc)
+      CALL (open ());
+   try
+      {
+      PdfDictionary *dict = page_dict (_doc, pagenum);
+
+      if (!dict)
+         return err_make (ERRFN, ERR_could_not_find_image_chunk_for_page1,
+                          pagenum + 1);
+      if (!piece_put (*dict, PIECE_TITLE, title.toUtf8 ()))
+         return err_make (ERRFN, ERR_pdf_creation_error1, PIECE_INFO);
+      }
+   catch (const PdfError &eCode)
+      {
+      return make_error (eCode);
+      }
+   return NULL;
    }
 
 

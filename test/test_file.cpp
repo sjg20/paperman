@@ -2605,6 +2605,51 @@ void TestFile::testPdfInfo()
    QCOMPARE(text, QString("City water"));
 }
 
+void TestFile::testPdfPageTitles()
+{
+   QTemporaryDir tmp;
+   QVERIFY(tmp.isValid());
+   const QString dir = tmp.path() + "/";
+   Filepage page;
+
+   greyPage(page, 850, 1100, 100, 100);
+
+   Filepdf *pdf = new Filepdf(dir, "titles.pdf", nullptr);
+   auto drop = qScopeGuard([&pdf] { delete pdf; });
+   QVERIFY(!pdf->create());
+   for (int i = 0; i < 3; i++)
+      QVERIFY(!pdf->addPage(&page, false));
+   QVERIFY(!pdf->flush());
+   delete pdf;
+
+   pdf = new Filepdf(dir, "titles.pdf", nullptr);
+   QVERIFY(!pdf->load());
+
+   // a page with no title is named as it is in a .max, not by its number
+   QString title = "none yet";
+   QVERIFY(!pdf->getPageTitle(0, title));
+   QVERIFY2(title.isEmpty(), qPrintable(title));
+   QCOMPARE(pdf->pageTitle(0), QString("Page 1"));
+
+   // a page renamed keeps its title
+   QString second = "Second \u00e9";
+   QVERIFY(!pdf->renamePage(1, second));
+   delete pdf;
+   pdf = new Filepdf(dir, "titles.pdf", nullptr);
+   QVERIFY(!pdf->load());
+   QCOMPARE(pdf->pageTitle(1), second);
+   QCOMPARE(pdf->pageTitle(2), QString("Page 3"));
+
+   // several are titled at once, and a title can be taken away
+   QVERIFY(!pdf->putPageTitles({{0, "First"}, {1, ""}, {2, "Third"}}));
+   delete pdf;
+   pdf = new Filepdf(dir, "titles.pdf", nullptr);
+   QVERIFY(!pdf->load());
+   QCOMPARE(pdf->pageTitle(0), QString("First"));
+   QCOMPARE(pdf->pageTitle(1), QString("Page 2"));
+   QCOMPARE(pdf->pageTitle(2), QString("Third"));
+}
+
 /* Looking for the text of a page which has none used to leave the file
    open, which on Windows stops the stack being renamed */
 void TestFile::testMaxPageTextCloses()
