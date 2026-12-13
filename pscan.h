@@ -144,6 +144,10 @@ public:
    /** Show the scanner's settings, now that they may have changed */
    void refresh (void);
 
+   /** shows whether new scans are kept as PDFs or as .max files, as the
+       choice may have changed in the Options dialog */
+   void showFileType (void);
+
 public slots:
     /** Show a new scanner's settings, or with nullptr, that there is none */
     virtual void scannerChanged( QScanner * scanner );

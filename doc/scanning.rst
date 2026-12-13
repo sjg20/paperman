@@ -216,9 +216,10 @@ scan is over and any blank pages are dealt with. Each page of the PDF is
 the size of the paper, and the text read from its pages is added to it,
 so that it can be searched in other programs too.
 
-To keep scans as Paperman's own .max files instead, untick **Keep new
-scans as PDF files** on the Scan tab of **File > Options**. A scan into a
-folder on a server stays a .max file.
+To keep scans as Paperman's own .max files instead, choose **.max** in
+the box beside the stack's name in the scan panel, or untick **Keep new
+scans as PDF files** on the Scan tab of **File > Options**, which is the
+same choice. A scan into a folder on a server stays a .max file.
 
 Scanning with a camera
 ----------------------

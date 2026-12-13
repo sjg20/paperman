@@ -52,6 +52,9 @@ private slots:
 
    //! A preset can keep the scanner's other settings, for its model
    void testPresetKeepsSettings();
+
+   //! the panel chooses whether scans are kept as PDFs or .max files
+   void testFileType();
 };
 
 #endif // TEST_PSCAN_H

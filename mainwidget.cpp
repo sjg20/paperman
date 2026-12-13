@@ -1579,6 +1579,10 @@ void Mainwidget::options (void)
       }
    _options->exec ();
 
+   // the scan panel shows the type of file new scans are kept as
+   if (_pscan)
+      _pscan->showFileType ();
+
    // tell the scanner about it, if open
    if (_scanner)
       updateCompression ();
