@@ -39,6 +39,7 @@
 #include "namesdialog.h"
 
 #include "desktopdelegate.h"
+#include "desktopdetails.h"
 #include "desktopmodel.h"
 #include "desktopundo.h"
 #include "desktopview.h"
@@ -6200,4 +6201,251 @@ void TestDesktopUi::testAddServer()
    QCOMPARE(ClientConfig::load().size(), 1);
 
    server.stop();
+}
+
+/* Put the stacks shown in @p me as a list with their details, as the View
+   menu does, returning the list. The choice is forgotten at the end of
+   the test, so that other tests see the desktop */
+static Desktopdetails *showDetails(Mainwindow *me)
+{
+   Desktopwidget *desktop = me->getDesktop();
+
+   me->findChild<QAction *>("actionAsDetails")->trigger();
+   return desktop->getDetails();
+}
+
+static void forgetDetails()
+{
+   QSettings qs;
+
+   qs.remove("desktop/details");
+   qs.remove("desktop/details_header");
+}
+
+/* The stacks can be listed with their details, sorted by any of them,
+   instead of shown on the desktop */
+void TestDesktopUi::testDetailsView()
+{
+   QModelIndex repo_ind;
+   Desktopmodel *model;
+   Mainwindow me;
+   auto restore = qScopeGuard(forgetDetails);
+
+   setupShown(&me, model, repo_ind);
+
+   Desktopwidget *desktop = me.getDesktop();
+   Desktopview *view = desktop->getView();
+   QString path = desktop->getSelectedPath();
+
+   QVERIFY(!desktop->showingDetails());
+   QVERIFY(me.findChild<QAction *>("actionAsIcons")->isChecked());
+
+   // the list takes the desktop's place, and is chosen next time too
+   Desktopdetails *details = showDetails(&me);
+   QVERIFY(desktop->showingDetails());
+   QVERIFY(details->isVisible());
+   QVERIFY(!view->isVisible());
+   QVERIFY(QSettings().value("desktop/details").toBool());
+
+   QAbstractItemModel *list = details->model();
+   QCOMPARE(list->columnCount(), int(Desktopcolumns::Col_count));
+   QStringList heads;
+   for (int col = 0; col < list->columnCount(); col++)
+      heads << list->headerData(col, Qt::Horizontal).toString();
+   QCOMPARE(heads, QStringList({"Name", "Pages", "Size", "Modified"}));
+
+   // a row for each stack, named as on the desktop, by name to start with
+   QCOMPARE(list->rowCount(), 2);
+   const char *const files[] = {"testfile.max", "testpdf.pdf"};
+   for (int row = 0; row < 2; row++) {
+      QModelIndex stack = details->toView(list->index(row, 0));
+
+      QCOMPARE(stack.data(Desktopmodel::Role_filename).toString(),
+               QString(files[row]));
+      QCOMPARE(list->index(row, Desktopcolumns::Col_name).data(),
+               stack.data(Qt::DisplayRole));
+   }
+
+   // with the size and time of each file, and its pages once it is read
+   for (int row = 0; row < 2; row++) {
+      QFileInfo fi(path + "/" + files[row]);
+      QModelIndex stack = details->toView(list->index(row, 0));
+
+      QCOMPARE(list->index(row, Desktopcolumns::Col_size).data().toString(),
+               QLocale().formattedDataSize(fi.size()));
+      QCOMPARE(list->index(row, Desktopcolumns::Col_modified).data()
+                  .toString(),
+               QLocale().toString(fi.lastModified(), QLocale::ShortFormat));
+      QTRY_VERIFY(stack.data(Desktopmodel::Role_valid).toBool());
+      QTRY_COMPARE(list->index(row, Desktopcolumns::Col_pages).data()
+                      .toInt(),
+                   stack.data(Desktopmodel::Role_pagecount).toInt());
+      QVERIFY(list->index(row, Desktopcolumns::Col_pages).data().toInt()
+              > 0);
+   }
+
+   // sorted by size, the smaller comes first, largest last when reversed
+   bool pdf_smaller = QFileInfo(path + "/testpdf.pdf").size()
+         < QFileInfo(path + "/testfile.max").size();
+   details->sortByColumn(Desktopcolumns::Col_size, Qt::AscendingOrder);
+   auto firstFile = [details, list]() {
+      return details->toView(list->index(0, 0))
+         .data(Desktopmodel::Role_filename).toString();
+   };
+   QCOMPARE(firstFile(), QString(pdf_smaller ? "testpdf.pdf" : "testfile.max"));
+   details->sortByColumn(Desktopcolumns::Col_size, Qt::DescendingOrder);
+   QCOMPARE(firstFile(), QString(pdf_smaller ? "testfile.max" : "testpdf.pdf"));
+
+   // the sort is kept for next time
+   QVERIFY(!QSettings().value("desktop/details_header").toByteArray()
+              .isEmpty());
+
+   // back to the desktop
+   me.findChild<QAction *>("actionAsIcons")->trigger();
+   QVERIFY(!desktop->showingDetails());
+   QVERIFY(view->isVisible());
+   QVERIFY(!details->isVisible());
+   QVERIFY(!QSettings().value("desktop/details").toBool());
+
+   // hidden, the list follows no folder, so has nothing to sort
+   QCOMPARE(details->columns()->rowCount(), 0);
+}
+
+/* The stacks picked in the list are the ones selected on the desktop, and
+   the other way about, so whatever acts on the stacks selected acts on
+   those picked in the list */
+void TestDesktopUi::testDetailsSelection()
+{
+   QModelIndex repo_ind;
+   Desktopmodel *model;
+   Mainwindow me;
+   auto restore = qScopeGuard(forgetDetails);
+
+   setupShown(&me, model, repo_ind);
+
+   Desktopwidget *desktop = me.getDesktop();
+   Desktopview *view = desktop->getView();
+
+   // a stack selected on the desktop is picked in the list when shown
+   view->selectionModel()->select(itemIndex(view, 1),
+                                  QItemSelectionModel::ClearAndSelect);
+   view->selectionModel()->setCurrentIndex(itemIndex(view, 1),
+                                           QItemSelectionModel::NoUpdate);
+
+   Desktopdetails *details = showDetails(&me);
+   QAbstractItemModel *list = details->model();
+   QModelIndex second = details->fromView(itemIndex(view, 1));
+
+   QVERIFY(second.isValid());
+   QCOMPARE(details->selectionModel()->selectedRows(),
+            QModelIndexList({second}));
+   QCOMPARE(details->currentIndex(), second);
+
+   // a click in the list selects that one on the desktop
+   QModelIndex first = list->index(0, 0);
+   QRect rect = details->visualRect(first);
+   QTest::mouseClick(details->viewport(), Qt::LeftButton, Qt::NoModifier,
+                     rect.center());
+   QModelIndexList sel = view->selectionModel()->selectedIndexes();
+   QCOMPARE(sel.size(), 1);
+   QCOMPARE(sel[0], details->toView(first));
+   QCOMPARE(view->currentIndex(), sel[0]);
+
+   // and with Ctrl the other is added
+   rect = details->visualRect(list->index(1, 0));
+   QTest::mouseClick(details->viewport(), Qt::LeftButton,
+                     Qt::ControlModifier, rect.center());
+   QCOMPARE(view->selectionModel()->selectedIndexes().size(), 2);
+
+   // something which selects on the desktop is seen in the list
+   view->selectAll();
+   QCOMPARE(details->selectionModel()->selectedRows().size(), 2);
+   view->selectionModel()->clearSelection();
+   QVERIFY(details->selectionModel()->selectedRows().isEmpty());
+
+   // the menu is the desktop's, for the stack under the mouse
+   QModelIndex wanted;
+   connect(details, &Desktopdetails::popupMenu, this,
+           [&wanted](QModelIndex &index) { wanted = index; });
+   QTimer::singleShot(0, [] {
+      if (QMenu *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget()))
+         menu->close();
+   });
+   QContextMenuEvent event(QContextMenuEvent::Mouse, rect.center(),
+                           details->viewport()->mapToGlobal(rect.center()));
+   QApplication::sendEvent(details->viewport(), &event);
+   QCOMPARE(wanted, details->toView(list->index(1, 0)));
+
+   /* Enter opens the current stack, as a double click does; on macOS it
+      is Cmd+O, Enter being for renaming */
+   QSignalSpy opened(desktop, &Desktopwidget::showPage);
+   QPersistentModelIndex stack = details->toView(first);
+   details->setFocus();
+   details->setCurrentIndex(first);
+#ifdef Q_OS_MACOS
+   QTest::keyClick(details, Qt::Key_O, Qt::ControlModifier);
+#else
+   QTest::keyClick(details, Qt::Key_Return);
+#endif
+   QCOMPARE(opened.size(), 1);
+   QCOMPARE(opened[0][0].value<QModelIndex>(), QModelIndex(stack));
+}
+
+/* The list keeps up with the stacks as they come, go and are renamed, and
+   renames them itself */
+void TestDesktopUi::testDetailsChanges()
+{
+   QModelIndex repo_ind;
+   Desktopmodel *model;
+   Mainwindow me;
+   auto restore = qScopeGuard(forgetDetails);
+
+   setupShown(&me, model, repo_ind);
+
+   Desktopwidget *desktop = me.getDesktop();
+   Desktopview *view = desktop->getView();
+   QString path = desktop->getSelectedPath();
+   Desktopdetails *details = showDetails(&me);
+   QAbstractItemModel *list = details->model();
+   QAbstractItemModelTester tester(details->columns(),
+      QAbstractItemModelTester::FailureReportingMode::QtTest);
+
+   QCOMPARE(list->rowCount(), 2);
+
+   // a copy of a stack is listed, and goes when undone
+   QModelIndex first = list->index(0, 0);
+   details->setCurrentIndex(first);
+   QCOMPARE(view->selectionModel()->selectedIndexes().size(), 1);
+   desktop->duplicate();
+   QTRY_COMPARE(list->rowCount(), 3);
+   model->getUndoStack()->undo();
+   QTRY_COMPARE(list->rowCount(), 2);
+
+   // F2 renames the stack picked, in the list
+   details->setCurrentIndex(list->index(1, 0));
+   QString old = list->index(1, 0).data().toString();
+   QCOMPARE(details->toView(list->index(1, 0))
+               .data(Desktopmodel::Role_filename).toString(),
+            QString("testpdf.pdf"));
+   desktop->renameStack();
+   QTRY_VERIFY(details->findChild<QLineEdit *>());
+
+   QLineEdit *edit = details->findChild<QLineEdit *>();
+   QCOMPARE(edit->text(), old);
+   edit->setText("renamed");
+   QTest::keyClick(edit, Qt::Key_Return);
+   QTRY_VERIFY(QFile::exists(path + "/renamed.pdf"));
+   QVERIFY(!QFile::exists(path + "/testpdf.pdf"));
+   QTRY_COMPARE(details->toView(list->index(0, 0))
+                   .data(Desktopmodel::Role_filename).toString(),
+                QString("renamed.pdf"));
+
+   // another folder's stacks replace these, and come back with it
+   desktop->selectDir(desktop->findDir(path + "/main"));
+   QTRY_COMPARE(list->rowCount(), 0);
+   desktop->selectDir(desktop->findDir(path));
+   QTRY_COMPARE(list->rowCount(), 2);
+   QCOMPARE(details->toView(list->index(0, 0))
+               .data(Desktopmodel::Role_filename).toString(),
+            QString("renamed.pdf"));
 }

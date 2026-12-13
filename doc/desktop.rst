@@ -230,6 +230,17 @@ book (see `Cropping`_).
 
 Anything done to stacks can be undone with **Edit > Undo** (Ctrl+Z).
 
+To see the stacks as a list instead, choose **View > As Details**. Each
+stack has a row, with its name, how many pages it has, its size and when
+it last changed. Click a column's heading to sort by it, and again to
+reverse the order; drag the edge of a heading to make a column wider.
+The list works as the desk does: the stacks you pick in it are the ones
+the menus, the toolbar and the shortcuts act on, a double-click opens
+one, as does Enter (Cmd+O on a Mac), F2 renames it, and it can be dragged
+to a folder. Paperman
+remembers the choice, the order and the widths for next time.
+**View > As Icons** goes back to the desk.
+
 Preview pane
 ------------
 

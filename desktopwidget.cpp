@@ -51,6 +51,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include <QMessageBox>
 #include <QSettings>
 #include <QItemSelectionModel>
+#include <QStackedWidget>
 #include <QToolBar>
 #include <QToolButton>
 
@@ -69,6 +70,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include "err.h"
 
 #include "desktopdelegate.h"
+#include "desktopdetails.h"
 #include "desktopmodel.h"
 #include "desktopview.h"
 #include "desktopundo.h"
@@ -206,7 +208,12 @@ Desktopwidget::Desktopwidget (QWidget *parent)
       splitter; the toolbar just clips if space is really short */
    _toolbar->setSizePolicy (QSizePolicy::Ignored, QSizePolicy::Fixed);
    lay->addWidget (_toolbar);
-   lay->addWidget (_view);
+
+   _details = new Desktopdetails (group);
+   _views = new QStackedWidget (group);
+   _views->addWidget (_view);
+   _views->addWidget (_details);
+   lay->addWidget (_views);
 
    connect (_view, SIGNAL (itemPreview (const QModelIndex &, int, bool)),
          this, SLOT (slotItemPreview (const QModelIndex &, int, bool)));
@@ -225,6 +232,14 @@ Desktopwidget::Desktopwidget (QWidget *parent)
    _modelconv_assert = new Desktopmodelconv (_contents, _contents_proxy, false);
 
    _view->setModelConv (_modelconv);
+   _details->follow (_view);
+   connect (_details, &Desktopdetails::popupMenu, this,
+            &Desktopwidget::slotPopupMenu);
+   connect (_details, &Desktopdetails::stackOpened, this,
+            &Desktopwidget::openStack);
+   connect (_details, &Desktopdetails::escapePressed, this,
+            &Desktopwidget::exitSearch);
+   showDetails (QSettings ().value ("desktop/details").toBool ());
 
    /* the count beside the Find box follows the selection, and the stacks
       as they come, go and are renamed */
@@ -1279,7 +1294,7 @@ void Desktopwidget::nameSearchLater(const QString& path, const QString& match,
       self->_view->setRootIndex(ind);
 
       // Set the focus so that Escape works
-      self->_view->setFocus();
+      self->_views->currentWidget()->setFocus();
 
       self->_view->scrollToTop();
       done(true);
@@ -1421,7 +1436,7 @@ void Desktopwidget::textSearchLater(const QString& path, const QString& text,
       QModelIndex ind = found;
       self->_modelconv->indexToProxy(ind.model(), ind);
       self->_view->setRootIndex(ind);
-      self->_view->setFocus();
+      self->_views->currentWidget()->setFocus();
       self->_view->scrollToTop();
       done(count, complete);
    });
@@ -1673,7 +1688,7 @@ void Desktopwidget::resetFilter()
       work on it */
    if (_view->currentIndex ().isValid ())
       _view->scrollTo (_view->currentIndex ());
-   _view->setFocus();
+   _views->currentWidget ()->setFocus ();
 }
 
 void Desktopwidget::matchChange(const QString& match)
@@ -2598,7 +2613,28 @@ void Desktopwidget::renameStack (void)
    QModelIndex index = _view->getSelectedItem ();
 
    _view->setCurrentIndex (index);
-   _view->renameStack (index);
+   if (showingDetails ())
+      _details->renameStack (index);
+   else
+      _view->renameStack (index);
+   }
+
+
+bool Desktopwidget::showingDetails (void) const
+   {
+   return _views->currentWidget () == _details;
+   }
+
+
+void Desktopwidget::showDetails (bool details)
+   {
+   bool focused = _views->currentWidget ()->hasFocus ();
+
+   _views->setCurrentWidget (details ? static_cast<QWidget *> (_details)
+                                     : _view);
+   QSettings ().setValue ("desktop/details", details);
+   if (focused)
+      _views->currentWidget ()->setFocus ();
    }
 
 
@@ -3510,7 +3546,7 @@ void Desktopwidget::showImports(const QString& path)
    specialView(QString("Showing the contents of %1").arg(path));
 
    // Set the focus so that Escape works
-   _view->setFocus();
+   _views->currentWidget ()->setFocus ();
 
    _view->scrollToTop();
    _showing_imports = true;

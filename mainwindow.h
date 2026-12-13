@@ -209,6 +209,8 @@ public slots:
     void undoChanged (void);
 
     void on_actionDirFilter_triggered(bool state);
+    void on_actionAsIcons_triggered(bool);
+    void on_actionAsDetails_triggered(bool);
 
     /** save a snapshot of the window as shown on screen, for diagnosing
         display problems (see PAPERMAN_SNAP) */

@@ -169,6 +169,15 @@ private slots:
    void testDragDropToFolder();
    void testDropFiles();
    void testDropFilesOnStack();
+
+   //! The stacks can be listed with their details, sorted by any of them
+   void testDetailsView();
+
+   //! The stacks picked in the list are those selected on the desktop
+   void testDetailsSelection();
+
+   //! The list keeps up with the stacks, and renames them
+   void testDetailsChanges();
    void testStackSelectsDest();
 
    //! Ctrl-M moves the stacks chosen to a folder, or copies them

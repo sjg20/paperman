@@ -30,6 +30,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #endif
 
 #include <QtGui>
+#include <QActionGroup>
 #include <QDir>
 #include <QCloseEvent>
 #include <QLabel>
@@ -137,6 +138,16 @@ Mainwindow::Mainwindow(QWidget* parent, const char* name, Qt::WindowFlags fl)
    bool dir_filter = qs.value("mainwindow/dir_filter").toBool();
    actionDirFilter->setChecked(dir_filter);
    _desktop->setDirFilter(dir_filter);
+
+   // the stacks are shown one way or the other
+   QActionGroup *views = new QActionGroup(this);
+
+   views->addAction(actionAsIcons);
+   views->addAction(actionAsDetails);
+   if (_desktop->showingDetails())
+      actionAsDetails->setChecked(true);
+   else
+      actionAsIcons->setChecked(true);
 
    /* to stop the status bar rising all the time, set its maximum size,
       leaving room for a line of text in the font in use */
@@ -1299,4 +1310,14 @@ void Mainwindow::on_actionOptionsm_triggered(bool)
 void Mainwindow::on_actionDirFilter_triggered(bool state)
 {
    _desktop->setDirFilter(state);
+}
+
+void Mainwindow::on_actionAsIcons_triggered(bool)
+{
+   _desktop->showDetails(false);
+}
+
+void Mainwindow::on_actionAsDetails_triggered(bool)
+{
+   _desktop->showDetails(true);
 }
