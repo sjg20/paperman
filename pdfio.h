@@ -153,6 +153,14 @@ public :
        \param bpp       returns bits per pixels
        \returns error, or NULL if ok */
    err_info *getImageSize (int pagenum, bool preview, QSize &size, int &bpp);
+
+   /** the resolution of a page: that of its image on the page, if it is
+       one image, else that at which getImage() draws it
+
+      \param pagenum  the page, from 0
+      \param dpi      returns the dots per inch across and down
+      \returns error, or NULL if ok */
+   err_info *getDpi (int pagenum, QSize &dpi);
    err_info *getPageText (int pagenum, QString &str);
    /** the title of a page: one given in Paperman, else the page's label
        unless that is only its number
