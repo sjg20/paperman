@@ -7,6 +7,7 @@ QT += concurrent
 QT += sql
 
 CONFIG += qt warn_on console
+include(werror.pri)
 CONFIG -= app_bundle
 
 # No widgets module — Qt GUI only (for QImage, etc.)

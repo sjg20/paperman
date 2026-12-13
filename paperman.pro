@@ -27,6 +27,7 @@ OCRINCPATH = /usr/local/include/nuance-omnipage-csdk-15.5
 OCRLIBPATH = /usr/local/lib/nuance-omnipage-csdk-15.5
 
 CONFIG += qt warn_on
+include(werror.pri)
 CONFIG -= release
 # 'CONFIG -= release' above leaves a debug build, which is what we want
 # for the symbols, but it also made the '!debug' below never hold, so

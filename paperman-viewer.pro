@@ -10,6 +10,7 @@ LANGUAGE = C++
 QT += widgets printsupport svg concurrent network
 
 CONFIG += qt warn_on
+include(werror.pri)
 CONFIG -= app_bundle
 
 # The files are read with the same code as the desktop's, which leaves out
