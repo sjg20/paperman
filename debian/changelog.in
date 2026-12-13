@@ -1,3 +1,22 @@
+paperman (1.7.0-1VENDOR_VERSION) UNRELEASED; urgency=medium
+
+  * Keep new scans as PDFs, with each page the size of the paper and the
+    text read from it searchable, or as .max files if the options say so
+  * Show the stacks as a list with their pages, size and date, sorted by
+    any of them, with View > As Details
+  * Name new stacks with a date and time pattern chosen in the options,
+    and arrange the stacks by size
+  * Open the user guide from the Help menu, and at the right part of it
+    from the Options dialog and the other dialogs
+  * Say what to do when a scan fails, in place of only the error
+  * Fix arranging the stacks, which could hang
+  * Fix moving stacks to a folder on a server, and offer to make only a
+    folder which is not there yet
+  * Fix renaming a PDF stack adding its extension a second time
+  * Show no arrow on a server's folder with no folders in it
+
+ -- Simon Glass <sjg@chromium.org>  Sun, 13 Dec 2026 12:00:30 -0700
+
 paperman (1.6.0-1VENDOR_VERSION) UNRELEASED; urgency=medium
 
   * Add Paperman Viewer, which only shows the pages of a stack, and open

@@ -3,6 +3,31 @@ Release History
 
 What has changed in each release of Paperman, newest first.
 
+1.7.0
+-----
+
+- new scans are kept as PDFs, which any other program can open: each
+  page is the size of the paper and the text read from it can be
+  searched; untick **Keep new scans as PDF files** on the Scan tab of the
+  options to keep .max files instead (see :doc:`scanning`)
+- View > As Details shows the stacks as a list with their pages, size
+  and date, sorted by any of them; View > As Icons goes back to the desk
+- new stacks can be named with a pattern of the date and time, chosen
+  with **Name new stacks** on the Files tab of the options
+- Tools > Arrange can line the stacks up by size
+- the Help menu opens the user guide, and the Options dialog and the
+  other dialogs have a Help button which opens it at the part about them
+- the guide has a page on the options, saying what each one does
+- a failed scan says what to do where there is something to do, such as
+  checking that the scanner is on and connected
+- arranging the stacks no longer hangs
+- stacks moved to a folder on a server, with Move to folder or by
+  dragging, now get there
+- renaming a PDF stack no longer adds its extension a second time
+- a server's folder with no folders in it shows no arrow in the tree
+- the folder chooser no longer offers to make a folder which is there
+  already, nor loses one made on a server a moment before
+
 1.6.0
 -----
 

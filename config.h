@@ -65,7 +65,7 @@ details */
 
 
 // version numbers
-#define CONFIG_version_str "1.6.0"
+#define CONFIG_version_str "1.7.0"
 #define CONFIG_version 131
 
 
