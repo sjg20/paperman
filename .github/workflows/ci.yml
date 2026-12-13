@@ -25,18 +25,20 @@ jobs:
             python3-reportlab python3-pil python3-numpy \
             poppler-utils
 
+      # Each build here has CONFIG+=werror, so that a warning fails it and
+      # is fixed rather than left; the release builds do without it
       - name: Build desktop app
-        run: qmake paperman.pro CONFIG+=test && make -f Makefile -j$(nproc)
+        run: qmake paperman.pro CONFIG+=werror CONFIG+=test && make -f Makefile -j$(nproc)
 
       - name: Build server
         run: |
-          qmake paperman-server.pro -o Makefile.server
+          qmake paperman-server.pro CONFIG+=werror -o Makefile.server
           echo '#define SERVER_BUILD_DATE "CI"' > builddate.h
           make -f Makefile.server -j$(nproc)
 
       - name: Build viewer
         run: |
-          qmake paperman-viewer.pro -o Makefile.viewer
+          qmake paperman-viewer.pro CONFIG+=werror -o Makefile.viewer
           make -f Makefile.viewer -j$(nproc)
 
       - name: Generate test data
@@ -74,17 +76,17 @@ jobs:
             poppler-utils
 
       - name: Build desktop app
-        run: qmake6 paperman.pro CONFIG+=test -o Makefile.qt6 && make -f Makefile.qt6 -j$(nproc)
+        run: qmake6 paperman.pro CONFIG+=werror CONFIG+=test -o Makefile.qt6 && make -f Makefile.qt6 -j$(nproc)
 
       - name: Build server
         run: |
-          qmake6 paperman-server.pro -o server.mk
+          qmake6 paperman-server.pro CONFIG+=werror -o server.mk
           echo '#define SERVER_BUILD_DATE "CI"' > builddate.h
           make -f server.mk -j$(nproc)
 
       - name: Build viewer
         run: |
-          qmake6 paperman-viewer.pro -o viewer.mk
+          qmake6 paperman-viewer.pro CONFIG+=werror -o viewer.mk
           make -f viewer.mk -j$(nproc)
 
       - name: Generate test data
@@ -200,17 +202,17 @@ jobs:
         run: scripts/msys2_fix_packages.sh
 
       - name: Build desktop app
-        run: qmake6 paperman.pro CONFIG+=test -o Makefile.win && make -k -f Makefile.win -j$(nproc)
+        run: qmake6 paperman.pro CONFIG+=werror CONFIG+=test -o Makefile.win && make -k -f Makefile.win -j$(nproc)
 
       - name: Build server
         run: |
-          qmake6 paperman-server.pro -o server.mk
+          qmake6 paperman-server.pro CONFIG+=werror -o server.mk
           echo '#define SERVER_BUILD_DATE "CI"' > builddate.h
           make -k -f server.mk -j$(nproc)
 
       - name: Build viewer
         run: |
-          qmake6 paperman-viewer.pro -o viewer.mk
+          qmake6 paperman-viewer.pro CONFIG+=werror -o viewer.mk
           make -f viewer.mk -j$(nproc)
 
       - name: Generate test data
@@ -229,7 +231,7 @@ jobs:
       - name: Build the app to ship
         run: |
           make -f Makefile.win clean
-          qmake6 paperman.pro -o Makefile.win
+          qmake6 paperman.pro CONFIG+=werror -o Makefile.win
           make -f Makefile.win -j$(nproc)
 
       - name: Install Inno Setup
@@ -281,12 +283,12 @@ jobs:
       # an MSYS2 program, cannot run it: have it run pkgconf, which it is
       - name: Build the app
         run: |
-          qmake6 PKG_CONFIG=pkgconf paperman.pro -o Makefile.win
+          qmake6 PKG_CONFIG=pkgconf paperman.pro CONFIG+=werror -o Makefile.win
           make -f Makefile.win -j$(nproc)
 
       - name: Build the viewer
         run: |
-          qmake6 PKG_CONFIG=pkgconf paperman-viewer.pro -o viewer.mk
+          qmake6 PKG_CONFIG=pkgconf paperman-viewer.pro CONFIG+=werror -o viewer.mk
           make -f viewer.mk -j$(nproc)
 
       # the Arm image may not have Chocolatey, so fetch Inno Setup itself;
@@ -378,7 +380,7 @@ jobs:
         run: |
           export PKG_CONFIG_PATH=$HOME/sane/lib/pkgconfig:$HOME/poppler/lib/pkgconfig:$MAC_DEPS/lib/pkgconfig:$(brew --prefix)/lib/pkgconfig
           python3 -m pip install --break-system-packages -q reportlab pillow numpy
-          qmake CONFIG+=test paperman.pro -o Makefile
+          qmake CONFIG+=test paperman.pro CONFIG+=werror -o Makefile
           make -f Makefile -j$(sysctl -n hw.ncpu)
           python3 scripts/make_test_files.py
           # Poppler's own tools, where Homebrew has none
@@ -405,9 +407,9 @@ jobs:
         run: |
           export PKG_CONFIG_PATH=$HOME/sane/lib/pkgconfig:$HOME/poppler/lib/pkgconfig:$MAC_DEPS/lib/pkgconfig:$(brew --prefix)/lib/pkgconfig
           make -f Makefile distclean
-          qmake paperman.pro -o Makefile
+          qmake paperman.pro CONFIG+=werror -o Makefile
           make -f Makefile -j$(sysctl -n hw.ncpu)
-          qmake paperman-viewer.pro -o Makefile.viewer
+          qmake paperman-viewer.pro CONFIG+=werror -o Makefile.viewer
           make -f Makefile.viewer -j$(sysctl -n hw.ncpu)
           SANE_PREFIX=$HOME/sane scripts/mac-package.sh
 

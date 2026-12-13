@@ -4,6 +4,7 @@ LANGUAGE = C++
 QT = core network concurrent
 
 CONFIG += qt warn_on console
+include(werror.pri)
 CONFIG -= app_bundle
 
 DEFINES += QT_NO_WIDGETS
