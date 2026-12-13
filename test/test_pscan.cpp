@@ -1,9 +1,11 @@
 #include <QtTest/QtTest>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QStandardItemModel>
 
 #include "fakecontrol.h"
 #include "pscan.h"
+#include "scanformat.h"
 #include "xmlconfig.h"
 #include "scansettings.h"
 #include "test_pscan.h"
@@ -521,4 +523,35 @@ void TestPscan::testPresetKeepsSettings()
    Pscan third;
 
    QVERIFY(third._presets[count]._options.isEmpty());
+}
+
+
+void TestPscan::testFileType()
+{
+   bool was = ScanFormat::pdf();
+   auto restore = qScopeGuard([was] { ScanFormat::setPdf(was); });
+   ScanFormat::setPdf(true);
+
+   Pscan pscan;
+   QComboBox *type = pscan.findChild<QComboBox *>("fileType");
+
+   QVERIFY(type);
+   QCOMPARE(type->currentText(), QString("PDF"));
+
+   // choosing .max is the same as unticking the box in the options
+   type->setCurrentIndex(1);
+   emit type->activated(1);
+   QVERIFY(!ScanFormat::pdf());
+
+   type->setCurrentIndex(0);
+   emit type->activated(0);
+   QVERIFY(ScanFormat::pdf());
+
+   // a change made in the options shows here
+   ScanFormat::setPdf(false);
+   pscan.showFileType();
+   QCOMPARE(type->currentText(), QString(".max"));
+   ScanFormat::setPdf(true);
+   pscan.showFileType();
+   QCOMPARE(type->currentText(), QString("PDF"));
 }

@@ -131,6 +131,50 @@ Use F4 to quickly access this field</string>
       </layout>
      </item>
      <item>
+      <layout class="QHBoxLayout" name="fileTypeRow">
+       <item>
+        <widget class="QLabel" name="fileTypeLabel">
+         <property name="text">
+          <string>Keep as</string>
+         </property>
+         <property name="buddy">
+          <cstring>fileType</cstring>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QComboBox" name="fileType">
+         <property name="toolTip">
+          <string>Keep new scans as PDF files, which any program can open, or as Paperman's own .max files. A scan into a folder on a server is kept as a .max file. This is the same as the choice on the Scan tab of the options</string>
+         </property>
+         <item>
+          <property name="text">
+           <string>PDF</string>
+          </property>
+         </item>
+         <item>
+          <property name="text">
+           <string>.max</string>
+          </property>
+         </item>
+        </widget>
+       </item>
+       <item>
+        <spacer name="fileTypeSpacer">
+         <property name="orientation">
+          <enum>Qt::Horizontal</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>40</width>
+           <height>20</height>
+          </size>
+         </property>
+        </spacer>
+       </item>
+      </layout>
+     </item>
+     <item>
       <spacer>
        <property name="orientation">
         <enum>Qt::Vertical</enum>

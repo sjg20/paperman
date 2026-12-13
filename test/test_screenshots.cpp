@@ -25,6 +25,7 @@
 #include <QLineEdit>
 #include <QRadioButton>
 #include <QTimer>
+#include <QScopeGuard>
 #include <QtTest/QtTest>
 
 #include "activitylog.h"
@@ -51,6 +52,7 @@
 #include "backendstats.h"
 #include "remoteharness.h"
 #include "test_screenshots.h"
+#include "scanformat.h"
 
 /* the size of the pictures: big enough to show a folder's stacks beside
    a page, small enough to read on a web page without scaling down */
@@ -489,6 +491,12 @@ void TestScreenshots::testScanPanel ()
    {
    if (!Fakescan::available ())
       QSKIP ("the fake scanner is only built on Linux");
+
+   // scans are kept as PDFs unless the user says, though not in the tests
+   bool was = ScanFormat::pdf ();
+   auto restore = qScopeGuard ([was] { ScanFormat::setPdf (was); });
+
+   ScanFormat::setPdf (true);
 
    Mainwindow me;
 

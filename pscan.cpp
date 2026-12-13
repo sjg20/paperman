@@ -40,6 +40,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include "xmlconfig.h"
 #include "sliderbox.h"
 #include "papersizes.h"
+#include "scanformat.h"
 
 Preset::Preset(QString name, QScanner::format_t format, int dpi, bool duplex,
                bool auto_colour)
@@ -255,6 +256,12 @@ void Pscan::init()
     _do_preset_check = false;
 
     setupBright ();
+
+    /* the type of file new scans are kept as, the same choice as in the
+       Options dialog */
+    showFileType ();
+    connect (fileType, QOverload<int>::of (&QComboBox::activated), this,
+             [] (int item) { ScanFormat::setPdf (item == 0); });
 
     /* setup the shortcut for finding a folder to scan into; Ctrl-F is
        left to Go to folder, so that it does the same thing whether this
@@ -1370,7 +1377,14 @@ Presetadd::~Presetadd()
 void Pscan::showEvent(QShowEvent *event)
 {
    QDialog::showEvent(event);
+   showFileType();
    emit shown(true);
+}
+
+
+void Pscan::showFileType (void)
+{
+   fileType->setCurrentIndex (ScanFormat::pdf () ? 0 : 1);
 }
 
 

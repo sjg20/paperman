@@ -24,7 +24,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #pragma once
 
 /** Whether a new scan is kept as a PDF or as a .max, as the user chooses
-    in the Options dialog. A scan is always made as a .max, so that its
+    in the Options dialog or the scan panel. A scan is always made as a .max, so that its
     pages can be shown as they arrive, and one to be kept as a PDF is
     turned into one once it is finished */
 namespace ScanFormat
