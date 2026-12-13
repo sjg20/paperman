@@ -188,6 +188,8 @@ public:
       Role_notes,             // QString  the notes
       Role_ocr,               // QString  the OCR text
       Role_error,             // QString  an error message, if available
+      Role_size,              // qint64   the file's size in bytes
+      Role_modified,          // QDateTime when the file last changed
 
       Role_count
       };

@@ -332,6 +332,25 @@ QVariant Desktopmodel::data(const QModelIndex &index, int role) const
          if (f->err ())
             return QString(f->err ()->errstr);
          break;
+
+      case Role_size :
+      case Role_modified :
+         {
+         /* a stack on a server has the size and time its listing gave;
+            one here is looked at afresh, as it may have changed */
+         Desk *desk = getDesk (parent (index));
+
+         if (!desk || !desk->isRemote ())
+            {
+            QFileInfo fi (f->pathname ());
+
+            f->setSize (fi.size ());
+            f->setTime (fi.lastModified ());
+            }
+         if (role == Role_size)
+            return f->size ();
+         return f->time ();
+         }
       }
 
    return QVariant();
