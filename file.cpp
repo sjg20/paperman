@@ -415,6 +415,18 @@ void File::setPos (QPoint pos)
    }
 
 
+err_info *File::putPageTitles (const QMap<int, QString> &titles)
+   {
+   for (auto it = titles.cbegin (); it != titles.cend (); ++it)
+      {
+      QString title = it.value ();
+
+      CALL (renamePage (it.key (), title));
+      }
+   return NULL;
+   }
+
+
 QString File::getAnnotName (e_annot type)
    {
    return QString ("Author,Title,Keywords,Notes").section (',', type, type);

@@ -427,6 +427,13 @@ public:
 
    virtual err_info *renamePage (int pagenum, QString &name) = 0;
 
+   /** give several pages titles, as renamePage() does for each, writing
+       the file once where it can
+
+      \param titles   the title for each page, by page from 0
+      \returns error, or NULL if ok */
+   virtual err_info *putPageTitles (const QMap<int, QString> &titles);
+
    /** transformations which can be applied to a page image */
    enum e_transform
       {

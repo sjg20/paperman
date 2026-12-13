@@ -154,7 +154,22 @@ public :
        \returns error, or NULL if ok */
    err_info *getImageSize (int pagenum, bool preview, QSize &size, int &bpp);
    err_info *getPageText (int pagenum, QString &str);
+   /** the title of a page: one given in Paperman, else the page's label
+       unless that is only its number
+
+      \param pagenum  the page, from 0
+      \param title    returns the title, empty if it has none
+      \returns error, or NULL if ok */
    err_info *getPageTitle (int pagenum, QString &title);
+
+   /** give a page a title, kept in Paperman's own part of the page
+
+      Use flush() to write the result.
+
+      \param pagenum  the page, from 0
+      \param title    the title, or empty to remove it
+      \returns error, or NULL if ok */
+   err_info *putPageTitle (int pagenum, const QString &title);
    /** get one of the document's details
 
       \param type   Title, Author or Keywords, from the document's

@@ -103,6 +103,7 @@ public:
    int getSize (void) override;
 
    err_info *renamePage (int pagenum, QString &name) override;
+   err_info *putPageTitles (const QMap<int, QString> &titles) override;
 
    err_info *transformPage (int pagenum, e_transform op) override;
    err_info *cropPage (int pagenum, const QRectF &area,
