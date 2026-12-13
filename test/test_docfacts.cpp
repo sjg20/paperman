@@ -75,13 +75,14 @@ void TestDocfacts::testClean()
    QCOMPARE(int(facts.summary.size()), int(Docfacts::max_summary_chars));
 
    // a date may give less than the day, but must be a date
-   for (const QString &date : {"2026", "2026-03", "2026-03-14"}) {
+   for (const QString &date : QStringList {"2026", "2026-03", "2026-03-14"}) {
       facts.date = date;
       facts.clean();
       QCOMPARE(facts.date, date);
    }
-   for (const QString &date : {"14/03/2026", "March 2026", "2026-13",
-                               "2026-03-32", "2026-3-4", "26-03-14"}) {
+   for (const QString &date : QStringList {"14/03/2026", "March 2026",
+                                           "2026-13", "2026-03-32",
+                                           "2026-3-4", "26-03-14"}) {
       facts.date = date;
       facts.clean();
       QVERIFY2(facts.date.isEmpty(), qPrintable(date));
@@ -98,13 +99,13 @@ void TestDocfacts::testClean()
    facts.clean();
    QCOMPARE(facts.amount, QString("-12"));
 
-   for (const QString &amount : {"$184.20", "184.20 NZD", "about 100",
-                                 "1.2.3", "."}) {
+   for (const QString &amount : QStringList {"$184.20", "184.20 NZD",
+                                             "about 100", "1.2.3", "."}) {
       facts.amount = amount;
       facts.clean();
       QVERIFY2(facts.amount.isEmpty(), qPrintable(amount));
    }
-   for (const QString &currency : {"$", "dollars", "NZ"}) {
+   for (const QString &currency : QStringList {"$", "dollars", "NZ"}) {
       facts.currency = currency;
       facts.clean();
       QVERIFY2(facts.currency.isEmpty(), qPrintable(currency));
