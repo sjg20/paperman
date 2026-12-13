@@ -159,6 +159,10 @@ bool Fakescan::loadSheet (const QImage &front, const QImage &back, int dpi,
    const QImage *side [2] = { &front, &back };
    struct fakescan_sheet sheet = {};
 
+   // there is nowhere to put the sheet until setup() has made it
+   if (!sheet_dir)
+      return false;
+
    // the scanner reads each side from a file, as a person would feed it
    for (int i = 0; i < 2; i++)
       if (!side [i]->isNull ())

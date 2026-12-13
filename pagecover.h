@@ -121,7 +121,7 @@ public:
 
    /** units of the page in each part of a box: a box's values are kept
        in these, as four decimal places of a proportion */
-   enum { Units = 10000 };
+   static constexpr int Units = 10000;
 
 private:
    enum e_kind

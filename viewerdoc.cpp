@@ -835,7 +835,9 @@ void Viewerdoc::request (int page, int width, e_kind kind)
       QImage image = kind == Kind_thumb ? source->thumbnail (page, width)
                                         : source->render (page, width);
 
-      QMetaObject::invokeMethod (this, [=] () {
+      QMetaObject::invokeMethod (this,
+                                 [this, page, kind, width, image,
+                                  generation] () {
          imageReady (page, kind, width, image, generation);
          }, Qt::QueuedConnection);
       });
@@ -925,7 +927,7 @@ void Viewerdoc::find (const QString &text)
          for (const QList<QRectF> &boxes : match (source->wordsOf (page),
                                                   want))
             hits << Viewerhit {page, boxes};
-         QMetaObject::invokeMethod (this, [=] () {
+         QMetaObject::invokeMethod (this, [this, page, hits, generation] () {
             pageSearched (page, hits, generation);
             }, Qt::QueuedConnection);
          });
