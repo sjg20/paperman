@@ -4902,6 +4902,9 @@ QString SearchServer::convertToPdf(const QString &fullPath,
         QImage image;
         int bpp;
         OcrPage ocr;    // the words read from the page, for a text layer
+        QByteArray jpeg;    // the JPEG the page is kept as, if any
+        QSize jpegSize;
+        bool jpegColour;
     };
     QVector<PageData> pages(pageCount);
 
@@ -4918,29 +4921,35 @@ QString SearchServer::convertToPdf(const QString &fullPath,
             return QString();
         }
 
-        QImage image;
-        QSize size, trueSize;
-        int bpp;
+        PageData &data = pages[p];
 
-        err = srcFile->getImage(p, false, image, size, trueSize, bpp,
-                                false);
-        if (err || image.isNull()) {
-            qWarning() << "SearchServer: Failed to get page" << p + 1;
-            delete srcFile;
-            QFile::remove(cachedPdf);
-            _convertProgress.remove(fullPath);
-            return QString();
+        // a page kept as a JPEG goes in as it is, without being decoded
+        if (!srcFile->pageAsJpeg(p, data.jpeg, data.jpegSize,
+                                 data.jpegColour)) {
+            QImage image;
+            QSize size, trueSize;
+            int bpp;
+
+            data.jpeg.clear();
+            err = srcFile->getImage(p, false, image, size, trueSize, bpp,
+                                    false);
+            if (err || image.isNull()) {
+                qWarning() << "SearchServer: Failed to get page" << p + 1;
+                delete srcFile;
+                QFile::remove(cachedPdf);
+                _convertProgress.remove(fullPath);
+                return QString();
+            }
+
+            int target_depth = utilImageDepth(image);
+            if (target_depth < bpp) {
+                image = utilReduceDepth(image, target_depth);
+                bpp = image.depth();
+            }
+            data.image = image;
+            data.bpp = bpp;
         }
-
-        int target_depth = utilImageDepth(image);
-        if (target_depth < bpp) {
-            image = utilReduceDepth(image, target_depth);
-            bpp = image.depth();
-        }
-
-        OcrPage ocr;
-        srcFile->getPageOcr(p, ocr);
-        pages[p] = {image, bpp, ocr};
+        srcFile->getPageOcr(p, data.ocr);
         _convertProgress[fullPath].currentPage = p + 1;
     }
 
@@ -4973,23 +4982,32 @@ QString SearchServer::convertToPdf(const QString &fullPath,
             return;
         }
 
-        QImage &img = pages[p].image;
-        int image_size;
+        const PageData &data = pages[p];
+        err_info *err;
+
+        if (!data.jpeg.isEmpty()) {
+            err = pdfio->addPageJpeg(data.jpeg, data.jpegSize.width(),
+                                     data.jpegSize.height(),
+                                     data.jpegColour);
+        } else {
+            const QImage &img = data.image;
+            int image_size;
 #if QT_VERSION >= 0x050a00
-        image_size = img.sizeInBytes();
+            image_size = img.sizeInBytes();
 #else
-        image_size = img.byteCount();
+            image_size = img.byteCount();
 #endif
-        QByteArray ba = QByteArray::fromRawData(
-            (const char *)img.bits(), image_size);
-        int stride = img.bytesPerLine();
+            QByteArray ba = QByteArray::fromRawData(
+                (const char *)img.constBits(), image_size);
+            int stride = img.bytesPerLine();
 
-        Filepage fp;
-        QString pageName = QString("Page %1").arg(p + 1);
-        fp.addData(img.width(), img.height(), img.depth(),
-                   stride, pageName, false, false, p, ba, ba.size());
-
-        if (pdfio->addPage(&fp) || pdfio->addTextLayer(0, pages[p].ocr)) {
+            Filepage fp;
+            QString pageName = QString("Page %1").arg(p + 1);
+            fp.addData(img.width(), img.height(), img.depth(),
+                       stride, pageName, false, false, p, ba, ba.size());
+            err = pdfio->addPage(&fp);
+        }
+        if (err || pdfio->addTextLayer(0, data.ocr)) {
             failed.storeRelease(1);
             delete pdfio;
             return;
@@ -5110,25 +5128,33 @@ QString SearchServer::convertPageWithFile(const QString &fullPath, int page,
         return QString();
     }
 
+    // a page kept as a JPEG goes in as it is, without being decoded
+    QByteArray jpeg;
+    QSize jpegSize;
+    bool jpegColour;
+    bool asJpeg = srcFile->pageAsJpeg(page - 1, jpeg, jpegSize, jpegColour);
+
     // Extract single page image
     QImage image;
     QSize size, trueSize;
-    int bpp;
+    int bpp = 0;
 
-    err = srcFile->getImage(page - 1, false, image, size, trueSize, bpp,
-                            false);
-    if (err || image.isNull()) {
-        qWarning() << "SearchServer: Failed to get image for page" << page
-                   << "of" << fullPath;
-        delete srcFile;
-        return QString();
-    }
+    if (!asJpeg) {
+        err = srcFile->getImage(page - 1, false, image, size, trueSize, bpp,
+                                false);
+        if (err || image.isNull()) {
+            qWarning() << "SearchServer: Failed to get image for page"
+                       << page << "of" << fullPath;
+            delete srcFile;
+            return QString();
+        }
 
-    // Auto-detect optimal depth for this page
-    int target_depth = utilImageDepth(image);
-    if (target_depth < bpp) {
-        image = utilReduceDepth(image, target_depth);
-        bpp = image.depth();
+        // Auto-detect optimal depth for this page
+        int target_depth = utilImageDepth(image);
+        if (target_depth < bpp) {
+            image = utilReduceDepth(image, target_depth);
+            bpp = image.depth();
+        }
     }
 
     Pdfio pdfio(cachedPdf);
@@ -5139,7 +5165,10 @@ QString SearchServer::convertPageWithFile(const QString &fullPath, int page,
         return QString();
     }
 
-    if (bpp > 1) {
+    if (asJpeg) {
+        err = pdfio.addPageJpeg(jpeg, jpegSize.width(), jpegSize.height(),
+                                jpegColour);
+    } else if (bpp > 1) {
         /*
          * Greyscale / colour pages: JPEG compress for ~3-5x size
          * reduction over FlateDecode.

@@ -2098,6 +2098,52 @@ void TestSearchServer::testMaxPageJpegCompression()
     server.stop();
 }
 
+void TestSearchServer::testMaxPageJpegKept()
+{
+    QTemporaryDir tmpDir;
+    QVERIFY(tmpDir.isValid());
+    QString dir = tmpDir.path() + "/";
+
+    // a grey page, as a scanner which sends JPEG gives it
+    QImage image(400, 520, QImage::Format_Grayscale8);
+    QByteArray jpeg;
+    QBuffer buf(&jpeg);
+
+    for (int y = 0; y < image.height(); y++)
+        memset(image.scanLine(y), y / 2, image.width());
+    QVERIFY(buf.open(QIODevice::WriteOnly));
+    QVERIFY(image.save(&buf, "JPEG", 90));
+    {
+        Filemax max(dir, "jpeg.max", nullptr);
+        Filemaxpage page;
+        QString name("page");
+
+        QVERIFY(!max.create());
+        page.setDpi(200, 200);
+        page.addData(400, 520, 8, 400, name, true, false, 0, jpeg,
+                     jpeg.size());
+        QVERIFY(!page.compress());
+        QVERIFY(!max.addPage(&page, true));
+    }
+    clearCaches();
+
+    SearchServer server(tmpDir.path(), PORT);
+
+    // the page by itself, and the whole stack, hold that same JPEG
+    QString converted = server.convertPageWithFile(dir + "jpeg.max", 1,
+                                                   QFileInfo(dir + "jpeg.max"));
+    QVERIFY(!converted.isEmpty());
+    QFile page(converted);
+    QVERIFY(page.open(QIODevice::ReadOnly));
+    QVERIFY(page.readAll().contains(jpeg));
+
+    converted = server.convertToPdf(dir + "jpeg.max", nullptr);
+    QVERIFY(!converted.isEmpty());
+    QFile whole(converted);
+    QVERIFY(whole.open(QIODevice::ReadOnly));
+    QVERIFY(whole.readAll().contains(jpeg));
+}
+
 /* Return the rendered size of one page of a stack on disk. */
 static QSize serverTestPageSize(const QString &dir, const QString &fname,
                                 int pagenum)

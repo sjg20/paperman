@@ -181,6 +181,9 @@ private slots:
    void testLargePdfProgressive();
    void testLargeMaxProgressive();
    void testMaxPageJpegCompression();
+
+   //! a .max page kept as a JPEG goes into the server's PDFs as it is
+   void testMaxPageJpegKept();
    void testTransformEndpoint();
    void testCropEndpoint();
    void testCropEndpointErrors();
