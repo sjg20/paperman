@@ -21,6 +21,10 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
   final _userController = TextEditingController();
   final _passController = TextEditingController();
   bool _connecting = false;
+
+  /// Counts the attempts to connect, so that one given up with Cancel is
+  /// ignored when it finishes
+  int _attempt = 0;
   String? _error;
   String? _version;
 
@@ -91,6 +95,7 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
       url = localUrl;
     }
 
+    final attempt = ++_attempt;
     setState(() {
       _connecting = true;
       _error = null;
@@ -108,7 +113,9 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
 
     try {
       await api.tryLocalUrl();
+      if (attempt != _attempt) return;
       await api.checkStatus();
+      if (attempt != _attempt) return;
 
       // Save settings
       final prefs = await SharedPreferences.getInstance();
@@ -122,12 +129,23 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
         MaterialPageRoute(builder: (_) => const BrowseScreen()),
       );
     } catch (e) {
+      if (attempt != _attempt || !mounted) return;
       final message = e is ApiException ? e.message : '$e';
       setState(() {
         _connecting = false;
         _error = message;
       });
     }
+  }
+
+  /// Give up connecting, leaving the details to be changed
+  void _cancel() {
+    _attempt++;
+    context.read<ApiService>().cancelConnect();
+    setState(() {
+      _connecting = false;
+      _error = null;
+    });
   }
 
   @override
@@ -222,10 +240,13 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
               ),
             ),
             const SizedBox(height: 12),
+            // while connecting, the demo gives way to a way out
             OutlinedButton.icon(
-              onPressed: _connecting ? null : _connectDemo,
-              icon: const Icon(Icons.play_circle_outline),
-              label: const Text('Try Demo'),
+              onPressed: _connecting ? _cancel : _connectDemo,
+              icon: Icon(
+                _connecting ? Icons.close : Icons.play_circle_outline,
+              ),
+              label: Text(_connecting ? 'Cancel' : 'Try Demo'),
               style: OutlinedButton.styleFrom(
                 padding: const EdgeInsets.symmetric(vertical: 16),
               ),

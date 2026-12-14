@@ -76,4 +76,50 @@ void main() {
       }, RealHttp());
     });
   });
+
+  group('connecting to a server which does not answer', () {
+    late HttpServer server;
+
+    // it takes the request and never answers, as when the way is lost
+    setUp(() async {
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen((_) {});
+    });
+
+    tearDown(() => server.close(force: true));
+
+    test('gives up after the time allowed', () {
+      return HttpOverrides.runWithHttpOverrides(() async {
+        final api = ApiService(baseUrl: 'http://127.0.0.1:${server.port}');
+        final watch = Stopwatch()..start();
+
+        await expectLater(
+          api.checkStatus(timeout: const Duration(seconds: 1)),
+          throwsA(isA<ApiException>()
+              .having((e) => e.message, 'message', contains('No answer'))),
+        );
+        expect(watch.elapsed, lessThan(const Duration(seconds: 5)));
+      }, RealHttp());
+    });
+
+    test('stops when cancelled', () {
+      return HttpOverrides.runWithHttpOverrides(() async {
+        final api = ApiService(baseUrl: 'http://127.0.0.1:${server.port}');
+        final check = api.checkStatus();
+        final watch = Stopwatch()..start();
+
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        api.cancelConnect();
+        await expectLater(
+          check,
+          throwsA(isA<ApiException>()
+              .having((e) => e.message, 'message', 'Cancelled')),
+        );
+        expect(watch.elapsed, lessThan(const Duration(seconds: 5)));
+
+        // with nothing under way, cancelling does nothing
+        api.cancelConnect();
+      }, RealHttp());
+    });
+  });
 }

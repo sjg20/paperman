@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io' as io;
 import 'dart:typed_data';
@@ -13,6 +14,14 @@ class ApiService {
   String? _password;
   String? _token;
   http.Client? _localClient;
+
+  /// The client checking the server when connecting, so that the check
+  /// can be given up
+  http.Client? _statusClient;
+  bool _statusCancelled = false;
+
+  /// How long to wait for the server to answer when connecting
+  static const connectTimeout = Duration(seconds: 10);
 
   ApiService({required String baseUrl, String? username, String? password})
     : _baseUrl = baseUrl.replaceAll(RegExp(r'/+$'), ''),
@@ -107,11 +116,11 @@ class ApiService {
 
   /// GET [uri], logging in first if the server has accounts of its own
   /// and asks for credentials.
-  Future<http.Response> _get(Uri uri) async {
-    final client = createClient();
+  Future<http.Response> _get(Uri uri, {http.Client? client}) async {
+    client ??= createClient();
     var response = await client.get(uri, headers: _headers);
 
-    if (response.statusCode == 401 && await _login()) {
+    if (response.statusCode == 401 && await _login(client: client)) {
       response = await client.get(uri, headers: _headers);
     }
     return response;
@@ -126,11 +135,11 @@ class ApiService {
   /// Log in to a server which has accounts of its own, with the username
   /// and password, keeping the token it gives for later requests.
   /// Returns true if it gave one.
-  Future<bool> _login() async {
+  Future<bool> _login({http.Client? client}) async {
     if (_isDemo || _username == null || _username!.isEmpty) return false;
     final uri = Uri.parse('$_baseUrl/v1/auth/login');
     try {
-      final response = await createClient().post(
+      final response = await (client ?? createClient()).post(
         uri,
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({'user': _username, 'password': _password ?? ''}),
@@ -232,14 +241,32 @@ class ApiService {
   }
 
   /// Check server status. Returns normally on success, throws on failure.
-  Future<void> checkStatus() async {
+  ///
+  /// A server which does not answer within [timeout], as when this device
+  /// has no way to it, is given up on, as is one whose check is stopped
+  /// with [cancelConnect].
+  Future<void> checkStatus({Duration timeout = connectTimeout}) async {
     if (_isDemo) return;
     final uri = Uri.parse('$_baseUrl/status');
+    final client = createClient(forStreaming: true);
     final http.Response response;
+
+    _statusClient = client;
+    _statusCancelled = false;
     try {
-      response = await _get(uri);
+      response = await _get(uri, client: client).timeout(timeout);
+    } on TimeoutException {
+      throw ApiException(
+        0,
+        'No answer from the server in ${timeout.inSeconds} seconds: check '
+        'the address, and that this device can reach it',
+      );
     } catch (e) {
+      if (_statusCancelled) throw ApiException(0, 'Cancelled');
       throw ApiException(0, 'Cannot reach server: $e');
+    } finally {
+      if (identical(_statusClient, client)) _statusClient = null;
+      client.close();
     }
     if (response.statusCode == 401) {
       throw ApiException(401, 'Invalid username or password');
@@ -254,6 +281,16 @@ class ApiService {
     if (json['status'] != 'running') {
       throw ApiException(0, 'Server not ready');
     }
+  }
+
+  /// Give up the check [checkStatus] is making, which then throws.
+  void cancelConnect() {
+    final client = _statusClient;
+
+    if (client == null) return;
+    _statusCancelled = true;
+    _statusClient = null;
+    client.close();
   }
 
   Future<List<Repository>> getRepos() async {
