@@ -57,7 +57,9 @@ Connecting to the Server
 3. If the server is behind nginx with HTTP Basic Auth, enter the
    username and password
 4. Tap **Connect** -- the app checks ``/status`` to verify the server is
-   reachable
+   reachable. A server which does not answer within 10 seconds is
+   reported, and **Cancel** gives up sooner, so that the address can be
+   changed
 5. Browse repositories and directories, search for documents, or tap a
    file to view it as PDF
 
