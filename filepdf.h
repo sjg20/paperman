@@ -110,6 +110,10 @@ public:
    err_info *renamePage (int pagenum, QString &name) override;
    err_info *putPageTitles (const QMap<int, QString> &titles) override;
 
+   //! a page's time, if Paperman recorded it in the PDF
+   err_info *getPageTime (int pagenum, QDateTime &when) override;
+   err_info *putPageTimes (const QMap<int, QDateTime> &times) override;
+
    err_info *transformPage (int pagenum, e_transform op) override;
    err_info *cropPage (int pagenum, const QRectF &area,
                        QByteArray &undo) override;

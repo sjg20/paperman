@@ -196,6 +196,8 @@ public:
    err_info *getStackProps (QMap<QString, QString> &props) override;
    err_info *putStackProps (const QMap<QString, QString> &props) override;
    err_info *findCover (int &pagenum, QString &text) override;
+   err_info *getPageTime (int pagenum, QDateTime &when) override;
+   err_info *putPageTimes (const QMap<int, QDateTime> &times) override;
 
    int getSize (void) override;
 

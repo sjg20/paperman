@@ -2731,6 +2731,7 @@ struct StackData
    int pages = 0;
    QList<QSize> sizes;
    QList<QSize> dpi;
+   QList<QDateTime> times;
    QStringList titles;
    QList<QStringList> words;
    QList<QMap<QString, QString>> pageProps;
@@ -2752,6 +2753,7 @@ struct StackData
 
          f->getImageInfo(i, size, trueSize, bpp, imageSize, compressed, when);
          d.sizes << size;     // without the padding a .max may give
+         d.times << when;
          f->getDpi(i, res);
          d.dpi << res;
          d.titles << f->pageTitle(i);
@@ -2817,6 +2819,10 @@ void TestFile::testPdfRoundTrip()
                 << OcrWord{QRect(100, 200, 300, 60), "caf\u00e9", 80, 1, 0};
       QVERIFY(!max.putPageOcr(1, ocr));
       QVERIFY(!max.putPageProps(2, {{"cover", "0.1,0.2,0.3,0.4"}}));
+      QVERIFY(!max.putPageTimes({{0, QDateTime(QDate(2019, 5, 6),
+                                                QTime(7, 8, 9))},
+                                 {2, QDateTime(QDate(2021, 11, 12),
+                                                QTime(13, 14, 15))}}));
       QVERIFY(!max.putStackProps({{"type", "invoice"},
                                   {"date", "2026-03-14"}}));
 
@@ -2834,6 +2840,10 @@ void TestFile::testPdfRoundTrip()
    StackData want = StackData::of(max);
 
    QCOMPARE(want.titles.value(0), QString("Front page"));
+   QCOMPARE(want.times.value(0),
+            QDateTime(QDate(2019, 5, 6), QTime(7, 8, 9)));
+   QCOMPARE(want.times.value(2),
+            QDateTime(QDate(2021, 11, 12), QTime(13, 14, 15)));
    QCOMPARE(want.words.value(1), QStringList({"Invoice", "caf\u00e9"}));
    QCOMPARE(want.annots.value(3), QString("Paid by card"));
 
@@ -2846,6 +2856,7 @@ void TestFile::testPdfRoundTrip()
    QCOMPARE(got.pages, want.pages);
    QCOMPARE(got.sizes, want.sizes);
    QCOMPARE(got.dpi, want.dpi);
+   QCOMPARE(got.times, want.times);
    QCOMPARE(got.words, want.words);
    QCOMPARE(got.titles, want.titles);
    QCOMPARE(got.pageProps, want.pageProps);
@@ -2862,6 +2873,7 @@ void TestFile::testPdfRoundTrip()
    QCOMPARE(got.pages, want.pages);
    QCOMPARE(got.sizes, want.sizes);
    QCOMPARE(got.dpi, want.dpi);
+   QCOMPARE(got.times, want.times);
    QCOMPARE(got.words, want.words);
    QCOMPARE(got.titles, want.titles);
    QCOMPARE(got.pageProps, want.pageProps);

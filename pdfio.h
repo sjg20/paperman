@@ -36,6 +36,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include <memory>
 
 #include <QBitArray>
+#include <QDateTime>
 #include <QImage>
 #include <QMap>
 #include <QString>
@@ -178,6 +179,23 @@ public :
       \param title    the title, or empty to remove it
       \returns error, or NULL if ok */
    err_info *putPageTitle (int pagenum, const QString &title);
+
+   /** when a page was scanned or added, as Paperman records it in its own
+       part of the page
+
+      \param pagenum  the page, from 0
+      \param when     returns the time, invalid if none is recorded
+      \returns error, or NULL if ok */
+   err_info *getPageTime (int pagenum, QDateTime &when);
+
+   /** record when a page was scanned or added
+
+      Use flush() to write the result.
+
+      \param pagenum  the page, from 0
+      \param when     the time
+      \returns error, or NULL if ok */
+   err_info *putPageTime (int pagenum, const QDateTime &when);
    /** get one of the document's details
 
       \param type   Title, Author or Keywords, from the document's

@@ -6399,6 +6399,45 @@ err_info *Filemax::getStackProps (QMap<QString, QString> &props)
    }
 
 
+err_info *Filemax::getPageTime (int pagenum, QDateTime &when)
+   {
+   QSize size, true_size;
+   int bpp, image_size, compressed_size;
+
+   return getImageInfo (pagenum, size, true_size, bpp, image_size,
+                        compressed_size, when);
+   }
+
+
+err_info *Filemax::putPageTimes (const QMap<int, QDateTime> &times)
+   {
+   QMutexLocker locker (&_file_mutex);
+
+   // nothing is written to a stack held a page at a time, as with OCR
+   if (isSparse ())
+      return not_impl ();
+   if (times.isEmpty ())
+      return NULL;
+
+   load ();
+
+   Open open (this);
+
+   CALL (open.err ());
+   CALL (ensure_all_chunks ());
+   for (auto it = times.cbegin (); it != times.cend (); ++it)
+      {
+      page_info *page;
+
+      CALL (find_page (it.key (), page));
+      CALL (ensure_roswell (*page));
+      page->timestamp = it.value ();
+      CALL (create_roswell (*page));
+      }
+   return flush ();
+   }
+
+
 err_info *Filemax::putStackProps (const QMap<QString, QString> &props)
    {
    QMutexLocker locker (&_file_mutex);
