@@ -210,6 +210,10 @@ public:
        and down; a page from before this was recorded says 300 */
    err_info *getDpi (int pagenum, QSize &dpi) override;
 
+   /** get a page kept as a JPEG, as a grey or colour page from a scanner
+       which sends JPEG is, as that JPEG file */
+   err_info *getPageJpeg (int pagenum, QByteArray &jpeg) override;
+
    err_info *getImageInfo (int pagenum, QSize &size,
          QSize &true_size, int &bpp, int &image_size, int &compressed_size,
          QDateTime &timestamp) override;
@@ -610,6 +614,14 @@ private:
       \param dpi      returns dots per inch across and down
       \returns error, or NULL if ok */
    err_info *page_dpi (int pagenum, QPoint &dpi);
+
+   /** read the JPEG file which a page's image chunk holds as its only
+       tile, as getPageJpeg() gives it
+
+      \param chunk  the page's image chunk, with the file open
+      \param jpeg   returns the JPEG file's bytes
+      \returns error, or NULL if ok */
+   err_info *chunk_jpeg (chunk_info &chunk, QByteArray &jpeg);
 
    /** replace the image of a page, keeping its details
 

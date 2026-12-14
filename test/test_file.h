@@ -301,6 +301,10 @@ private slots:
        stack's title, author, keywords, notes and own properties */
    void testPdfRoundTrip();
 
+   /** a .max page kept as a JPEG goes into a PDF as that same JPEG, grey
+       or colour, rather than being encoded again */
+   void testPdfJpegKept();
+
 private:
    //! Copy a file from test/files into destDir; returns full path
    QString copyFixture(const QString &name, const QString &destDir);
