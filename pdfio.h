@@ -196,6 +196,15 @@ public :
       \param when     the time
       \returns error, or NULL if ok */
    err_info *putPageTime (int pagenum, const QDateTime &when);
+
+   /** get a page's image as the JPEG which the PDF holds it as, where the
+       page is only that image, shown whole and unturned, in grey or RGB
+
+      \param pagenum  the page, from 0
+      \param jpeg     returns the JPEG file's bytes
+      \returns error, or NULL if ok; a page which is not such a JPEG gives
+               ERR_no_available_for_this_file_type */
+   err_info *getPageJpeg (int pagenum, QByteArray &jpeg);
    /** get one of the document's details
 
       \param type   Title, Author or Keywords, from the document's

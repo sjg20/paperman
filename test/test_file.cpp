@@ -508,10 +508,20 @@ void TestFile::testSupportsJpeg()
    QVERIFY(!jpg->supportsJpeg());
    QVERIFY(!oth->supportsJpeg());
 
+   // a .max keeps a page given as a JPEG, though it makes no others so
+   QVERIFY(pdf->keepsJpeg());
+   QVERIFY(max->keepsJpeg());
+   QVERIFY(!jpg->keepsJpeg());
+   QVERIFY(!oth->keepsJpeg());
+
    // The base addPageJpeg returns not_impl; subclasses that don't override
-   // inherit that.  Use Filemax to prove the fallback path is wired up.
-   err_info *err = max->addPageJpeg(QByteArray(), 1, 1, false);
+   // inherit that.  Use Filejpeg to prove the fallback path is wired up.
+   err_info *err = jpg->addPageJpeg(QByteArray(), 1, 1, false);
    QVERIFY(err && err->errnum == ERR_no_available_for_this_file_type);
+
+   // and a .max turns away a JPEG with nothing in it
+   err = max->addPageJpeg(QByteArray(), 1, 1, false);
+   QVERIFY(err);
 
    delete pdf;
    delete max;
@@ -2973,6 +2983,7 @@ void TestFile::testPdfJpegKept()
    QFile file(dir + "jpeg.pdf");
    QVERIFY(file.open(QIODevice::ReadOnly));
    QByteArray bytes = file.readAll();
+   file.close();   // Windows cannot replace a file which is open
    QVERIFY(bytes.contains(grey));
    QVERIFY(bytes.contains(col));
 
@@ -3012,6 +3023,30 @@ void TestFile::testPdfJpegKept()
                              .arg(pair.second, 0, 16)));
       }
    }
+
+   // made a .max again, it keeps them still, at their resolution
+   File *back = convert(pdf, dir, "back.max", File::Type_max);
+   QVERIFY(back);
+   StackData got = StackData::of(back);
+
+   QCOMPARE(got.sizes, QList<QSize>({want[0].size, want[1].size}));
+   QCOMPARE(got.dpi, QList<QSize>({QSize(100, 100), QSize(150, 150)}));
+   QVERIFY(!back->getPageJpeg(0, kept));
+   QCOMPARE(kept, grey);
+   QVERIFY(!back->getPageJpeg(1, kept));
+   QCOMPARE(kept, col);
+   delete back;
+
+   // but a page turned in the PDF is shown turned, so is not kept as it is
+   QVERIFY(!pdf->transformPage(0, File::Transform_rotate90));
+   back = convert(pdf, dir, "turned.max", File::Type_max);
+   QVERIFY(back);
+   got = StackData::of(back);
+   QCOMPARE(got.sizes.value(0), want[0].size.transposed());
+   QVERIFY(back->getPageJpeg(0, kept) || kept != grey);
+   QVERIFY(!back->getPageJpeg(1, kept));
+   QCOMPARE(kept, col);
+   delete back;
 }
 
 /* Looking for the text of a page which has none used to leave the file

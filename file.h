@@ -671,8 +671,13 @@ public:
                                   int height, bool colour,
                                   const QSize &dpi = QSize ());
 
-   /** return true if this file type supports addPageJpeg() */
+   /** return true if this file type supports addPageJpeg(), and so would
+       have its grey and colour pages encoded as JPEG */
    virtual bool supportsJpeg () { return false; }
+
+   /** return true if this file type can keep a page given as a JPEG, with
+       addPageJpeg(), as it is; it need not encode other pages so */
+   virtual bool keepsJpeg () { return supportsJpeg (); }
 
 //    virtual err_info *unstack (int pagenum, bool remove,
 //             QString &newname, QString &pagename, File **dest);

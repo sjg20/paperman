@@ -6632,6 +6632,25 @@ err_info *Filemax::addPage (const Filepage *mp, bool do_flush)
    }
 
 
+err_info *Filemax::addPageJpeg (const QByteArray &jpegData, int width,
+                                int height, bool colour, const QSize &dpi)
+   {
+   Filemaxpage page;
+   int depth = colour ? 24 : 8;
+   QString name = QString (tr ("Page %1")).arg (pagecount () + 1);
+
+   if (jpegData.isEmpty () || width <= 0 || height <= 0)
+      return err_make (ERRFN, ERR_unable_to_read_image_header_information1,
+                       qPrintable (name));
+
+   page.addData (width, height, depth, width * depth / 8, name, true, false,
+                 pagecount (), jpegData, jpegData.size ());
+   page.setDpi (dpi.width (), dpi.height ());
+   CALL (page.compress ());
+   return addPage (&page, false);
+   }
+
+
 err_info *Filemax::getPageTitle (int pagenum, QString &title)
    {
    QMutexLocker locker (&_file_mutex);
