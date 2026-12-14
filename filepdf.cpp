@@ -495,9 +495,19 @@ err_info *Filepdf::getImage (int pagenum, bool,
    if (!_pdfio)
       return notOpen ();
 
-   // this gives us the page size at 72dpi, but does work for our DPI
-//    CALL (_pdfio->getImageSize (pagenum, size));
-   CALL (_pdfio->getImage (_filename, pagenum, image, DPI, DPI, false));
+   /* a page which is only an image is drawn at that image's resolution,
+      where PoDoFo cannot give the image itself, as with a JPEG under
+      PoDoFo 1.x, so that it comes out the size it is; others at ours */
+   QSize dpi;
+   double xres = DPI, yres = DPI;
+
+   if (!_pdfio->getDpi (pagenum, dpi) && dpi.width () > 0
+       && dpi.height () > 0)
+      {
+      xres = dpi.width ();
+      yres = dpi.height ();
+      }
+   CALL (_pdfio->getImage (_filename, pagenum, image, xres, yres, false));
    if (blank)
       colour_image_for_blank (image);
    trueSize = size = image.size ();
