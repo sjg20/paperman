@@ -1766,7 +1766,7 @@ err_info *File::copyTo (File *fnew, int odd_even, Operation &op, bool verbose,
       QSize jpeg_size;
       bool colour;
 
-      if (fnew->supportsJpeg ()
+      if (fnew->keepsJpeg ()
           && pageAsJpeg (pagenum, jpeg, jpeg_size, colour))
          CALL (fnew->addPageJpeg (jpeg, jpeg_size.width (),
                                   jpeg_size.height (), colour, dpi));

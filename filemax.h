@@ -278,6 +278,14 @@ public:
    // operations on files
    err_info *addPage (const Filepage *mp, bool flush) override;
 
+   /** add a page kept as the given JPEG, as a scanner which sends JPEG
+       gives it, titled by its number */
+   err_info *addPageJpeg (const QByteArray &jpegData, int width, int height,
+                          bool colour, const QSize &dpi) override;
+
+   // a page given as a JPEG is kept so, though others are not made one
+   bool keepsJpeg () override { return true; }
+
    err_info *removePages (QBitArray &pages,
          QByteArray &del_info, int &count) override;
 

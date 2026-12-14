@@ -1340,6 +1340,82 @@ err_info *Pdfio::getPageTime (int pagenum, QDateTime &when)
    }
 
 
+/* the name an object holds, or empty if it is not a name */
+static QByteArray name_of (const PdfObject *obj)
+   {
+   if (!obj || !obj->IsName ())
+      return QByteArray ();
+#ifdef PODOFO_1X
+   std::string_view name = obj->GetName ().GetString ();
+
+   return QByteArray (name.data (), name.size ());
+#else
+   return QByteArray (obj->GetName ().GetName ().c_str ());
+#endif
+   }
+
+
+err_info *Pdfio::getPageJpeg (int pagenum, QByteArray &jpeg)
+   {
+   jpeg.clear ();
+   if (!_doc)
+      CALL (open ());
+   try
+      {
+      const PdfDictionary *dict;
+      const PdfObject *obj = get_image_obj (pagenum, dict);
+
+      if (!obj || !dict)
+         return err_make (ERRFN, ERR_no_available_for_this_file_type);
+
+      // the one filter may also be given as a list of one
+      const PdfObject *filter = dict->GetKey ("Filter");
+
+      if (filter && filter->IsArray ())
+         {
+         const PdfArray &list = filter->GetArray ();
+#ifdef PODOFO_1X
+         filter = list.GetSize () == 1 ? &list [0] : nullptr;
+#else
+         filter = list.size () == 1 ? &list [0] : nullptr;
+#endif
+         }
+
+      const PdfObject *bits = dict->GetKey ("BitsPerComponent");
+      QByteArray space = name_of (dict->GetKey ("ColorSpace"));
+      int width, height, bpp;
+
+      // a /Decode or /SMask changes what is shown
+      get_image_details (dict, width, height, bpp);
+      if (name_of (filter) != "DCTDecode" || !bits || bits->GetNumber () != 8
+          || (space != "DeviceGray" && space != "DeviceRGB")
+          || dict->GetKey ("Decode") || dict->GetKey ("SMask")
+          || page_rotation (pagenum)
+          || shown_area (pagenum, QSize (width, height))
+             != QRectF (0, 0, 1, 1))
+         return err_make (ERRFN, ERR_no_available_for_this_file_type);
+
+#ifdef PODOFO_1X
+      charbuff copy = obj->MustGetStream ().GetCopy (true);
+
+      jpeg = QByteArray (copy.data (), copy.size ());
+#else
+      char *buff;
+      pdf_long len;
+
+      obj->GetStream ()->GetCopy (&buff, &len);
+      jpeg = QByteArray (buff, len);
+      podofo_free (buff);
+#endif
+      }
+   catch (const PdfError &eCode)
+      {
+      return make_error (eCode);
+      }
+   return NULL;
+   }
+
+
 err_info *Pdfio::putPageTime (int pagenum, const QDateTime &when)
    {
    if (!_doc)

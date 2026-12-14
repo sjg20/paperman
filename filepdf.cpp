@@ -237,6 +237,14 @@ err_info *Filepdf::getDpi (int pagenum, QSize &dpi)
    }
 
 
+err_info *Filepdf::getPageJpeg (int pagenum, QByteArray &jpeg)
+   {
+   if (!_pdfio)
+      return notOpen ();
+   return _pdfio->getPageJpeg (pagenum, jpeg);
+   }
+
+
 err_info *Filepdf::getPageProps (int pagenum,
                                  QMap<QString, QString> &props)
    {
