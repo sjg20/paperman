@@ -427,6 +427,18 @@ err_info *File::putPageTitles (const QMap<int, QString> &titles)
    }
 
 
+err_info *File::getPageTime (int, QDateTime &)
+   {
+   return not_impl ();
+   }
+
+
+err_info *File::putPageTimes (const QMap<int, QDateTime> &)
+   {
+   return not_impl ();
+   }
+
+
 QString File::getAnnotName (e_annot type)
    {
    return QString ("Author,Title,Keywords,Notes").section (',', type, type);
@@ -1801,10 +1813,15 @@ err_info *File::copyPageDataTo (File *fnew,
       cannot keep properties or titles goes without them */
    bool kept = false;
    QMap<int, QString> titles;
+   QMap<int, QDateTime> times;
 
    for (const QPair<int, int> &pair : pages)
       {
       QString title;
+      QDateTime when;
+
+      if (!getPageTime (pair.first, when) && when.isValid ())
+         times.insert (pair.second, when);
 
       /* a .max gives a page with no title 'Page' and its number, which is
          not a title to keep, since the page may have another number */
@@ -1838,6 +1855,13 @@ err_info *File::copyPageDataTo (File *fnew,
    if (!titles.isEmpty ())
       {
       err_info *err = fnew->putPageTitles (titles);
+
+      if (err && err->errnum != ERR_no_available_for_this_file_type)
+         return err;
+      }
+   if (!times.isEmpty ())
+      {
+      err_info *err = fnew->putPageTimes (times);
 
       if (err && err->errnum != ERR_no_available_for_this_file_type)
          return err;

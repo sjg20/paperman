@@ -471,6 +471,22 @@ public:
       \returns error, or NULL if ok */
    virtual err_info *putPageTitles (const QMap<int, QString> &titles);
 
+   /** get when a page was scanned or added, as the file records it
+
+      \param pagenum  the page, from 0
+      \param when     returns the time
+      \returns error, or NULL if ok; a file which does not record it for
+               the page returns an error */
+   virtual err_info *getPageTime (int pagenum, QDateTime &when);
+
+   /** record when several pages were scanned or added, writing the file
+       once
+
+      \param times    the time for each page, by page from 0
+      \returns error, or NULL if ok; a file type which cannot record it
+               returns an error */
+   virtual err_info *putPageTimes (const QMap<int, QDateTime> &times);
+
    /** transformations which can be applied to a page image */
    enum e_transform
       {

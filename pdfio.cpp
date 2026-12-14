@@ -239,6 +239,7 @@ static PdfPage *create_page (PdfMemDocument *doc, const QSizeF &size)
 #define PIECE_WORDS     "Words"
 #define PIECE_NOTES     "Notes"
 #define PIECE_TITLE     "Title"
+#define PIECE_TIME      "Time"
 
 //! what a PDF which Paperman makes gives as its creator
 #define CREATOR         "Paperman - manage your paper"
@@ -1308,6 +1309,54 @@ err_info *Pdfio::putPageTitle (int pagenum, const QString &title)
          return err_make (ERRFN, ERR_could_not_find_image_chunk_for_page1,
                           pagenum + 1);
       if (!piece_put (*dict, PIECE_TITLE, title.toUtf8 ()))
+         return err_make (ERRFN, ERR_pdf_creation_error1, PIECE_INFO);
+      }
+   catch (const PdfError &eCode)
+      {
+      return make_error (eCode);
+      }
+   return NULL;
+   }
+
+
+err_info *Pdfio::getPageTime (int pagenum, QDateTime &when)
+   {
+   when = QDateTime ();
+   if (!_doc)
+      CALL (open ());
+   try
+      {
+      PdfDictionary *dict = page_dict (_doc, pagenum);
+
+      if (dict)
+         when = QDateTime::fromString (QString::fromLatin1 (
+                  piece_text (*dict, PIECE_TIME)), Qt::ISODate);
+      }
+   catch (const PdfError &eCode)
+      {
+      return make_error (eCode);
+      }
+   return NULL;
+   }
+
+
+err_info *Pdfio::putPageTime (int pagenum, const QDateTime &when)
+   {
+   if (!_doc)
+      CALL (open ());
+   try
+      {
+      PdfDictionary *dict = page_dict (_doc, pagenum);
+
+      if (!dict)
+         return err_make (ERRFN, ERR_could_not_find_image_chunk_for_page1,
+                          pagenum + 1);
+
+      // in UTC, so that it reads back the same wherever it is read
+      QByteArray text = when.isValid ()
+            ? when.toUTC ().toString (Qt::ISODate).toLatin1 () : QByteArray ();
+
+      if (!piece_put (*dict, PIECE_TIME, text))
          return err_make (ERRFN, ERR_pdf_creation_error1, PIECE_INFO);
       }
    catch (const PdfError &eCode)

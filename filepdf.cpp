@@ -348,6 +348,27 @@ err_info *Filepdf::putPageTitles (const QMap<int, QString> &titles)
    }
 
 
+err_info *Filepdf::getPageTime (int pagenum, QDateTime &when)
+   {
+   if (!_pdfio)
+      return notOpen ();
+   CALL (_pdfio->getPageTime (pagenum, when));
+
+   // a PDF from elsewhere records none
+   return when.isValid () ? NULL : not_impl ();
+   }
+
+
+err_info *Filepdf::putPageTimes (const QMap<int, QDateTime> &times)
+   {
+   if (!_pdfio)
+      return notOpen ();
+   for (auto it = times.cbegin (); it != times.cend (); ++it)
+      CALL (_pdfio->putPageTime (it.key (), it.value ()));
+   return times.isEmpty () ? NULL : flush ();
+   }
+
+
 err_info *Filepdf::cropPage (int pagenum, const QRectF &area, QByteArray &undo)
    {
    QRectF keep = area;
@@ -415,7 +436,12 @@ err_info *Filepdf::getImageInfo (int pagenum, QSize &size,
    true_size = size;
    image_size = size.width () * size.height () * bpp / 8;
    compressed_size = -1;
-   timestamp = _timestamp;
+
+   // a page's own time where Paperman recorded it, else the file's
+   QDateTime when;
+
+   timestamp = !_pdfio->getPageTime (pagenum, when) && when.isValid ()
+               ? when : _timestamp;
    return NULL;
    }
 

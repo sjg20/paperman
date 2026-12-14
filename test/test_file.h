@@ -297,7 +297,7 @@ private slots:
    void testPdfDpi();
 
    /** a .max made a PDF and back keeps what it holds besides its images:
-       each page's words, title, properties and resolution, and the
+       each page's words, title, time, properties and resolution, and the
        stack's title, author, keywords, notes and own properties */
    void testPdfRoundTrip();
 
