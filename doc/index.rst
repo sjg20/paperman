@@ -22,6 +22,7 @@ The manual is also available as a `PDF
    getting-started
    desktop
    filing
+   file-types
    finding
    viewer
    sharing

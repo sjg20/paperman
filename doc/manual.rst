@@ -13,6 +13,7 @@ Paperman User Manual
    getting-started
    desktop
    filing
+   file-types
    finding
    sharing
    network

@@ -28,6 +28,8 @@ Conversion Options
    Write the converted output to the specified path instead of the current
    directory. Works with ``-m``, ``-p`` and ``-j``.
 
+:doc:`file-types` says what each conversion keeps and what it loses.
+
 ``--page-range S:E``
    Convert only pages S to E (1-based, inclusive). For example,
    ``--page-range 1:10`` converts the first ten pages.

@@ -166,7 +166,7 @@ Duplicating
 **Duplicate** (Ctrl+D) copies the stacks selected as they are. The
 **Duplicate...** submenu, in a stack's right-click menu, copies part of a
 stack, or a stack in another form. Each copy goes beside the original,
-named after it.
+named after it. :doc:`file-types` says what a copy of another type keeps.
 
 .. image:: images/duplicate-menu.png
    :alt: The Duplicate submenu
