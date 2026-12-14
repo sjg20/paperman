@@ -214,7 +214,9 @@ makes it as a .max file while the pages arrive, so that they can be
 shown as they come, and turns it into a PDF of the same name once the
 scan is over and any blank pages are dealt with. Each page of the PDF is
 the size of the paper, and the text read from its pages is added to it,
-so that it can be searched in other programs too.
+so that it can be searched in other programs too. Pages the scanner
+sent as JPEG pictures, and black-and-white pages, go into the PDF
+exactly as scanned (see :doc:`file-types`).
 
 To keep scans as Paperman's own .max files instead, choose **.max** in
 the box beside the stack's name in the scan panel, or untick **Keep new
