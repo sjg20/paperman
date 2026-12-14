@@ -2711,17 +2711,25 @@ void TestFile::testPdfDpi()
    QTemporaryDir tmp;
    QVERIFY(tmp.isValid());
    const QString dir = tmp.path() + "/";
-   Filepage low, high;
+   Filepage low, high, mono;
 
    // two pages of US letter, at different resolutions
    greyPage(low, 850, 1100, 100, 100);
    greyPage(high, 1700, 2200, 200, 200);
+
+   // and a black-and-white one, which PoDoFo 0.9 leaves Poppler to draw
+   QByteArray bits(104 * 1100, '\0');
+   QString name("page");
+   mono.addData(832, 1100, 1, 104, name, false, false, 0, bits,
+                bits.size());
+   mono.setDpi(100, 100);
 
    Filepdf *pdf = new Filepdf(dir, "dpi.pdf", nullptr);
    auto drop = qScopeGuard([&pdf] { delete pdf; });
    QVERIFY(!pdf->create());
    QVERIFY(!pdf->addPage(&low, false));
    QVERIFY(!pdf->addPage(&high, false));
+   QVERIFY(!pdf->addPage(&mono, false));
    QVERIFY(!pdf->flush());
    delete pdf;
 
@@ -2733,6 +2741,18 @@ void TestFile::testPdfDpi()
    QCOMPARE(dpi, QSize(100, 100));
    QVERIFY(!pdf->getDpi(1, dpi));
    QCOMPARE(dpi, QSize(200, 200));
+
+   // each page comes out the size of its image, however it is drawn
+   const QSize sizes[] = {QSize(850, 1100), QSize(1700, 2200),
+                          QSize(832, 1100)};
+   for (int i = 0; i < 3; i++) {
+      QImage image;
+      QSize size, trueSize;
+      int bpp;
+
+      QVERIFY(!pdf->getImage(i, false, image, size, trueSize, bpp, false));
+      QCOMPARE(image.size(), sizes[i]);
+   }
 }
 
 /* What a stack holds besides its images, as read from @f */
