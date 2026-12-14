@@ -2952,6 +2952,74 @@ err_info *Filemax::getDpi (int pagenum, QSize &dpi)
    }
 
 
+err_info *Filemax::getPageJpeg (int pagenum, QByteArray &jpeg)
+   {
+   QMutexLocker locker (&_file_mutex);
+
+   if (isSparse ())
+      {
+      Filemax *max;
+
+      CALL (child (pagenum, max));
+      return max->getPageJpeg (0, jpeg);
+      }
+   if (!_valid)
+       return err_make (ERRFN, ERR_file_not_loaded_yet1, qPrintable (_filename));
+
+   chunk_info *chunk;
+   bool temp = false;   // chunk is only for here
+   Open open (this);
+
+   CALL (open.err ());
+   CALL (find_page_chunk (pagenum, chunk, allChunksSaved () ? &temp : NULL,
+                          NULL));
+   err_info *err = chunk_jpeg (*chunk, jpeg);
+   if (temp)
+      {
+      chunk_free (*chunk);
+      delete chunk;
+      }
+   return err;
+   }
+
+
+err_info *Filemax::chunk_jpeg (chunk_info &chunk, QByteArray &jpeg)
+   {
+   CALL (chunk_ensure (chunk));
+
+   /* a page from a scanner which sends JPEG is kept as that JPEG, in a
+      single tile; others are compressed here, a tile at a time */
+   if ((chunk.bits != 8 && chunk.bits != 24) || chunk.tile_count != 1
+       || chunk.tile [0].size <= 4)
+      return not_impl ();
+
+   int pos, code = 0x43;
+
+   if (_version_a)
+      pos = chunk.start + 0x42;
+   else
+      {
+      int tilenum;
+
+      pos = chunk.start + 0x20 + chunk.parts [PT_tiledata].start;
+      CALL (gethwe (pos, &tilenum));
+      CALL (gethwe (pos + 2, &code));
+      pos += 4;
+      if (tilenum)
+         return not_impl ();
+      }
+   if (code != 0x43)
+      return not_impl ();
+
+   int size = chunk.tile [0].size - 4;
+   byte *data;
+
+   CALL (max_cache_data (_cache, pos, size, size, &data));
+   jpeg = QByteArray ((const char *)data, size);
+   return NULL;
+   }
+
+
 err_info *Filemax::getImageInfo (int pagenum, QSize &size,
       QSize &true_size, int &bpp, int &image_size, int &compressed_size,
       QDateTime &timestamp)

@@ -1332,6 +1332,79 @@ err_info *File::getDpi (int, QSize &)
    }
 
 
+err_info *File::getPageJpeg (int, QByteArray &)
+   {
+   return not_impl ();
+   }
+
+
+namespace {
+
+/* libjpeg's own handler ends the program on an error, so jump back to the
+   caller instead */
+struct JpegError
+   {
+   struct jpeg_error_mgr mgr;
+   jmp_buf jump;
+   };
+
+void jpegErrorExit (j_common_ptr cinfo)
+   {
+   longjmp (((JpegError *)cinfo->err)->jump, 1);
+   }
+
+void jpegQuiet (j_common_ptr, int)
+   {
+   }
+
+}
+
+
+bool File::jpegInfo (const QByteArray &jpeg, QSize &size, bool &colour)
+   {
+   struct jpeg_decompress_struct cinfo;
+   JpegError jerr;
+   volatile bool ok = false;   // kept across the longjmp()
+
+   cinfo.err = jpeg_std_error (&jerr.mgr);
+   jerr.mgr.error_exit = jpegErrorExit;
+   jerr.mgr.emit_message = jpegQuiet;
+   jpeg_create_decompress (&cinfo);
+   if (!setjmp (jerr.jump))
+      {
+      // older libjpeg takes a pointer which is not const
+      jpeg_mem_src (&cinfo, (unsigned char *)jpeg.constData (),
+                    jpeg.size ());
+      if (jpeg_read_header (&cinfo, TRUE) == JPEG_HEADER_OK
+          && cinfo.data_precision == 8
+          && (cinfo.num_components == 1 || cinfo.num_components == 3))
+         {
+         size = QSize (cinfo.image_width, cinfo.image_height);
+         colour = cinfo.num_components == 3;
+         ok = true;
+         }
+      }
+   jpeg_destroy_decompress (&cinfo);
+   return ok;
+   }
+
+
+bool File::pageAsJpeg (int pagenum, QByteArray &jpeg, QSize &size,
+                       bool &colour)
+   {
+   QSize page_size, true_size;
+   int bpp, image_size, compressed_size;
+   QDateTime timestamp;
+
+   /* a JPEG is made of 8x8 blocks, so one whose size was rounded up to fit
+      them holds more than the page shows */
+   return !getPageJpeg (pagenum, jpeg) && jpegInfo (jpeg, size, colour)
+          && !getImageInfo (pagenum, page_size, true_size, bpp, image_size,
+                            compressed_size, timestamp)
+          && size == page_size;
+   }
+
+
 #ifndef QT_NO_WIDGETS
 err_info *File::processPages (File *fnew, Operation &op, page_func func,
                               int quality)
@@ -1670,22 +1743,35 @@ err_info *File::copyTo (File *fnew, int odd_even, Operation &op, bool verbose,
       if (!do_this)
          continue;
 
-      QImage image;
-      QSize size, trueSize;
-      int bpp;
-
-      CALL (getImage (pagenum, false, image, size, trueSize, bpp, false));
-
-      // if no image, do the next page
-      if (image.isNull ())
-         continue;
-      trimPadding (image, size);
-
       QSize dpi;
 
       if (getDpi (pagenum, dpi))
          dpi = QSize ();
-      CALL (addImageAsPage (fnew, image, bpp, out_page_count, dpi));
+
+      /* a page kept as a JPEG goes in as it is, rather than losing more
+         of its detail by being encoded again */
+      QByteArray jpeg;
+      QSize jpeg_size;
+      bool colour;
+
+      if (fnew->supportsJpeg ()
+          && pageAsJpeg (pagenum, jpeg, jpeg_size, colour))
+         CALL (fnew->addPageJpeg (jpeg, jpeg_size.width (),
+                                  jpeg_size.height (), colour, dpi));
+      else
+         {
+         QImage image;
+         QSize size, trueSize;
+         int bpp;
+
+         CALL (getImage (pagenum, false, image, size, trueSize, bpp, false));
+
+         // if no image, do the next page
+         if (image.isNull ())
+            continue;
+         trimPadding (image, size);
+         CALL (addImageAsPage (fnew, image, bpp, out_page_count, dpi));
+         }
       copied << qMakePair (pagenum, out_page_count);
       out_page_count++;
 

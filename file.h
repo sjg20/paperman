@@ -367,6 +367,35 @@ public:
                returns an error */
    virtual err_info *getDpi (int pagenum, QSize &dpi);
 
+   /** get a page's image as the JPEG file which the file keeps it as, so
+       that it can be copied without being decoded and encoded again
+
+      \param pagenum  the page, from 0
+      \param jpeg     returns the JPEG file's bytes
+      \returns error, or NULL if ok; a page which is not kept as a single
+               JPEG, or a file type which does not keep pages that way,
+               returns an error */
+   virtual err_info *getPageJpeg (int pagenum, QByteArray &jpeg);
+
+   /** check that a JPEG can go into another file as it is, being 8 bits
+       deep with either one component (grey) or three (colour)
+
+      \param jpeg    the JPEG file's bytes
+      \param size    returns its size in pixels
+      \param colour  returns true if it is in colour
+      \returns true if it is such a JPEG */
+   static bool jpegInfo (const QByteArray &jpeg, QSize &size, bool &colour);
+
+   /** get a page as the JPEG which the file keeps it as, if that can go
+       into another file as it is: grey or colour, and the size of the page
+
+      \param pagenum  the page, from 0
+      \param jpeg     returns the JPEG file's bytes
+      \param size     returns its size in pixels
+      \param colour   returns true if it is in colour
+      \returns true if the page can be copied as this JPEG */
+   bool pageAsJpeg (int pagenum, QByteArray &jpeg, QSize &size, bool &colour);
+
    /** the text of a page, however the file keeps it: the words which OCR
        read from it, or else the text the file itself has for it, such as
        a PDF's. Anything which wants what a page says should ask this, as

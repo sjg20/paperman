@@ -2869,6 +2869,139 @@ void TestFile::testPdfRoundTrip()
    QCOMPARE(got.annots, want.annots);
 }
 
+/* A JPEG of a page whose left half is @left and right half @right */
+static QByteArray halvesJpeg(int w, int h, QRgb left, QRgb right, bool colour)
+{
+   QImage image(w, h, QImage::Format_RGB32);
+   QByteArray jpeg;
+   QBuffer buf(&jpeg);
+
+   image.fill(left);
+   for (int y = 0; y < h; y++) {
+      QRgb *line = (QRgb *)image.scanLine(y);
+
+      for (int x = w / 2; x < w; x++)
+         line[x] = right;
+   }
+   if (!colour)
+      image = image.convertToFormat(QImage::Format_Grayscale8);
+   buf.open(QIODevice::WriteOnly);
+   image.save(&buf, "JPEG", 90);
+   return jpeg;
+}
+
+/* Add @jpeg to @max as a page at @dpi */
+static err_info *addJpegPage(Filemax &max, const QByteArray &jpeg, int dpi)
+{
+   QSize size;
+   bool colour;
+   QString name("page");
+   Filemaxpage page;
+
+   if (!File::jpegInfo(jpeg, size, colour))
+      return err_make(ERRFN, ERR_unable_to_read_image_header_information1,
+                      "test");
+   int depth = colour ? 24 : 8;
+
+   page.setDpi(dpi, dpi);
+   page.addData(size.width(), size.height(), depth,
+                size.width() * depth / 8, name, true, false, 0, jpeg,
+                jpeg.size());
+   CALL(page.compress());
+   return max.addPage(&page, true);
+}
+
+void TestFile::testPdfJpegKept()
+{
+   QTemporaryDir tmp;
+   QVERIFY(tmp.isValid());
+   const QString dir = tmp.path() + "/";
+
+   // what is not a JPEG is turned away, without ending the program
+   QSize size;
+   bool colour;
+   QVERIFY(!File::jpegInfo(QByteArray(), size, colour));
+   QVERIFY(!File::jpegInfo(QByteArray("not a picture"), size, colour));
+
+   QByteArray grey = halvesJpeg(424, 600, qRgb(40, 40, 40),
+                                qRgb(220, 220, 220), false);
+   QByteArray col = halvesJpeg(600, 424, qRgb(200, 30, 30),
+                               qRgb(30, 30, 200), true);
+   QVERIFY(File::jpegInfo(grey, size, colour));
+   QCOMPARE(size, QSize(424, 600));
+   QVERIFY(!colour);
+   QVERIFY(File::jpegInfo(col, size, colour));
+   QVERIFY(colour);
+
+   {
+      Filemax max(dir, "jpeg.max", nullptr);
+      QVERIFY(!max.create());
+      QVERIFY(!addJpegPage(max, grey, 100));
+      QVERIFY(!addJpegPage(max, col, 150));
+   }
+
+   File *max = File::createFile(dir, "jpeg.max", nullptr, File::Type_max);
+   auto drop = qScopeGuard([&max] { delete max; });
+   QVERIFY(max && !max->load());
+   QCOMPARE(max->pagecount(), 2);
+
+   // the .max gives back the JPEGs it was given
+   QByteArray kept;
+   QVERIFY(!max->getPageJpeg(0, kept));
+   QCOMPARE(kept, grey);
+   QVERIFY(!max->getPageJpeg(1, kept));
+   QCOMPARE(kept, col);
+
+   File *pdf = convert(max, dir, "jpeg.pdf", File::Type_pdf);
+   QVERIFY(pdf);
+   auto drop_pdf = qScopeGuard([&pdf] { delete pdf; });
+   QCOMPARE(pdf->pagecount(), 2);
+
+   // the PDF holds those same JPEGs
+   QFile file(dir + "jpeg.pdf");
+   QVERIFY(file.open(QIODevice::ReadOnly));
+   QByteArray bytes = file.readAll();
+   QVERIFY(bytes.contains(grey));
+   QVERIFY(bytes.contains(col));
+
+   // and shows them in grey and in colour, at their size and resolution
+   const struct {
+      QSize size;
+      int dpi;
+      QRgb left, right;
+   } want[] = {
+      { QSize(424, 600), 100, qRgb(40, 40, 40), qRgb(220, 220, 220) },
+      { QSize(600, 424), 150, qRgb(200, 30, 30), qRgb(30, 30, 200) },
+   };
+   for (int i = 0; i < 2; i++) {
+      QImage image;
+      QSize got, trueSize, dpi;
+      int bpp, imageSize, compressed;
+      QDateTime when;
+
+      QVERIFY(!pdf->getImageInfo(i, got, trueSize, bpp, imageSize,
+                                 compressed, when));
+      QCOMPARE(got, want[i].size);
+      QVERIFY(!pdf->getDpi(i, dpi));
+      QCOMPARE(dpi, QSize(want[i].dpi, want[i].dpi));
+      QVERIFY(!pdf->getImage(i, false, image, got, trueSize, bpp, false));
+
+      int y = image.height() / 2;
+      QRgb left = image.pixel(image.width() / 4, y);
+      QRgb right = image.pixel(image.width() * 3 / 4, y);
+
+      for (auto pair : {qMakePair(left, want[i].left),
+                        qMakePair(right, want[i].right)}) {
+         QVERIFY2(qAbs(qRed(pair.first) - qRed(pair.second)) < 20
+                  && qAbs(qGreen(pair.first) - qGreen(pair.second)) < 20
+                  && qAbs(qBlue(pair.first) - qBlue(pair.second)) < 20,
+                  qPrintable(QString("page %1: %2 for %3").arg(i)
+                             .arg(pair.first, 0, 16)
+                             .arg(pair.second, 0, 16)));
+      }
+   }
+}
+
 /* Looking for the text of a page which has none used to leave the file
    open, which on Windows stops the stack being renamed */
 void TestFile::testMaxPageTextCloses()
