@@ -13,7 +13,8 @@ another when it is:
   once it is over (see :ref:`scan-pdf`)
 - converted with ``paperman -m``, ``-p`` or ``-j`` (see :doc:`cli`)
 
-This page says what goes across in each case and what is lost.
+This page says what goes across in each case and what is lost, and how
+the types compare for speed and size (see :ref:`file-speed`).
 
 What each type keeps
 --------------------
@@ -136,3 +137,69 @@ Put into a ``.max`` file it is not encoded as a JPEG again, though it
 takes more room than the JPEG did, and as with a page from a PDF, one
 with hardly any colour is kept as grey. Its author, title, keywords and
 notes go across.
+
+.. _file-speed:
+
+Speed and size
+--------------
+
+The pages a scanner sends as JPEG pictures are kept as they are in both
+a ``.max`` file and a PDF, so a grey or colour page takes the same room
+in either. The two differ in how they hold black-and-white pages, and in
+how much work it is to show a stack and to change it.
+
+These figures are for stacks of 50 letter pages scanned at 300 dots per
+inch, read from a local disk on a desktop computer. Another computer
+gives other times, but much the same differences between the two:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 46 27 27
+
+   * -
+     - .max
+     - PDF
+   * - Room taken by a black-and-white page
+     - about 30 KB
+     - about 60 KB
+   * - Room taken by a grey or colour page
+     - about 600 KB
+     - about 600 KB
+   * - Showing the small pictures of the pages, as on the desktop and in
+       the page list
+     - at once, since they are kept in the file
+     - 20 to 30 ms each for a grey or colour page, which is drawn
+   * - Showing a black-and-white page in full
+     - under 1 ms
+     - about 120 ms
+   * - Showing a grey or colour page in full
+     - 10 to 20 ms
+     - 15 to 25 ms
+   * - Adding a page
+     - about 10 ms
+     - 30 to 100 ms
+   * - Removing a page
+     - under 1 ms
+     - 25 to 125 ms
+
+A ``.max`` file is changed in place, so adding or removing a page takes
+as long in a large stack as in a small one. A PDF is written out again
+in full each time, so the time grows with the stack, and a PDF on a
+network drive is written across it again.
+
+So a ``.max`` file suits a stack which is still changing, such as one
+being sorted or scanned into, and one which is mostly black-and-white
+pages. A PDF suits a stack which is finished, and is what other
+programs can open. A scan is made as a ``.max`` file for the same
+reason, and becomes a PDF only once it is over (see :ref:`scan-pdf`).
+
+Changing type takes time too:
+
+- Making a PDF from a ``.max`` file takes about 1 ms for each JPEG page
+  and 20 ms for each black-and-white page. A Paperman server does the
+  same the first time the mobile app shows a ``.max`` stack, and keeps
+  the PDF for next time (see :doc:`app`).
+- Making a ``.max`` file from a PDF takes about 6 ms for each JPEG page.
+  A black-and-white page takes about 150 ms, since it is drawn as a
+  picture (see above), and mostly comes back as grey, taking ten times
+  the room it did.
