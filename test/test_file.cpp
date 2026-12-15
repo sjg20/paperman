@@ -1179,11 +1179,8 @@ void TestFile::testTransformPage()
             File::Transform_hflip);
 }
 
-/* Check that PDF pages render correctly after rotation. A 1-bit page
-   falls back to poppler because PoDoFo 0.9.8 refuses to decode the
-   streams of images with under 8 bits per pixel (its predictor checks
-   misread the image's BitsPerComponent as predictor parameters). A
-   colour page goes through PoDoFo's image extraction, which returns
+/* Check that PDF pages render correctly after rotation. A 1-bit page and
+   a colour one both have their pictures taken from the PDF, which are
    the raw scan, so the render must apply the page's /Rotate itself */
 void TestFile::testPdfMonoRender()
 {
@@ -1237,6 +1234,86 @@ void TestFile::testPdfMonoRender()
    QImage want = File::transformImage(colour, File::Transform_rotate90);
    QVERIFY(nearlySame(image, want));
    delete pdf;
+}
+
+
+/* the black-and-white pages of a .max file, the width they are scanned
+   at rather than padded as the file holds them */
+static QImage monoPage(File *f, int pagenum)
+{
+   QImage image;
+   QSize size, trueSize;
+   int bpp;
+
+   if (f->getImage(pagenum, false, image, size, trueSize, bpp, false))
+      return QImage();
+   return image.copy(0, 0, size.width(), size.height())
+         .convertToFormat(QImage::Format_Mono);
+}
+
+void TestFile::testPdfMonoKept()
+{
+   QTemporaryDir tmp;
+   QString dir = tmp.path() + "/";
+
+   copyFixture("testfile.max", tmp.path());
+   Filemax max(dir, "testfile.max", nullptr);
+   QVERIFY(!max.load());
+
+   // pages 3 to 5 are black and white
+   QList<int> mono;
+   for (int page = 0; page < max.pagecount(); page++) {
+      QSize size, trueSize;
+      int bpp, image_size, compressed;
+      QDateTime stamp;
+
+      QVERIFY(!max.getImageInfo(page, size, trueSize, bpp, image_size,
+                                compressed, stamp));
+      if (bpp == 1)
+         mono << page;
+   }
+   QCOMPARE(mono.size(), 3);
+
+   std::unique_ptr<File> pdf(File::createFile(dir, "mono.pdf", nullptr,
+                                              File::Type_pdf));
+   QVERIFY(!pdf->create());
+   Operation op("Convert file", 0, 0);
+   QVERIFY(!max.copyTo(pdf.get(), 3, op, false));
+   pdf.reset(File::createFile(dir, "mono.pdf", nullptr, File::Type_pdf));
+   QVERIFY(!pdf->load());
+
+   // the PDF gives each such page as it was scanned, not drawn in colour
+   for (int page : mono) {
+      QImage image;
+      QSize size, trueSize;
+      int bpp;
+
+      QVERIFY(!pdf->getImage(page, false, image, size, trueSize, bpp,
+                             false));
+      QCOMPARE(bpp, 1);
+      QCOMPARE(image.copy(0, 0, size.width(), size.height())
+                  .convertToFormat(QImage::Format_Mono),
+               monoPage(&max, page));
+   }
+
+   // and back in a .max file each is black and white, as it was
+   std::unique_ptr<File> back(File::createFile(dir, "back.max", nullptr,
+                                               File::Type_max));
+   QVERIFY(!back->create());
+   QVERIFY(!pdf->copyTo(back.get(), 3, op, false));
+   back.reset(File::createFile(dir, "back.max", nullptr, File::Type_max));
+   QVERIFY(!back->load());
+   QCOMPARE(back->pagecount(), max.pagecount());
+   for (int page : mono) {
+      QSize size, trueSize;
+      int bpp, image_size, compressed;
+      QDateTime stamp;
+
+      QVERIFY(!back->getImageInfo(page, size, trueSize, bpp, image_size,
+                                  compressed, stamp));
+      QCOMPARE(bpp, 1);
+      QCOMPARE(monoPage(back.get(), page), monoPage(&max, page));
+   }
 }
 
 

@@ -1098,6 +1098,103 @@ QRectF Pdfio::shown_area (int pagenum, const QSize &image) const
    }
 
 
+/* the name an object holds, or empty if it is not a name */
+static QByteArray name_of (const PdfObject *obj)
+   {
+   if (!obj || !obj->IsName ())
+      return QByteArray ();
+#ifdef PODOFO_1X
+   std::string_view name = obj->GetName ().GetString ();
+
+   return QByteArray (name.data (), name.size ());
+#else
+   return QByteArray (obj->GetName ().GetName ().c_str ());
+#endif
+   }
+
+
+/* the one filter an image's stream is encoded with, which may also be
+   given as a list of one; NULL if there is none, or more than one */
+static const PdfObject *single_filter (const PdfDictionary *dict)
+   {
+   const PdfObject *filter = dict->GetKey ("Filter");
+
+   if (filter && filter->IsArray ())
+      {
+      const PdfArray &list = filter->GetArray ();
+#ifdef PODOFO_1X
+      filter = list.GetSize () == 1 ? &list [0] : nullptr;
+#else
+      filter = list.size () == 1 ? &list [0] : nullptr;
+#endif
+      }
+   return filter;
+   }
+
+
+/* the pixels an image's stream holds, at least 'expected' bytes of them.
+   PoDoFo 0.9.8 refuses to decode the stream of an image with under 8
+   bits per pixel, as a black-and-white page is, since its predictor
+   checks misread the image's BitsPerComponent as predictor parameters.
+   A plain grey stream which is only Flate-compressed, as Paperman writes
+   a black-and-white page, is inflated here instead. This throws a
+   PdfError for a stream which neither can decode */
+static QByteArray image_pixels (const PdfObject *obj,
+                                const PdfDictionary *dict, int expected)
+   {
+   try
+      {
+#ifdef PODOFO_1X
+      charbuff copy = obj->MustGetStream ().GetCopy ();
+
+      return QByteArray (copy.data (), copy.size ());
+#else
+      char *buff;
+      pdf_long len;
+
+      obj->GetStream ()->GetFilteredCopy (&buff, &len);
+      QByteArray pixels (buff, len);
+      podofo_free (buff);
+      return pixels;
+#endif
+      }
+   catch (const PdfError &)
+      {
+      /* only a plain black-and-white picture: a /Decode or a mask
+         changes what is shown, so that is left to poppler */
+      if (name_of (single_filter (dict)) != "FlateDecode"
+          || name_of (dict->GetKey ("ColorSpace")) != "DeviceGray"
+          || dict->GetKey ("DecodeParms") || dict->GetKey ("Decode")
+          || dict->GetKey ("ImageMask") || dict->GetKey ("Mask")
+          || dict->GetKey ("SMask") || expected <= 0)
+         throw;
+
+#ifdef PODOFO_1X
+      charbuff copy = obj->MustGetStream ().GetCopy (true);
+      QByteArray raw (copy.data (), copy.size ());
+#else
+      char *buff;
+      pdf_long len;
+
+      obj->GetStream ()->GetCopy (&buff, &len);
+      QByteArray raw (buff, len);
+      podofo_free (buff);
+#endif
+
+      // qUncompress() wants the size it comes to first, big-endian
+      QByteArray size (4, 0);
+
+      for (int i = 0; i < 4; i++)
+         size [i] = char ((expected >> (24 - 8 * i)) & 0xff);
+      QByteArray pixels = qUncompress (size + raw);
+
+      if (pixels.size () < expected)
+         throw;
+      return pixels;
+      }
+   }
+
+
 QImage Pdfio::apply_crop (int pagenum, const QImage &image) const
    {
    if (!_doc || image.isNull ())
@@ -1123,15 +1220,7 @@ bool Pdfio::extracted_size (int pagenum, QSize &size)
       get_image_details (dict, width, height, bpp);
 
       // this throws for a stream which getImage() would leave to poppler
-#ifdef PODOFO_1X
-      obj->MustGetStream ().GetCopy ();
-#else
-      char *buff;
-      pdf_long len;
-
-      obj->GetStream ()->GetFilteredCopy (&buff, &len);
-      podofo_free (buff);
-#endif
+      image_pixels (obj, dict, (width * bpp + 7) / 8 * height);
       size = QSize (width, height);
       return true;
       }
@@ -1340,21 +1429,6 @@ err_info *Pdfio::getPageTime (int pagenum, QDateTime &when)
    }
 
 
-/* the name an object holds, or empty if it is not a name */
-static QByteArray name_of (const PdfObject *obj)
-   {
-   if (!obj || !obj->IsName ())
-      return QByteArray ();
-#ifdef PODOFO_1X
-   std::string_view name = obj->GetName ().GetString ();
-
-   return QByteArray (name.data (), name.size ());
-#else
-   return QByteArray (obj->GetName ().GetName ().c_str ());
-#endif
-   }
-
-
 err_info *Pdfio::getPageJpeg (int pagenum, QByteArray &jpeg)
    {
    jpeg.clear ();
@@ -1368,19 +1442,7 @@ err_info *Pdfio::getPageJpeg (int pagenum, QByteArray &jpeg)
       if (!obj || !dict)
          return err_make (ERRFN, ERR_no_available_for_this_file_type);
 
-      // the one filter may also be given as a list of one
-      const PdfObject *filter = dict->GetKey ("Filter");
-
-      if (filter && filter->IsArray ())
-         {
-         const PdfArray &list = filter->GetArray ();
-#ifdef PODOFO_1X
-         filter = list.GetSize () == 1 ? &list [0] : nullptr;
-#else
-         filter = list.size () == 1 ? &list [0] : nullptr;
-#endif
-         }
-
+      const PdfObject *filter = single_filter (dict);
       const PdfObject *bits = dict->GetKey ("BitsPerComponent");
       QByteArray space = name_of (dict->GetKey ("ColorSpace"));
       int width, height, bpp;
@@ -1892,27 +1954,18 @@ err_info *Pdfio::getImage (QString fname, int pagenum, QImage &image, double xsc
 
          get_image_details (dict, width, height, bpp);
          // qDebug () << "image" << width << height << bpp;
-#ifdef PODOFO_1X
-         /* GetCopy() decodes the stream and throws for filters it cannot
-            handle, such as DCTDecode, which drops us into the poppler
-            fallback below */
-         charbuff copy = obj->MustGetStream ().GetCopy ();
-         char *buff = copy.data ();
-         long len = copy.size ();
-#else
-         char *buff;
-         pdf_long len;
-         obj->GetStream()->GetFilteredCopy (&buff, &len);
-#endif
-//          qDebug () << buff << len;
          int stride = (width * bpp + 7) / 8;
-//         qDebug () << "width" << width << "bpp" << bpp << "stride" << stride
-//                 << "expected" << stride * height << "got" << len;
+
+         /* this throws for filters which cannot be decoded here, such as
+            DCTDecode, which drops us into the poppler fallback below */
+         QByteArray pixels = image_pixels (obj, dict, stride * height);
+         int len = pixels.size ();
+
          if (len < stride * height)
             return err_make (ERRFN, ERR_pdf_decoder_returned_too_little_data_for_page_expected_got4,
                qPrintable (fname), pagenum + 1, stride * height, len);
-         Filepage::getImageFromLines (buff, width, height, bpp, stride,
-               image, true, false, bpp == 1);
+         Filepage::getImageFromLines (pixels.data (), width, height, bpp,
+               stride, image, true, false, bpp == 1);
 
          /* podofo extracts the raw embedded scan, which does not
             reflect the page's /Rotate attribute; apply it so the

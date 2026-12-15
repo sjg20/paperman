@@ -94,15 +94,15 @@ From PDF to .max
 
 Paperman keeps its own details in the PDFs it makes, so a PDF which
 Paperman made comes back with everything in the table. A page which is
-a JPEG picture comes back as exactly that JPEG, so a stack can go from
-``.max`` to PDF and back as often as needed without its pages losing
-anything more.
+a JPEG picture comes back as exactly that JPEG, and a black-and-white
+page as exactly the page it was, so a stack can go from ``.max`` to PDF
+and back as often as needed without its pages losing anything more.
 
-A page which is not just a JPEG picture is drawn as a picture:
+Other pages are drawn as pictures:
 
-- A page which is only a picture, such as a black-and-white scan, is
-  drawn at that picture's resolution, so that it comes out the size it
-  was scanned at.
+- A page which is only a picture, such as a scan made by another
+  program, is drawn at that picture's resolution, so that it comes out
+  the size it was scanned at.
 - Any other page, such as one with text and drawings, is drawn at 300
   dots per inch. Its text can still be read, but becomes part of the
   picture.
@@ -171,7 +171,7 @@ gives other times, but much the same differences between the two:
      - 20 to 30 ms each for a grey or colour page, which is drawn
    * - Showing a black-and-white page in full
      - under 1 ms
-     - about 120 ms
+     - about 3 ms
    * - Showing a grey or colour page in full
      - 10 to 20 ms
      - 15 to 25 ms
@@ -199,7 +199,7 @@ Changing type takes time too:
   and 20 ms for each black-and-white page. A Paperman server does the
   same the first time the mobile app shows a ``.max`` stack, and keeps
   the PDF for next time (see :doc:`app`).
-- Making a ``.max`` file from a PDF takes about 6 ms for each JPEG page.
-  A black-and-white page takes about 150 ms, since it is drawn as a
-  picture (see above), and mostly comes back as grey, taking ten times
-  the room it did.
+- Making a ``.max`` file from a PDF takes about 6 ms for each JPEG page
+  and 10 ms for each black-and-white page. A page which is drawn as a
+  picture (see above) takes longer: about 150 ms for a letter page at
+  300 dots per inch.
