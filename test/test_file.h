@@ -187,6 +187,10 @@ private slots:
    //! PDF pages render correctly after rotation, mono and colour
    void testPdfMonoRender();
 
+   //! a black-and-white page in a PDF is read as it is, not drawn, and so
+   //! comes back to a .max file as exactly the page it was
+   void testPdfMonoKept();
+
    // a page which draws a form, not an image, is rendered
    void testPdfFormPageRender();
 
