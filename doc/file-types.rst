@@ -2,8 +2,19 @@ File types
 ==========
 
 Paperman keeps each stack in one of three types of file: its own
-``.max`` file, a PDF or JPEG pictures. A stack changes from one type to
-another when it is:
+``.max`` file, a PDF or JPEG pictures.
+
+Which to use is up to you. A ``.max`` file is the faster of the two for
+Paperman: the small pictures of its pages show at once, and adding or
+removing a page is quick however large the stack (see
+:ref:`file-speed`). A PDF can be opened by any other program. Keeping
+stacks as ``.max`` files costs little when a PDF is only needed now and
+then, since Paperman makes one whenever it is wanted: **Copy as PDF**
+(Ctrl+C) puts a stack on the clipboard as a PDF, and **Email > as PDF**
+sends it as one (see :doc:`sharing`). New scans are kept as PDFs unless
+set otherwise (see :ref:`scan-pdf`).
+
+A stack changes from one type to another when it is:
 
 - copied with **Duplicate... > as Max**, **as PDF** or **as JPEG** (see
   :doc:`filing`), which leaves the original as it is
