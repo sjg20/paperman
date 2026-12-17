@@ -157,11 +157,22 @@ private slots:
    //! a rotated max page keeps its resolution
    void testTransformKeepsDpi();
 
-   //! cropPage cuts a max page down and undo brings back all of it
+   //! cropPage crops a max page and undo brings back all of it
    void testCropPageMax();
 
-   //! a crop removes the words read from the page, and undo returns them
+   //! a crop keeps the words read from the page, giving those on the
+   //! part shown, and words read from the part shown fit the whole page
    void testCropPageText();
+
+   //! a max page is kept whole when cropped, its crop a setting which is
+   //! no property to copy, and undo takes it away
+   void testCropKeepsPage();
+
+   //! a cropped page turned shows the same part, turned
+   void testCropTurn();
+
+   //! a cropped page copied is cropped once, and one moved keeps its crop
+   void testCropCopy();
 
    //! fitting a stack crops only the pages that need it, undoably
    void testCropPagesFit();

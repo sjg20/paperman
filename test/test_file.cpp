@@ -707,24 +707,233 @@ void TestFile::testCropPageText()
    Filemax max(tmp.path() + "/", "testfile.max", nullptr);
    QVERIFY(max.load() == nullptr);
 
-   OcrPage ocr, got;
+   QSize whole, trueSize;
+   int bpp, image_size, compressed;
+   QDateTime stamp;
 
-   ocr.size = QSize(100, 100);
-   ocr.words << OcrWord{QRect(0, 0, 8, 8), "invoice", 90, 0, 0};
+   QVERIFY(!max.getImageInfo(0, whole, trueSize, bpp, image_size,
+                             compressed, stamp));
+
+   // one word in the top-left quarter, and one outside it
+   OcrPage ocr, got;
+   QRect quarter = Imagetrim::areaToRect(whole, QRectF(0, 0, 0.5, 0.5));
+
+   ocr.size = whole;
+   ocr.words << OcrWord{QRect(10, 10, 80, 30), "invoice", 90, 0, 0}
+             << OcrWord{QRect(whole.width() - 100, whole.height() - 50,
+                              80, 30), "total", 90, 1, 0};
    QVERIFY(!max.putPageOcr(0, ocr));
-   QVERIFY(!max.getPageOcr(0, got));
-   QCOMPARE(got.words.size(), 1);
 
    QByteArray undo;
    QVERIFY(!max.cropPage(0, QRectF(0, 0, 0.5, 0.5), undo));
-   got = OcrPage();
    QVERIFY(!max.getPageOcr(0, got));
-   QVERIFY(got.isEmpty());
+   QCOMPARE(got.size, quarter.size());
+   QCOMPARE(got.words.size(), 1);
+   QCOMPARE(got.words[0].text, QString("invoice"));
+   QString text;
+   QVERIFY(!max.getPageText(0, text));
+   QCOMPARE(text, QString("invoice"));
+
+   // words read from the cropped page are kept for the whole page
+   OcrPage again;
+   again.size = quarter.size();
+   again.words << OcrWord{QRect(20, 20, 80, 30), "receipt", 90, 0, 0};
+   QVERIFY(!max.putPageOcr(0, again));
+   QVERIFY(!max.getPageOcr(0, got));
+   QCOMPARE(got, again);
 
    QVERIFY(!max.uncropPage(0, undo));
    QVERIFY(!max.getPageOcr(0, got));
+   QCOMPARE(got.size, whole);
    QCOMPARE(got.words.size(), 1);
-   QCOMPARE(got.words[0].text, QString("invoice"));
+   QCOMPARE(got.words[0].box, QRect(20, 20, 80, 30));
+
+   // undo brings back the words read before the crop, in full
+   QVERIFY(!max.putPageOcr(0, ocr));
+   QVERIFY(!max.cropPage(0, QRectF(0, 0, 0.5, 0.5), undo));
+   QVERIFY(!max.uncropPage(0, undo));
+   QVERIFY(!max.getPageOcr(0, got));
+   QCOMPARE(got, ocr);
+}
+
+void TestFile::testCropKeepsPage()
+{
+   QTemporaryDir tmp;
+   QVERIFY(tmp.isValid());
+   copyFixture("testfile.max", tmp.path());
+   QString fname = tmp.path() + "/testfile.max";
+   Filemax max(tmp.path() + "/", "testfile.max", nullptr);
+   QVERIFY(max.load() == nullptr);
+
+   QImage orig, image;
+   QSize whole, size, trueSize;
+   int bpp;
+   QRect rect;
+
+   QVERIFY(!max.getImage(0, false, orig, whole, trueSize, bpp, false));
+   QVERIFY(!max.getPageCrop(0, rect));
+   QVERIFY(rect.isNull());
+   qint64 bytes = QFileInfo(fname).size();
+
+   // the page shows exactly the part kept, without being encoded again
+   QByteArray undo, undo2;
+   QRectF area(0.25, 0.5, 0.5, 0.25);
+   QRect first = Imagetrim::areaToRect(whole, area);
+
+   QVERIFY(!max.cropPage(0, area, undo));
+   QVERIFY(!max.getPageCrop(0, rect));
+   QCOMPARE(rect, first);
+   QVERIFY(!max.getImage(0, false, image, size, trueSize, bpp, false));
+   QCOMPARE(size, first.size());
+   QCOMPARE(image.convertToFormat(orig.format()), orig.copy(first));
+
+   // and the file keeps only a few more bytes, not another image
+   QVERIFY(QFileInfo(fname).size() < bytes + 4096);
+
+   // cropping again crops what is shown
+   QVERIFY(!max.cropPage(0, QRectF(0, 0, 0.5, 0.5), undo2));
+   QVERIFY(!max.getPageCrop(0, rect));
+   QCOMPARE(rect.topLeft(), first.topLeft());
+   QCOMPARE(rect.size(), Imagetrim::areaToRect(first.size(),
+                                               QRectF(0, 0, 0.5, 0.5)).size());
+   QVERIFY(!max.getImage(0, false, image, size, trueSize, bpp, false));
+   QCOMPARE(image.convertToFormat(orig.format()), orig.copy(rect));
+
+   // the preview is cropped too
+   QSize preview;
+   QImage small;
+   QVERIFY(!max.getPreviewInfo(0, preview, bpp));
+   QVERIFY(!max.getPreviewImage(0, small, false));
+   QCOMPARE(small.size(), preview);
+   QVERIFY(preview.width() < whole.width() / 8);
+
+   // the crop is no property to copy, and stays when they are changed
+   QMap<QString, QString> props;
+   QVERIFY(!max.getPageProps(0, props));
+   QVERIFY(!props.contains("crop"));
+   props.insert("note", "kept");
+   props.insert("crop", "0,0,5,5");
+   QVERIFY(!max.putPageProps(0, props));
+   QVERIFY(!max.getPageProps(0, props));
+   QCOMPARE(props, (QMap<QString, QString> {{"note", "kept"}}));
+   QRect still;
+   QVERIFY(!max.getPageCrop(0, still));
+   QCOMPARE(still, rect);
+
+   // each crop is undone in turn, back to the whole page
+   QVERIFY(!max.uncropPage(0, undo2));
+   QVERIFY(!max.getPageCrop(0, rect));
+   QCOMPARE(rect, first);
+   QVERIFY(!max.uncropPage(0, undo));
+   QVERIFY(!max.getPageCrop(0, rect));
+   QVERIFY(rect.isNull());
+   QVERIFY(!max.getImage(0, false, image, size, trueSize, bpp, false));
+   QCOMPARE(image, orig);
+
+   // which is how it is when the file is read again
+   Filemax again(tmp.path() + "/", "testfile.max", nullptr);
+   QVERIFY(again.load() == nullptr);
+   QVERIFY(!again.getImage(0, false, image, size, trueSize, bpp, false));
+   QCOMPARE(image, orig);
+   QVERIFY(!again.getPageProps(0, props));
+   QCOMPARE(props.value("note"), QString("kept"));
+
+   // each kind of page in the stack is cropped exactly
+   QSet<int> depths;
+
+   for (int i = 0; i < again.pagecount(); i++) {
+      QVERIFY(!again.getImage(i, false, orig, whole, trueSize, bpp, false));
+      orig = orig.copy(QRect(QPoint(0, 0), whole));
+      depths << bpp;
+      QVERIFY(!again.cropPage(i, QRectF(0.3, 0.1, 0.4, 0.6), undo));
+      QVERIFY(!again.getPageCrop(i, rect));
+      QVERIFY(!again.getImage(i, false, image, size, trueSize, bpp, false));
+      QCOMPARE(size, rect.size());
+      QCOMPARE(trueSize, rect.size());
+      QCOMPARE(image.size(), rect.size());
+      QCOMPARE(image.convertToFormat(QImage::Format_RGB32),
+               orig.copy(rect).convertToFormat(QImage::Format_RGB32));
+   }
+   QVERIFY(depths.contains(1) && depths.contains(24));
+}
+
+void TestFile::testCropTurn()
+{
+   QTemporaryDir tmp;
+   QVERIFY(tmp.isValid());
+   copyFixture("testfile.max", tmp.path());
+   Filemax max(tmp.path() + "/", "testfile.max", nullptr);
+   QVERIFY(max.load() == nullptr);
+
+   QImage orig, shown, image;
+   QSize whole, size, trueSize;
+   int bpp;
+   QByteArray undo;
+   QRect rect;
+
+   QVERIFY(!max.getImage(0, false, orig, whole, trueSize, bpp, false));
+   QVERIFY(!max.cropPage(0, QRectF(0.1, 0.2, 0.5, 0.3), undo));
+   QVERIFY(!max.getImage(0, false, shown, size, trueSize, bpp, false));
+
+   // turned, the page shows the same part, turned
+   QVERIFY(!max.transformPage(0, File::Transform_rotate90));
+   QVERIFY(!max.getImage(0, false, image, size, trueSize, bpp, false));
+   QCOMPARE(size, shown.size().transposed());
+   QVERIFY(nearlySame(image, File::transformImage(shown,
+                                                  File::Transform_rotate90)));
+   QVERIFY(!max.getPageCrop(0, rect));
+   QCOMPARE(rect.size(), shown.size().transposed());
+
+   // and turned back, it is where it was
+   QVERIFY(!max.transformPage(0, File::Transform_rotate270));
+   QVERIFY(!max.getPageCrop(0, rect));
+   QCOMPARE(rect, Imagetrim::areaToRect(whole, QRectF(0.1, 0.2, 0.5, 0.3)));
+}
+
+void TestFile::testCropCopy()
+{
+   QTemporaryDir tmp;
+   QVERIFY(tmp.isValid());
+   QString dir = tmp.path() + "/";
+   copyFixture("testfile.max", tmp.path());
+   Filemax max(dir, "testfile.max", nullptr);
+   QVERIFY(max.load() == nullptr);
+
+   QImage shown, image;
+   QSize size, trueSize;
+   int bpp;
+   QByteArray undo;
+   QRect rect, crop;
+
+   QVERIFY(!max.cropPage(0, QRectF(0.25, 0.25, 0.5, 0.5), undo));
+   QVERIFY(!max.getPageCrop(0, crop));
+   QVERIFY(!max.getImage(0, false, shown, size, trueSize, bpp, false));
+
+   // a page drawn into another file is cropped once, not again
+   std::unique_ptr<File> copy(File::createFile(dir, "copy.max", nullptr,
+                                               File::Type_max));
+   QVERIFY(copy);
+   QVERIFY(!copy->create());
+   Operation op("Copy", 0, 0);
+   QVERIFY(!max.copyTo(copy.get(), 3, op, false, 0, 0));
+   QVERIFY(!copy->load());
+   QVERIFY(!copy->getImage(0, false, image, size, trueSize, bpp, false));
+   QCOMPARE(size, shown.size());
+   QVERIFY(!copy->getPageCrop(0, rect));
+   QVERIFY(rect.isNull());
+
+   // a page moved as it is keeps its whole image and its crop
+   std::unique_ptr<File> moved(File::createFile(dir, "moved.max", nullptr,
+                                                File::Type_max));
+   QVERIFY(moved);
+   QVERIFY(!moved->create());
+   QVERIFY(!max.unstackPages(0, 1, false, moved.get()));
+   QVERIFY(!moved->flush());
+   QVERIFY(!moved->load());
+   QVERIFY(!moved->getPageCrop(0, rect));
+   QCOMPARE(rect, crop);
+   QVERIFY(!moved->getImage(0, false, image, size, trueSize, bpp, false));
+   QCOMPARE(image, shown);
 }
 
 void TestFile::testCropPagesFit()
