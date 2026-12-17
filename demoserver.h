@@ -25,12 +25,11 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 
 #include <QElapsedTimer>
 #include <QHash>
-#include <QList>
 #include <QString>
 #include <QStringList>
-#include <QTcpServer>
 
-class QTcpSocket;
+#include "frontserver.h"
+
 class QTimer;
 class SearchServer;
 
@@ -50,17 +49,14 @@ class SearchServer;
     session ends a day after it started, so that one kept in use by a
     script does not go on for ever.
 
-    Each connection is looked at before it is handed on: the request's
-    headers are peeked at, without being read, to find its token, then
-    the connection goes to that session's server, which reads the request
-    as if it had accepted the connection itself. Logging in, the status
-    and a request without a valid token are answered here, and their
-    connections closed.
+    Each request goes, by its token, to that session's server (see
+    FrontServer). Logging in, the status and a request without a valid
+    token are answered here, and their connections closed.
 
     It listens only on the loopback address, as it is meant to sit behind
     a web server which gives it HTTPS and limits how much each client
     sends. It needs Unix, for peeking at a connection */
-class DemoServer : public QTcpServer
+class DemoServer : public FrontServer
    {
    Q_OBJECT
 
@@ -111,16 +107,9 @@ public:
    void reap ();
 
 protected:
-   void incomingConnection (qintptr socketDescriptor) override;
+   void dispatch (qintptr fd, const QByteArray &header) override;
 
 private:
-   //! a connection whose request has not yet come in full
-   struct Pending
-      {
-      qintptr fd;
-      QElapsedTimer age;
-      };
-
    struct Session
       {
       QStringList tokens;       //!< those it was given, the newest last
@@ -129,15 +118,6 @@ private:
       SearchServer *server = nullptr;  //!< serves the copy
       QElapsedTimer age;        //!< since it started
       };
-
-   //! look at each pending connection, handing on those with a request
-   void poll ();
-
-   /** Act on a connection whose request headers have come in
-
-      \param fd      the connection
-      \param header  its request line and headers, still unread */
-   void dispatch (qintptr fd, const QByteArray &header);
 
    //! answer a login on @p fd, starting a session
    void login (qintptr fd);
@@ -155,22 +135,14 @@ private:
    //! end the session with @p key, deleting its copy
    void endSession (const QString &key);
 
-   //! answer on @p fd and close it, the connection not having been read
-   void reply (qintptr fd, int code, const QByteArray &body);
-
-   //! answer on a socket and close it
-   static void reply (QTcpSocket *sock, int code, const QByteArray &body);
-
    QString _template;           //!< see the constructor
    QString _sessionDir;
    QString _password;
    quint16 _port;
    Limits _limits;
    SearchServer *_status;       //!< serves the template, for the status
-   QList<Pending> _pending;
    //! by key, which comes from the name and password
    QHash<QString, Session> _sessions;
    QHash<QString, QString> _tokens;    //!< the key of each token's session
-   QTimer *_poll;
    QTimer *_reap;
    };
