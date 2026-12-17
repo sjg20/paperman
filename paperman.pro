@@ -360,6 +360,16 @@ test {
    # only the tests use this; it also makes a console program on Windows,
    # which opens a console window beside paperman's own
    QT += testlib
+
+   # a customer's papers kept encrypted by the server: Linux only, as it
+   # needs FUSE, and libsodium for the keys
+   linux {
+      DEFINES += HAVE_VAULT
+      CONFIG += link_pkgconfig
+      PKGCONFIG += libsodium
+      SOURCES += keywrap.cpp vault.cpp test/test_vault.cpp
+      HEADERS += keywrap.h vault.h test/test_vault.h
+   }
    SOURCES += test/test_utils.cpp \
       test/test_imagetrim.cpp \
       test/test_pagecover.cpp \
