@@ -35,6 +35,10 @@ private slots:
    //! recovery codes are read back however they are typed
    void testRecoveryCode ();
 
+   //! logins carry a wrapped key, and stores sharing a file follow one
+   //! another
+   void testTokenStoreShared ();
+
    //! an encrypted folder is made, unlocked and locked again, and holds
    //! nothing readable while locked
    void testVaultLockUnlock ();
