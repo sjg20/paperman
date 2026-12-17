@@ -63,6 +63,23 @@ Connecting to the Server
 5. Browse repositories and directories, search for documents, or tap a
    file to view it as PDF
 
+Joining a server which keeps your papers encrypted
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A server which keeps each customer's papers encrypted (see
+:doc:`server`) is joined with an invite code rather than a password:
+enter the server URL and your username, tap **I have an invite code**,
+and enter the code with a password of your choosing, twice. If you are
+the first to join, the app then shows your recovery code, once: copy it
+somewhere safe, such as a password manager, and tick the box to say so.
+The app then connects, and keeps the password for next time.
+
+If you forget your password, tap **Forgot your password?** and enter the
+recovery code with a new password. No one else can reset it. See
+`Joining a server which keeps your papers encrypted
+<network.html#joining-a-server-which-keeps-your-papers-encrypted>`_ for
+more.
+
 Demo Mode
 ---------
 
