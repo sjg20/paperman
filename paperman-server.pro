@@ -37,6 +37,7 @@ HEADERS += builddate.h \
     desklayout.h \
     searchserver.h \
     demoserver.h \
+    frontserver.h \
     serverlog.h \
     tokenstore.h \
     reporeader.h \
@@ -69,6 +70,7 @@ HEADERS += builddate.h \
 
 SOURCES += searchserver.cpp \
     demoserver.cpp \
+    frontserver.cpp \
     backend.cpp \
     desklayout.cpp \
     localbackend.cpp \

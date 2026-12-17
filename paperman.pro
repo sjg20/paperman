@@ -406,6 +406,7 @@ test {
       desklayout.cpp \
       searchserver.cpp \
       demoserver.cpp \
+      frontserver.cpp \
       serverlog.cpp \
       tokenstore.cpp \
       reporeader.cpp \
@@ -460,6 +461,7 @@ test {
       desklayout.h \
       searchserver.h \
       demoserver.h \
+      frontserver.h \
       serverlog.h \
       tokenstore.h \
       reporeader.h \
