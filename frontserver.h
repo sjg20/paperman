@@ -39,9 +39,10 @@ public:
       QByteArray method;
       QByteArray path;     //!< without the query
       QByteArray token;    //!< from "Authorization: Bearer", or empty
+      bool gzip = false;   //!< "Accept-Encoding" takes gzip
       };
 
-   //! pick out the method, path and token from a request's headers
+   //! pick out where a request goes, from its headers
    static Request parse (const QByteArray &header);
 
    //! a reply's body which says that something went wrong
@@ -65,6 +66,10 @@ protected:
    //! answer on @p fd and close it, the connection not having been read
    void reply (qintptr fd, int code, const QByteArray &body);
 
+   /** Send @p response, a whole HTTP response, on @p fd and close it, the
+       connection not having been read */
+   void send (qintptr fd, const QByteArray &response);
+
    //! answer on a socket and close it
    static void reply (QTcpSocket *sock, int code, const QByteArray &body);
 
@@ -78,6 +83,9 @@ private:
 
    //! look at each pending connection, handing on those with a request
    void poll ();
+
+   //! a socket on @p fd, ready for a reply, or nullptr if it is gone
+   QTcpSocket *take (qintptr fd);
 
    QList<Pending> _pending;
    QTimer *_poll;

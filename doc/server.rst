@@ -297,8 +297,14 @@ your password", not "we cannot read your files".
 
 Like a demo, it listens on the loopback address only: put it behind a
 web server with HTTPS (see :doc:`deployment`), and run each customer's
-server as a user of its own. It needs Linux, and does not yet serve the
-desktop built for a browser (``--web``).
+server as a user of its own. It needs Linux.
+
+With ``--web <dir>`` as well, it serves the desktop built for a browser
+(see `Serving the Desktop to a Browser`_), so that the customer can use
+their papers from a browser too. The page holds nothing of the papers, so
+it is served while they are locked, and loading it does not unlock them;
+logging in on it does, as from any other desktop. In a browser, the
+recovery code's *Save to a file...* button downloads it.
 
 Connecting Clients
 ------------------

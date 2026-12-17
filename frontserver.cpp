@@ -58,14 +58,16 @@ FrontServer::Request FrontServer::parse (const QByteArray &header)
       {
       int colon = line.indexOf (':');
 
-      if (colon > 0 && line.left (colon).trimmed ().toLower ()
-                          == "authorization")
-         {
-         QByteArray value = line.mid (colon + 1).trimmed ();
+      if (colon <= 0)
+         continue;
 
-         if (value.toLower ().startsWith ("bearer "))
-            req.token = value.mid (7).trimmed ();
-         }
+      QByteArray name = line.left (colon).trimmed ().toLower ();
+      QByteArray value = line.mid (colon + 1).trimmed ();
+
+      if (name == "authorization" && value.toLower ().startsWith ("bearer "))
+         req.token = value.mid (7).trimmed ();
+      else if (name == "accept-encoding")
+         req.gzip = value.toLower ().contains ("gzip");
       }
    return req;
    }
@@ -190,19 +192,40 @@ void FrontServer::readJson (qintptr fd,
 
 void FrontServer::reply (qintptr fd, int code, const QByteArray &body)
    {
+   QTcpSocket *sock = take (fd);
+
+   if (sock)
+      reply (sock, code, body);
+   }
+
+
+void FrontServer::send (qintptr fd, const QByteArray &response)
+   {
+   QTcpSocket *sock = take (fd);
+
+   if (sock)
+      {
+      sock->write (response);
+      sock->disconnectFromHost ();
+      }
+   }
+
+
+QTcpSocket *FrontServer::take (qintptr fd)
+   {
    QTcpSocket *sock = new QTcpSocket (this);
 
    if (!sock->setSocketDescriptor (fd))
       {
       delete sock;
-      return;
+      return nullptr;
       }
 
    /* read what has come of the request, so that closing the connection
       does not reset it before the reply is read */
    sock->readAll ();
    connect (sock, &QTcpSocket::disconnected, sock, &QObject::deleteLater);
-   reply (sock, code, body);
+   return sock;
    }
 
 

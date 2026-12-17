@@ -36,17 +36,18 @@ class SearchServer;
     The key is never stored except wrapped, so the folder at rest gives
     nothing away, to whoever runs the server or anyone else.
 
-    While locked it answers logins and the status itself. Logging in, or
-    any request with the token of a saved login, unwraps the key, unlocks
-    the papers and starts a SearchServer over them, which is handed each
-    request with a token from then on (see FrontServer). So a desktop or
-    phone which has logged in once carries on as before after a restart,
-    with no password asked for. Once nothing has been asked for a while
-    (the event streams aside) the SearchServer is stopped and the papers
-    locked again. An event stream which comes while they are locked is
-    held open, quietly, without unlocking them, so that a desktop left
-    open does not keep them unlocked; it is closed when they are unlocked,
-    so that the client joins the server's own.
+    While locked it answers logins and the status itself, and serves the
+    desktop built for a browser if given one. Logging in, or any request
+    with the token of a saved login, unwraps the key, unlocks the papers
+    and starts a SearchServer over them, which is handed each request with
+    a token from then on (see FrontServer). So a desktop or phone which
+    has logged in once carries on as before after a restart, with no
+    password asked for. Once nothing has been asked for a while (the event
+    streams aside) the SearchServer is stopped and the papers locked
+    again. An event stream which comes while they are locked is held open,
+    quietly, without unlocking them, so that a desktop left open does not
+    keep them unlocked; it is closed when they are unlocked, so that the
+    client joins the server's own.
 
     A customer starts with an invite code, made by 'paperman-server
     useradd --vault', and chooses a password with it. The first to do so
@@ -67,6 +68,7 @@ public:
       bool textIndex = false;          //!< see SearchServer::setTextIndex()
       int readWorkers = 0;             //!< see SearchServer::setReadPages()
       qint64 lockMs = 60 * 60000;      //!< quiet time before locking
+      QString webDir;                  //!< see SearchServer::setWebDir()
       };
 
    /** Prepare a server for the customer whose things are in @p dir

@@ -72,6 +72,13 @@ private slots:
    //! someone invited later joins only while the papers are unlocked
    void testServerSecondUser ();
 
+   //! the desktop built for a browser is served while the papers are
+   //! locked, without unlocking them, and nothing else is
+   void testServerWeb ();
+
+   //! a request's headers give its method, path, token and encoding
+   void testFrontParse ();
+
 private:
    //! a request to the server, returning the whole response
    QByteArray request (const QByteArray &method, const QString &path,
