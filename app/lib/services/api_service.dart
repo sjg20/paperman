@@ -154,6 +154,78 @@ class ApiService {
     }
   }
 
+  /// Join a server which keeps the papers encrypted, for [user] with the
+  /// invite code [code], choosing [password].  Keeps the login, and the
+  /// name and password for logging in again.  Returns the recovery code
+  /// if the server made one, as it does for the first to join; it is
+  /// never given again, so it must be shown.
+  Future<String?> acceptInvite(
+    String user,
+    String code,
+    String password,
+  ) async {
+    final reply = await _postLogin('/v1/auth/invite', {
+      'user': user,
+      'invite': code,
+      'password': password,
+    });
+    _username = user;
+    _password = password;
+    final recovery = reply['recoveryCode'];
+    return recovery is String && recovery.isNotEmpty ? recovery : null;
+  }
+
+  /// Set a new [password] for [user] with the recovery [code], on a server
+  /// which keeps the papers encrypted, keeping the login, and the name and
+  /// password for logging in again
+  Future<void> recover(String user, String code, String password) async {
+    await _postLogin('/v1/auth/recover', {
+      'user': user,
+      'recoveryCode': code,
+      'password': password,
+    });
+    _username = user;
+    _password = password;
+  }
+
+  /// Post [body] to [path], which logs in, keeping the token it gives;
+  /// returns the reply, or throws an ApiException with the server's words
+  Future<Map<String, dynamic>> _postLogin(
+    String path,
+    Map<String, String> body,
+  ) async {
+    final response = await createClient().post(
+      Uri.parse('$_baseUrl$path'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      },
+      body: jsonEncode(body),
+    );
+    Map<String, dynamic> reply = {};
+    try {
+      reply = jsonDecode(response.body) as Map<String, dynamic>;
+    } catch (_) {}
+    if (response.statusCode == 404) {
+      throw ApiException(
+        404,
+        'This server does not take invite or recovery codes',
+      );
+    }
+    if (response.statusCode != 200) {
+      throw ApiException(
+        response.statusCode,
+        reply['error'] as String? ?? 'Request failed',
+      );
+    }
+    final token = reply['token'];
+    if (token is! String || token.isEmpty) {
+      throw ApiException(response.statusCode, 'The server gave no login');
+    }
+    _token = token;
+    return reply;
+  }
+
   String? get _basicAuth {
     if (_username != null && _username!.isNotEmpty) {
       final credentials = base64Encode(

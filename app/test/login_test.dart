@@ -77,6 +77,91 @@ void main() {
     });
   });
 
+  group('joining a server which keeps the papers encrypted', () {
+    late HttpServer server;
+
+    setUp(() async {
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen((req) async {
+        final body = req.method == 'POST'
+            ? jsonDecode(await utf8.decodeStream(req)) as Map
+            : {};
+        final auth = req.headers.value('authorization') ?? '';
+        if (req.uri.path == '/v1/auth/invite') {
+          final ok = body['invite'] == 'K9FW-H7VZ-279P';
+          req.response.statusCode = ok ? 200 : 401;
+          req.response.write(jsonEncode(ok
+              ? {'token': 'inv', 'recoveryCode': 'AZBE-MY9M'}
+              : {'success': false, 'error': 'That name and invite code '
+                  'do not match'}));
+        } else if (req.uri.path == '/v1/auth/recover') {
+          req.response.write(jsonEncode({'token': 'rec'}));
+        } else if (req.uri.path == '/repos' &&
+            (auth == 'Bearer inv' || auth == 'Bearer rec')) {
+          req.response.write(jsonEncode({'repositories': []}));
+        } else {
+          req.response.statusCode = 404;
+          req.response.write('{"success":false}');
+        }
+        await req.response.close();
+      });
+    });
+
+    tearDown(() => server.close(force: true));
+
+    test('an invite code gives a login and the recovery code', () {
+      return HttpOverrides.runWithHttpOverrides(() async {
+        final api = ApiService(baseUrl: 'http://127.0.0.1:${server.port}');
+        final code =
+            await api.acceptInvite('alice', 'K9FW-H7VZ-279P', 'a password');
+        expect(code, 'AZBE-MY9M');
+        expect(api.authHeader, 'Bearer inv');
+        expect(api.username, 'alice');
+        expect(api.password, 'a password');
+        await api.getRepos();
+      }, RealHttp());
+    });
+
+    test('a wrong invite code gives the server\'s words', () {
+      return HttpOverrides.runWithHttpOverrides(() async {
+        final api = ApiService(baseUrl: 'http://127.0.0.1:${server.port}');
+        await expectLater(
+          api.acceptInvite('alice', 'AAAA-AAAA-AAAA', 'a password'),
+          throwsA(isA<ApiException>().having((e) => e.message, 'message',
+              'That name and invite code do not match')),
+        );
+        expect(api.authHeader, isNull);
+      }, RealHttp());
+    });
+
+    test('the recovery code gives a login, and no code again', () {
+      return HttpOverrides.runWithHttpOverrides(() async {
+        final api = ApiService(baseUrl: 'http://127.0.0.1:${server.port}');
+        await api.recover('alice', 'AZBE-MY9M', 'new password');
+        expect(api.authHeader, 'Bearer rec');
+        expect(api.password, 'new password');
+      }, RealHttp());
+    });
+
+    test('a server without invites says so', () {
+      return HttpOverrides.runWithHttpOverrides(() async {
+        final api = ApiService(baseUrl: 'http://127.0.0.1:${server.port}');
+        await server.close(force: true);
+        server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        server.listen((req) async {
+          req.response.statusCode = 404;
+          await req.response.close();
+        });
+        api.updateConfig(baseUrl: 'http://127.0.0.1:${server.port}');
+        await expectLater(
+          api.acceptInvite('alice', 'K9FW-H7VZ-279P', 'a password'),
+          throwsA(isA<ApiException>()
+              .having((e) => e.statusCode, 'status', 404)),
+        );
+      }, RealHttp());
+    });
+  });
+
   group('connecting to a server which does not answer', () {
     late HttpServer server;
 

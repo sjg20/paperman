@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../services/api_service.dart' show ApiException, ApiService;
 import '../services/credential_store.dart';
+import '../widgets/code_dialogs.dart';
 import 'browse_screen.dart';
 
 class ConnectionScreen extends StatefulWidget {
@@ -69,12 +70,15 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
     );
   }
 
-  Future<void> _connect() async {
+  /// Tidy the URLs typed and give them, with the name and password, to
+  /// the API.  Returns the server URL and the local one to save, or null
+  /// if none was given, saying so
+  (String, String)? _configure() {
     var url = _urlController.text.trim();
     var localUrl = _localUrlController.text.trim();
     if (url.isEmpty && localUrl.isEmpty) {
       setState(() => _error = 'Please enter a server URL or local URL');
-      return;
+      return null;
     }
     if (url.isNotEmpty &&
         !url.startsWith('http://') &&
@@ -95,6 +99,22 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
       url = localUrl;
     }
 
+    final user = _userController.text.trim();
+    final pass = _passController.text;
+    context.read<ApiService>().updateConfig(
+      baseUrl: url,
+      localBaseUrl: localUrl.isEmpty ? null : localUrl,
+      username: user.isEmpty ? null : user,
+      password: pass.isEmpty ? null : pass,
+    );
+    return (url, localUrl);
+  }
+
+  Future<void> _connect() async {
+    final urls = _configure();
+    if (urls == null) return;
+    final (url, localUrl) = urls;
+
     final attempt = ++_attempt;
     setState(() {
       _connecting = true;
@@ -104,12 +124,6 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
     final api = context.read<ApiService>();
     final user = _userController.text.trim();
     final pass = _passController.text;
-    api.updateConfig(
-      baseUrl: url,
-      localBaseUrl: localUrl.isEmpty ? null : localUrl,
-      username: user.isEmpty ? null : user,
-      password: pass.isEmpty ? null : pass,
-    );
 
     try {
       await api.tryLocalUrl();
@@ -136,6 +150,63 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
         _error = message;
       });
     }
+  }
+
+  /// Join a server which keeps the papers encrypted, with an invite code
+  /// ([invite]) or the recovery code, choosing a password, then connect.
+  /// The first to join is shown the recovery code, once
+  Future<void> _joinWithCode({required bool invite}) async {
+    if (_userController.text.trim().isEmpty) {
+      setState(() => _error = 'Please enter your username');
+      return;
+    }
+    if (_configure() == null) return;
+
+    final login = await showDialog<CodeLogin>(
+      context: context,
+      builder: (_) => CodeLoginDialog(invite: invite),
+    );
+    if (login == null || !mounted) return;
+
+    final attempt = ++_attempt;
+    setState(() {
+      _connecting = true;
+      _error = null;
+    });
+
+    final api = context.read<ApiService>();
+    final user = _userController.text.trim();
+    String? recovery;
+    try {
+      await api.tryLocalUrl();
+      if (attempt != _attempt) return;
+      if (invite) {
+        recovery = await api.acceptInvite(user, login.code, login.password);
+      } else {
+        await api.recover(user, login.code, login.password);
+      }
+    } catch (e) {
+      if (attempt != _attempt || !mounted) return;
+      setState(() {
+        _connecting = false;
+        _error = e is ApiException ? e.message : '$e';
+      });
+      return;
+    }
+    if (attempt != _attempt || !mounted) return;
+
+    // the password is kept, as for any login, so the app logs in by itself
+    _passController.text = login.password;
+    await CredentialStore().writePassword(login.password);
+    if (recovery != null && mounted) {
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => RecoveryCodeDialog(code: recovery!),
+      );
+    }
+    if (!mounted || attempt != _attempt) return;
+    await _connect();
   }
 
   /// Give up connecting, leaving the details to be changed
@@ -239,7 +310,27 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
                 padding: const EdgeInsets.symmetric(vertical: 16),
               ),
             ),
-            const SizedBox(height: 12),
+            // a server which keeps the papers encrypted is joined with an
+            // invite code, and a forgotten password reset with the
+            // recovery code
+            Wrap(
+              alignment: WrapAlignment.center,
+              children: [
+                TextButton(
+                  key: const Key('invite'),
+                  onPressed:
+                      _connecting ? null : () => _joinWithCode(invite: true),
+                  child: const Text('I have an invite code'),
+                ),
+                TextButton(
+                  key: const Key('forgot'),
+                  onPressed:
+                      _connecting ? null : () => _joinWithCode(invite: false),
+                  child: const Text('Forgot your password?'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
             // while connecting, the demo gives way to a way out
             OutlinedButton.icon(
               onPressed: _connecting ? _cancel : _connectDemo,
