@@ -515,16 +515,15 @@ int main(int argc, char *argv[])
         VaultServer::Options opts;
         QString error;
 
-        if (!repositoryPaths.isEmpty() || !dataDir.isEmpty()
-            || !webDir.isEmpty()) {
+        if (!repositoryPaths.isEmpty() || !dataDir.isEmpty()) {
             std::cerr << "Error: --vault keeps the repositories and the "
-                         "server's files in its folder, and cannot serve "
-                         "the web build yet" << std::endl;
+                         "server's files in its folder" << std::endl;
             return 1;
         }
         opts.textIndex = textIndex;
         opts.readWorkers = readWorkers;
         opts.lockMs = lockMs;
+        opts.webDir = webDir;
 
         VaultServer vault(s_vaultDir, port);
 

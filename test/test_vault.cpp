@@ -15,6 +15,7 @@ License: GPL-2
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include "frontserver.h"
 #include "keywrap.h"
 #include "tokenstore.h"
 #include "userstore.h"
@@ -753,4 +754,93 @@ void TestVault::testServerSecondUser ()
    QCOMPARE (codeOf (his), 200);
    QCOMPARE (his.mid (his.indexOf ("\r\n\r\n")),
              mine.mid (mine.indexOf ("\r\n\r\n")));
+   }
+
+
+//! write @p data to @p fname
+static bool writeFile (const QString &fname, const QByteArray &data)
+   {
+   QFile file (fname);
+
+   return file.open (QIODevice::WriteOnly) && file.write (data) == data.size ();
+   }
+
+
+void TestVault::testServerWeb ()
+   {
+   NEED_VAULT ();
+   QTemporaryDir tmp;
+   QString dir = tmp.path () + "/alice";
+   QString web = tmp.path () + "/web";
+   QJsonObject login = startWithAlice (dir);
+   auto end = qScopeGuard ([this] { delete _server; _server = nullptr; });
+   QString token = login.value ("token").toString ();
+   const QByteArray page = "<html>the desktop</html>";
+
+   QVERIFY (QDir ().mkpath (web));
+   QVERIFY (writeFile (web + "/paperman.html", page));
+   QVERIFY (writeFile (web + "/.hidden", "not for anyone"));
+
+   // with no web build, the page is not served
+   _server->lock ();
+   QCOMPARE (codeOf (request ("GET", "/app/")), 401);
+   QVERIFY (!bodyOf (request ("GET", "/v1/status")).value ("features")
+             .toArray ().contains ("web"));
+
+   VaultServer::Options opts;
+
+   opts.webDir = web;
+   _server->setOptions (opts);
+
+   // it is there while locked, and loading it does not unlock anything
+   QJsonObject status = bodyOf (request ("GET", "/v1/status"));
+   QVERIFY (status.value ("features").toArray ().contains ("web"));
+   QVERIFY (status.value ("locked").toBool ());
+
+   QByteArray resp = request ("GET", "/app/");
+   QCOMPARE (codeOf (resp), 200);
+   QVERIFY (resp.contains ("Content-Type: text/html"));
+   QVERIFY (resp.contains ("Cross-Origin-Embedder-Policy: require-corp"));
+   QVERIFY (resp.endsWith (page));
+   QVERIFY (!_server->isUnlocked ());
+
+   QCOMPARE (codeOf (request ("GET", "/app")), 301);
+   QCOMPARE (codeOf (request ("GET", "/app/.hidden")), 404);
+   QCOMPARE (codeOf (request ("GET", "/app/missing.js")), 404);
+   QCOMPARE (codeOf (request ("GET", "/app/..%2Fusers.json")), 404);
+
+   // only the page is public: the papers still need a login
+   QCOMPARE (codeOf (request ("GET", "/repos")), 401);
+   QVERIFY (!_server->isUnlocked ());
+
+   // unlocked, the page is still there, and so is the feature
+   QCOMPARE (codeOf (request ("GET", "/repos", token)), 200);
+   QVERIFY (_server->isUnlocked ());
+   QVERIFY (bodyOf (request ("GET", "/v1/status")).value ("features")
+            .toArray ().contains ("web"));
+   QVERIFY (request ("GET", "/app/paperman.html", token).endsWith (page));
+   }
+
+
+void TestVault::testFrontParse ()
+   {
+   FrontServer::Request req = FrontServer::parse (
+      "GET /app/paperman.js?v=2 HTTP/1.1\r\n"
+      "Host: localhost\r\n"
+      "accept-encoding: br, GZIP\r\n"
+      "Authorization: Bearer abc123\r\n");
+
+   QCOMPARE (req.method, QByteArray ("GET"));
+   QCOMPARE (req.path, QByteArray ("/app/paperman.js"));
+   QCOMPARE (req.token, QByteArray ("abc123"));
+   QVERIFY (req.gzip);
+
+   req = FrontServer::parse ("POST /v1/auth/login HTTP/1.1\r\n"
+                             "Accept-Encoding: identity\r\n"
+                             "Authorization: Basic abc\r\n"
+                             "Broken line\r\n");
+   QCOMPARE (req.method, QByteArray ("POST"));
+   QCOMPARE (req.path, QByteArray ("/v1/auth/login"));
+   QVERIFY (req.token.isEmpty ());
+   QVERIFY (!req.gzip);
    }

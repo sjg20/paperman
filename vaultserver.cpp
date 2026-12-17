@@ -140,6 +140,13 @@ void VaultServer::dispatch (qintptr fd, const QByteArray &header)
    else if (req.path == "/v1/status")
       reply (fd, 200, QJsonDocument (status ())
                          .toJson (QJsonDocument::Compact));
+   else if (!_opts.webDir.isEmpty () && req.method == "GET"
+            && (req.path == "/app" || req.path.startsWith ("/app/")))
+      /* the desktop built for a browser holds nothing of the papers, and
+         must load before anyone can log in, so it is served while locked */
+      send (fd, SearchServer::webReply (_opts.webDir,
+                                        QString::fromUtf8 (req.path),
+                                        req.gzip));
    else if (req.path == "/" || req.path == "/status")
       reply (fd, 200, QString ("{\"status\":\"running\",\"version\":\"%1\"}")
                          .arg (CONFIG_version_str).toUtf8 ());
@@ -193,7 +200,8 @@ QJsonObject VaultServer::status () const
       obj["apiVersion"] = PAPERMAN_API_VERSION;
       obj["serverId"] = SearchServer::loadOrCreateServerId ();
       obj["version"] = CONFIG_version_str;
-      obj["features"] = SearchServer::features (false, _opts.textIndex,
+      obj["features"] = SearchServer::features (!_opts.webDir.isEmpty (),
+                                                _opts.textIndex,
                                                 _opts.readWorkers > 0);
       obj["thumbnails"] = SearchServer::kThumbnailVersion;
       }
@@ -486,6 +494,7 @@ bool VaultServer::unlockWith (const QByteArray &key, QString &error)
    _server = new SearchServer (repos, 0, this);
    _server->useAccounts (usersPath (_dir), tokensPath (_dir));
    _server->setTextIndex (_opts.textIndex);
+   _server->setWebDir (_opts.webDir);
    if (_opts.readWorkers > 0)
       _server->setReadPages (_opts.readWorkers);
    _server->prepare ();
