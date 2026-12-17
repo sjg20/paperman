@@ -21,6 +21,7 @@ jobs:
             qt5-qmake qtbase5-dev qtbase5-dev-tools libqt5sql5-sqlite libqt5svg5-dev \
             libpoppler-qt5-dev libpodofo-dev \
             libtiff-dev libsane-dev libjpeg-dev zlib1g-dev \
+            libsodium-dev gocryptfs \
             imagemagick tesseract-ocr tesseract-ocr-eng libimage-exiftool-perl \
             python3-reportlab python3-pil python3-numpy \
             poppler-utils
@@ -71,6 +72,7 @@ jobs:
             libpoppler-qt6-dev libpodofo-dev \
             qt6-scxml-dev libqt6statemachine6 qt6-svg-dev \
             libtiff-dev libsane-dev libjpeg-dev zlib1g-dev \
+            libsodium-dev gocryptfs \
             imagemagick tesseract-ocr tesseract-ocr-eng libimage-exiftool-perl \
             python3-reportlab python3-pil python3-numpy \
             poppler-utils
@@ -124,6 +126,7 @@ jobs:
             libpoppler-qt6-dev libpodofo-dev \
             qt6-scxml-dev libqt6statemachine6 qt6-svg-dev \
             libtiff-dev libsane-dev libjpeg-dev zlib1g-dev \
+            libsodium-dev gocryptfs \
             imagemagick tesseract-ocr tesseract-ocr-eng libimage-exiftool-perl \
             python3-reportlab python3-pil python3-numpy \
             poppler-utils

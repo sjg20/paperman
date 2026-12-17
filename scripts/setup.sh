@@ -38,6 +38,7 @@ if $qt5_only; then
         qt5-qmake qtbase5-dev qtbase5-dev-tools libqt5sql5-sqlite libqt5svg5-dev \
         libpoppler-qt5-dev libpodofo-dev \
         libtiff-dev libsane-dev libjpeg-dev zlib1g-dev \
+        libsodium-dev gocryptfs \
         imagemagick tesseract-ocr tesseract-ocr-eng \
         python3-reportlab python3-pil python3-numpy \
         python3-sphinx python3-sphinx-rtd-theme \
@@ -53,6 +54,7 @@ sudo apt-get install -y \
     libpoppler-qt6-dev libpodofo-dev \
     qt6-scxml-dev libqt6statemachine6 \
     libtiff-dev libsane-dev libjpeg-dev zlib1g-dev \
+    libsodium-dev gocryptfs \
     imagemagick tesseract-ocr tesseract-ocr-eng \
     python3-reportlab python3-pil python3-numpy \
     python3-sphinx python3-sphinx-rtd-theme \

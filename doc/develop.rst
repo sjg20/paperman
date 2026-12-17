@@ -27,6 +27,7 @@ Qt5/C++ dependencies (desktop app + server):
      build-essential qt5-qmake qtbase5-dev qtbase5-dev-tools \
      libqt5sql5-sqlite libqt5svg5-dev libpoppler-qt5-dev libpodofo-dev \
      libtiff-dev libjpeg-dev libsane-dev zlib1g-dev \
+     libsodium-dev gocryptfs \
      imagemagick tesseract-ocr tesseract-ocr-eng
 
 Qt6/C++ dependencies (alternative to Qt5):
@@ -38,6 +39,7 @@ Qt6/C++ dependencies (alternative to Qt5):
      libqt6sql6-sqlite libpoppler-qt6-dev libpodofo-dev \
      qt6-scxml-dev libqt6statemachine6 qt6-svg-dev \
      libtiff-dev libjpeg-dev libsane-dev zlib1g-dev \
+     libsodium-dev gocryptfs \
      imagemagick tesseract-ocr tesseract-ocr-eng
 
 Python packages for demo-asset generation and documentation:

@@ -37,6 +37,9 @@
 #include "test_video.h"
 #include "test_viewer.h"
 #include "test_demoserver.h"
+#ifdef HAVE_VAULT
+#include "test_vault.h"
+#endif
 #include "test_updatecheck.h"
 #include "test_crashreport.h"
 #include "test_help.h"
@@ -72,6 +75,9 @@ static TestPscan TEST_PSCAN("pscan");
 static TestQscanner TEST_QSCANNER("qscanner");
 static TestSearchServer TEST_SEARCHSERVER("searchserver");
 static TestDemoServer TEST_DEMOSERVER("demoserver");
+#ifdef HAVE_VAULT
+static TestVault TEST_VAULT("vault");
+#endif
 static TestOcrSearch TEST_OCRSEARCH("ocrsearch");
 static TestLocalBackend TEST_LOCALBACKEND("localbackend");
 static TestClientConf TEST_CLIENTCONF("clientconf");
