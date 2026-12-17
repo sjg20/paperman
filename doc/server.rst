@@ -43,6 +43,8 @@ Options
 -  ``-C, --no-cache`` - Skip building the file cache at startup
 -  ``-i, --index`` - Keep an index of the text on the pages, so that
    clients can search it; see `Searching Text`_
+-  ``-d, --data-dir <dir>`` - Keep the server's text indexes, caches and
+   temporary files in ``<dir>``; see `Where the Server Keeps Its Files`_
 -  ``-r, --read-pages <n>`` - Read the pages of every stack in the
    background (OCR), ``n`` stacks at a time; see `Reading Pages`_
 -  ``-w, --web <dir>`` - Serve the desktop built for a browser, which
@@ -57,6 +59,24 @@ For example, on port 9000, reading and indexing the text:
 
 To run it as a service, see :doc:`systemd`; to reach it from outside
 over HTTPS, see :doc:`deployment`.
+
+Where the Server Keeps Its Files
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Besides the repositories, the server keeps files of its own: a text
+index for each repository and a note of which pages it has read, in
+``~/.local/share/paperman-server/``, and caches of thumbnails, pages and
+converted PDFs, with temporary files made while converting and reading
+pages, in the temporary directory (usually ``/tmp/``). These hold the
+words on the pages and pictures of them.
+
+With ``--data-dir <dir>`` they all go in ``<dir>`` instead: the indexes
+in ``index/``, the caches in ``cache/`` and temporary files in
+``tmp/``. Everything the server learns about the pages is then in one
+place, which can be kept on an encrypted disk with the repositories, or
+moved or removed along with them. The folder is made if it is not
+there. Like the indexes, it is best on the server's own disk rather
+than a network filesystem.
 
 Reading Pages
 ~~~~~~~~~~~~~

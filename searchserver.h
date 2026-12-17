@@ -173,6 +173,18 @@ public:
     //! the size of the files in @p dir and below, in bytes
     static qint64 folderBytes(const QString &dir);
 
+    /** Keep the server's own files in @p dir rather than in the usual
+     *  places: the text indexes and notes of pages read go in index/, the
+     *  page, thumbnail and conversion caches in cache/, and every
+     *  temporary file in tmp/, by pointing TMPDIR there.  This keeps
+     *  everything the server learns about the pages in one folder, which
+     *  can be on an encrypted filesystem with the repositories.  Call it
+     *  before the server starts; an empty @p dir puts things back */
+    static void setDataDir(const QString &dir);
+
+    //! the folder given to setDataDir(), or empty if none
+    static QString dataDir();
+
     /** Remove what the server keeps on this machine about a repository,
      *  its text index and its note of the pages read, once the
      *  repository has gone and no server is serving it */

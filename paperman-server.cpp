@@ -108,6 +108,8 @@ void printUsage(const char *progName)
               << "                       so that clients can search it\n"
               << "  -w, --web <dir>      Serve the desktop built for a browser,\n"
               << "                       which is in <dir>, at /app/\n"
+              << "  -d, --data-dir <dir> Keep the server's text indexes, caches\n"
+              << "                       and temporary files in <dir>\n"
               << "  -r, --read-pages <n> Read the pages of every stack in the\n"
               << "                       background (OCR), n stacks at a time,\n"
               << "                       keeping the words with the pages\n"
@@ -328,6 +330,7 @@ int main(int argc, char *argv[])
     QString webDir;
     QString demoDir;
     QString demoPassword;
+    QString dataDir;
     DemoServer::Limits demoLimits;
 
     for (int i = 1; i < args.size(); i++) {
@@ -361,6 +364,14 @@ int main(int argc, char *argv[])
                 return 1;
             }
             webDir = QFileInfo(args[++i]).absoluteFilePath();
+        }
+        else if (args[i] == "-d" || args[i] == "--data-dir") {
+            if (i + 1 >= args.size() || !QDir().mkpath(args[i + 1])) {
+                std::cerr << "Error: --data-dir needs a directory which "
+                             "can be made or written to" << std::endl;
+                return 1;
+            }
+            dataDir = QFileInfo(args[++i]).absoluteFilePath();
         }
         else if (args[i] == "-r" || args[i] == "--read-pages") {
             bool ok = false;
@@ -446,6 +457,8 @@ int main(int argc, char *argv[])
         std::cerr << "Error: A demo serves one repository" << std::endl;
         return 1;
     }
+    if (!dataDir.isEmpty())
+        SearchServer::setDataDir(dataDir);
     if (!demoDir.isEmpty()) {
         DemoServer demo(repositoryPath, demoDir, demoPassword, port);
         QString error;
@@ -469,6 +482,8 @@ int main(int argc, char *argv[])
     for (const QString &path : repositoryPaths)
         std::cout << "Repository: " << path.toStdString() << std::endl;
     std::cout << "Port: " << port << std::endl;
+    if (!dataDir.isEmpty())
+        std::cout << "Data: " << dataDir.toStdString() << std::endl;
 
     SearchServer server(repositoryPaths, port, nullptr, skipCache);
     server.setReadPages(readWorkers);

@@ -4381,6 +4381,65 @@ void TestSearchServer::testServesWebApp()
     QVERIFY(get("/v1/status").ok());
 }
 
+void TestSearchServer::testServerDataDir()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    auto restoreStdPaths = qScopeGuard([] {
+        QStandardPaths::setTestModeEnabled(false);
+    });
+
+    // no users, as other tests here may leave, so no logging in
+    QFile::remove(QStandardPaths::writableLocation(
+                      QStandardPaths::GenericConfigLocation)
+                  + "/paperman-server/users.json");
+
+    QTemporaryDir tmpDir, dataTmp;
+    QVERIFY(tmpDir.isValid() && dataTmp.isValid());
+    QString dir = tmpDir.path() + "/";
+    QString repo = QFileInfo(tmpDir.path()).fileName();
+    QString data = dataTmp.path() + "/data";
+    QString oldTemp = QDir::tempPath();
+    QVERIFY(QFile::copy(testSrc + "/testfile.max", dir + "a.max"));
+
+    SearchServer::setDataDir(data);
+    auto restoreData = qScopeGuard([] { SearchServer::setDataDir(QString()); });
+    QCOMPARE(SearchServer::dataDir(), data);
+
+    // temporary files go in the folder, so the page images and words
+    // which conversion and reading leave there are kept with the rest
+    QCOMPARE(QDir::tempPath(), data + "/tmp");
+    QVERIFY(QFileInfo(data + "/tmp").isDir());
+
+    QString indexFile = SearchServer::dataFile("index", tmpDir.path());
+    QVERIFY2(indexFile.startsWith(data + "/index/"), qPrintable(indexFile));
+
+    SearchServer server(tmpDir.path(), PORT);
+    server.setTextIndex(true);
+    QVERIFY(server.start());
+    auto stop = qScopeGuard([&] { server.stop(); });
+
+    QTRY_VERIFY_WITH_TIMEOUT(QJsonDocument::fromJson(
+        get("/v1/status").body).object().value("indexing").toObject()
+            .value(repo).toObject().value("ready").toBool(), 15000);
+    QVERIFY(QFile::exists(indexFile));
+
+    QString thumb = server.thumbnailPath(tmpDir.path(), "a.max", 0, "small");
+    QVERIFY2(thumb.startsWith(data + "/cache/thumbnails/"), qPrintable(thumb));
+
+    stop.dismiss();
+    server.stop();
+
+    // nothing of this repository's was put in the usual places
+    restoreData.dismiss();
+    SearchServer::setDataDir(QString());
+    QVERIFY(SearchServer::dataDir().isEmpty());
+    QCOMPARE(QDir::tempPath(), oldTemp);
+    QString usual = SearchServer::dataFile("index", tmpDir.path());
+    QVERIFY(!usual.startsWith(data));
+    QVERIFY(!QFile::exists(usual));
+}
+
+
 void TestSearchServer::testServerSearchesText()
 {
     // the index goes in the redirected data directory
