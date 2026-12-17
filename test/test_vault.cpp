@@ -12,6 +12,7 @@ License: GPL-2
 #include <QtTest>
 
 #include "keywrap.h"
+#include "tokenstore.h"
 #include "vault.h"
 
 #include "test_vault.h"
@@ -166,6 +167,49 @@ void TestVault::testRecoveryCode ()
    // each code is new
    QByteArray other;
    QVERIFY (KeyWrap::makeRecoveryCode (other) != code);
+   }
+
+
+void TestVault::testTokenStoreShared ()
+   {
+   QTemporaryDir tmp;
+   QString path = tmp.path () + "/tokens.json";
+   TokenStore front (path), back (path);
+
+   QString token = front.mint ("alice", 30, "stamp");
+   QVERIFY (front.setWrapped (token, "b2$wrapped"));
+   QVERIFY (!front.setWrapped ("not a token", "b2$wrapped"));
+
+   // the other store sees the token, and the key kept with it
+   QString stamp;
+   QCOMPARE (back.lookup (token, &stamp), QString ("alice"));
+   QCOMPARE (stamp, QString ("stamp"));
+   QCOMPARE (back.wrapped (token), QString ("b2$wrapped"));
+
+   // a token made by one is not lost when the other writes
+   QString second = back.mint ("bob", 30);
+   QCOMPARE (front.lookup (second), QString ("bob"));
+   QCOMPARE (front.wrapped (token), QString ("b2$wrapped"));
+
+   // the file holds neither token
+   QFile file (path);
+   QVERIFY (file.open (QIODevice::ReadOnly));
+   QByteArray text = file.readAll ();
+   QVERIFY (!text.contains (token.toLatin1 ()));
+   QVERIFY (!text.contains (second.toLatin1 ()));
+   file.close ();
+
+   // logging out in one ends it in both
+   back.revoke (token);
+   QVERIFY (front.lookup (token).isEmpty ());
+   QVERIFY (front.wrapped (token).isEmpty ());
+
+   // as does ending all of a user's logins
+   QString third = front.mint ("bob", 30);
+   back.revokeUser ("bob");
+   QVERIFY (front.lookup (second).isEmpty ());
+   QVERIFY (front.lookup (third).isEmpty ());
+   QCOMPARE (front.liveCount (), 0);
    }
 
 

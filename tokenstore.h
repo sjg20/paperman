@@ -19,6 +19,14 @@ License: GPL-2
  * survive a restart of the server.  Only a SHA-256 hash of each token is
  * written, never the token itself, so reading the file does not give a
  * way in.  Without a path the tokens live in memory only.
+ *
+ * A token may also carry a key wrapped by the token itself (see
+ * KeyWrap), so that whoever holds the token can open what the key
+ * locks, while the file alone cannot.
+ *
+ * Several stores may share one file, as a server's front and the servers
+ * it hands requests to do: each reads the file again when another has
+ * changed it, before looking at its tokens or changing them.
  */
 class TokenStore
 {
@@ -28,6 +36,7 @@ public:
         QString user;
         QDateTime expiry;
         QString stamp;
+        QString wrapped;    //!< a key wrapped by the token, if any
     };
 
     /** A store held in memory only */
@@ -63,6 +72,16 @@ public:
     /** Forget a token (logout). */
     void revoke(const QString &token);
 
+    /** Keep @p wrapped with a token: a key wrapped by the token.
+     *  Returns false if the token is not known */
+    bool setWrapped(const QString &token, const QString &wrapped);
+
+    /** The key kept with a token by setWrapped(), or an empty string */
+    QString wrapped(const QString &token);
+
+    /** Forget every token of @p user, as when their password is reset */
+    void revokeUser(const QString &user);
+
     /** Number of currently-live tokens (for tests). */
     int liveCount() const { return _tokens.size(); }
 
@@ -74,8 +93,16 @@ private:
     void load();
     void save();
 
+    /** Read the file again if another store has changed it */
+    void reloadIfChanged();
+
+    /** Note how the file looks now, for reloadIfChanged() */
+    void noteFile();
+
     QString _path;
     QHash<QString, Info> _tokens;   //!< by keyFor() of the token
+    qint64 _fileSize = -1;          //!< as last read or written
+    QDateTime _fileTime;
 };
 
 #endif // TOKENSTORE_H
