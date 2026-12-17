@@ -825,6 +825,13 @@ void Desktopwidget::showRecoveryCode(const QUrl &baseUrl, const QString &code,
       QGuiApplication::clipboard()->setText(code);
    });
    connect(saveBtn, &QPushButton::clicked, dlg, [dlg, code, baseUrl]() {
+      QByteArray text = QString("Paperman recovery code for %1\n\n%2\n")
+                           .arg(baseUrl.authority(), code).toUtf8();
+#ifdef Q_OS_WASM
+      // a browser has no folders to choose from, so it downloads the file
+      Q_UNUSED(dlg);
+      QFileDialog::saveFileContent(text, "paperman-recovery-code.txt");
+#else
       QString path = QFileDialog::getSaveFileName(dlg,
                         "Save the recovery code",
                         QDir::homePath() + "/paperman-recovery-code.txt",
@@ -834,11 +841,11 @@ void Desktopwidget::showRecoveryCode(const QUrl &baseUrl, const QString &code,
       if (path.isEmpty())
          return;
       if (!file.open(QIODevice::WriteOnly | QIODevice::Text)
-          || file.write(QString("Paperman recovery code for %1\n\n%2\n")
-                           .arg(baseUrl.authority(), code).toUtf8()) < 0)
+          || file.write(text) < 0)
          QMessageBox::warning(dlg, "Recovery code",
                               "The recovery code could not be saved to "
                               + path);
+#endif
    });
    connect(kept, &QCheckBox::toggled,
            buttons->button(QDialogButtonBox::Ok), &QWidget::setEnabled);
