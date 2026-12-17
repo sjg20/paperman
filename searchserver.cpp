@@ -890,12 +890,7 @@ void SearchServer::parseRequest(const QString &request, QString &method,
 
 QString SearchServer::loginStamp(const QString &user) const
 {
-    const UserStore::User *u = _users.lookup(user);
-
-    if (!u)
-        return QString();
-    return QString::fromLatin1(QCryptographicHash::hash(
-               u->hash.toUtf8(), QCryptographicHash::Sha256).toHex().left(16));
+    return _users.stamp(user);
 }
 
 

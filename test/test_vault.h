@@ -39,6 +39,10 @@ private slots:
    //! another
    void testTokenStoreShared ();
 
+   //! an invited user has no password until they choose one with the
+   //! code, which then stops working
+   void testUserInvite ();
+
    //! an encrypted folder is made, unlocked and locked again, and holds
    //! nothing readable while locked
    void testVaultLockUnlock ();

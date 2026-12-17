@@ -4,6 +4,7 @@ License: GPL-2
 
 #include "userstore.h"
 
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -192,6 +193,8 @@ bool UserStore::load()
       user.name  = name;
       user.hash  = u.value("hash").toString();
       user.admin = u.value("admin").toBool(false);
+      user.key   = u.value("key").toString();
+      user.invite = u.value("invite").toString();
       QJsonArray repos = u.value("repos").toArray();
       for (auto r : repos)
          user.repos << r.toString();
@@ -217,6 +220,10 @@ bool UserStore::save()
       for (const QString &r : u.repos)
          repos.append(r);
       record["repos"] = repos;
+      if (!u.key.isEmpty())
+         record["key"] = u.key;
+      if (!u.invite.isEmpty())
+         record["invite"] = u.invite;
       obj[u.name] = record;
    }
 
@@ -269,6 +276,80 @@ bool UserStore::setPassword(const QString &name, const QString &password)
       return false;
    it->hash = hashPassword(password);
    return save();
+}
+
+
+bool UserStore::setPassword(const QString &name, const QString &password,
+                            const QString &key)
+{
+   auto it = _users.find(name);
+   if (it == _users.end() || password.isEmpty())
+      return false;
+   it->hash = hashPassword(password);
+   it->key = key;
+   it->invite.clear();
+   return save();
+}
+
+
+/* A code for an invite: twelve letters and digits in groups of four,
+   leaving out those which look like others */
+static QString inviteCode()
+{
+   static const char digits[] = "23456789ABCDEFGHJKMNPQRSTVWXYZ";
+   QString code;
+
+   for (int i = 0; i < 12; i++) {
+      if (i && !(i % 4))
+         code += '-';
+      code += digits[QRandomGenerator::system()->bounded(
+                        int(sizeof(digits) - 1))];
+   }
+   return code;
+}
+
+
+bool UserStore::addInvite(const QString &name, QString &code)
+{
+   if (name.isEmpty() || _users.contains(name))
+      return false;
+   User u;
+   u.name = name;
+   code = inviteCode();
+   u.invite = hashPassword(code);
+   _users.insert(name, u);
+   return save();
+}
+
+
+bool UserStore::verifyInvite(const QString &name, const QString &code) const
+{
+   auto it = _users.constFind(name);
+   if (it == _users.constEnd() || it->invite.isEmpty())
+      return false;
+   return verifyPassword(code.trimmed().toUpper(), it->invite);
+}
+
+
+bool UserStore::anyKey() const
+{
+   for (const User &u : _users) {
+      if (!u.key.isEmpty())
+         return true;
+   }
+   return false;
+}
+
+
+QString UserStore::stamp(const QString &name) const
+{
+   auto it = _users.constFind(name);
+
+   if (it == _users.constEnd())
+      return QString();
+   return QString::fromLatin1(QCryptographicHash::hash(
+               it->hash.toUtf8(), QCryptographicHash::Sha256).toHex()
+               .left(16));
 }
 
 
