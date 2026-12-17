@@ -77,6 +77,7 @@ struct file_info;
 #include "qstring.h"
 #include "qwidget.h"
 #include "desk.h"
+#include "dirmodel.h"
 #include "ui_toolbar.h"
 #include "ui_move.h"
 
@@ -133,15 +134,32 @@ public:
     *  @returns true if it is one of those, so a login should be asked for */
    static bool isAuthError(const QString &message);
 
+   //! what someone gave to log in to a server
+   struct Credentials
+      {
+      Dirmodel::LoginKind kind = Dirmodel::LoginKind::Password;
+      QString user;
+      QString code;       //!< the invite or recovery code, if any
+      QString password;   //!< the password, or the new one chosen
+      };
+
    /** Show a username/password box for @p baseUrl, without waiting for
-    *  the answer.
+    *  the answer.  A server which keeps the papers encrypted also lets
+    *  someone log in with an invite code, or the recovery code, choosing
+    *  a password, and the box offers those if @p features says so
     *
-    *  @param baseUrl  the server to log in to
-    *  @param done     called when the box is closed: @c ok is false if
-    *                  the user cancels or leaves a field blank */
-   void askForCredentials(const QUrl &baseUrl,
-         std::function<void (bool ok, const QString &user,
-                             const QString &password)> done);
+    *  @param baseUrl   the server to log in to
+    *  @param features  the server's features, from /v1/status
+    *  @param done      called when the box is closed: @c ok is false if
+    *                   the user cancels or leaves a field blank */
+   void askForCredentials(const QUrl &baseUrl, const QStringList &features,
+         std::function<void (bool ok, const Credentials &creds)> done);
+
+   /** Show the recovery code a server has just made, which is the only
+    *  time it is shown, and wait for the person to say they have kept it
+    *  before calling @p done.  It can be copied or saved to a file */
+   void showRecoveryCode(const QUrl &baseUrl, const QString &code,
+                         std::function<void ()> done);
 
    /** Give a box in a window the keyboard once the window is shown, so
     *  that typing goes into it straight away

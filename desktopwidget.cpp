@@ -580,37 +580,60 @@ void Desktopwidget::addRemoteServer(const QUrl &baseUrl,
 
       /* No cached token, or the cached one expired (server restart
        * wipes the in-memory token store).  Ask for credentials and
-       * retry.  This is the reply to a request, so the question must
-       * not be waited for here: see askForCredentials() */
-      askForCredentials(baseUrl, [this, baseUrl, done](
-                                    bool ok, const QString &user,
-                                    const QString &password) {
-         if (!ok) {
-            done(QStringLiteral("login cancelled"));
-            return;
-         }
-         _model->loginToServer(baseUrl, user, password,
-                               [this, baseUrl, done](const QString &err) {
-            if (!err.isEmpty()) {
-               done(QString("login failed: %1").arg(err));
+       * retry, offering what the server allows besides a password.
+       * This is the reply to a request, so the question must not be
+       * waited for here: see askForCredentials() */
+      RemoteBackend *probe = new RemoteBackend(baseUrl, this);
+
+      probe->fetchStatus(this, [this, probe, baseUrl, done](
+                                  const RemoteBackend::Result &) {
+         QStringList features = probe->features();
+
+         probe->deleteLater();
+         askForCredentials(baseUrl, features, [this, baseUrl, done](
+                              bool ok, const Credentials &creds) {
+            if (!ok) {
+               done(QStringLiteral("login cancelled"));
                return;
             }
-            _model->addRemoteRepository(baseUrl, done);
+            _model->loginToServer(baseUrl, creds.kind, creds.user,
+                                  creds.code, creds.password,
+                                  [this, baseUrl, done](
+                                     const QString &err,
+                                     const QString &recovery) {
+               if (!err.isEmpty()) {
+                  done(QString("login failed: %1").arg(err));
+                  return;
+               }
+               auto carryOn = [this, baseUrl, done]() {
+                  _model->addRemoteRepository(baseUrl, done);
+               };
+               if (recovery.isEmpty())
+                  carryOn();
+               else
+                  showRecoveryCode(baseUrl, recovery, carryOn);
+            });
          });
       });
    });
 }
 
 
+//! a password chosen with an invite or recovery code is at least this long
+static const int kMinPassword = 8;
+
+
 void Desktopwidget::askForCredentials(const QUrl &baseUrl,
-      std::function<void (bool ok, const QString &user,
-                          const QString &password)> done)
+      const QStringList &features,
+      std::function<void (bool ok, const Credentials &creds)> done)
 {
    /* The box is shown and this returns: the answer comes later, when a
       button is pressed.  A box which waits for its answer runs an event
       loop of its own, and this is called from the reply to a request,
       inside which a browser cannot run one */
    QDialog *dlg = new QDialog(this);
+   auto kind = std::make_shared<Dirmodel::LoginKind>(
+                  Dirmodel::LoginKind::Password);
 
    dlg->setObjectName("login");
    dlg->setAttribute(Qt::WA_DeleteOnClose);
@@ -625,27 +648,218 @@ void Desktopwidget::askForCredentials(const QUrl &baseUrl,
    passEdit->setEchoMode(QLineEdit::Password);
    passEdit->setPlaceholderText("password");
 
+   // for an invite code or the recovery code, with a new password
+   auto *codeEdit = new QLineEdit(dlg);
+   codeEdit->setObjectName("code");
+   auto *newEdit = new QLineEdit(dlg);
+   newEdit->setObjectName("newPassword");
+   newEdit->setEchoMode(QLineEdit::Password);
+   newEdit->setPlaceholderText(QString("at least %1 characters")
+                                  .arg(kMinPassword));
+   auto *againEdit = new QLineEdit(dlg);
+   againEdit->setObjectName("again");
+   againEdit->setEchoMode(QLineEdit::Password);
+   auto *intro = new QLabel(dlg);
+   intro->setObjectName("intro");
+   intro->setWordWrap(true);
+   auto *problem = new QLabel(dlg);
+   problem->setObjectName("problem");
+   problem->setWordWrap(true);
+   problem->setStyleSheet("color: palette(link)");
+
    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok
                                             | QDialogButtonBox::Cancel,
                                         dlg);
    Help::addButton(buttons, Help::Login);
-   connect(buttons, &QDialogButtonBox::accepted, dlg, &QDialog::accept);
    connect(buttons, &QDialogButtonBox::rejected, dlg, &QDialog::reject);
 
+   auto *inviteBtn = new QPushButton("I have an invite code", dlg);
+   inviteBtn->setObjectName("invite");
+   inviteBtn->setFlat(true);
+   auto *forgotBtn = new QPushButton("Forgot your password?", dlg);
+   forgotBtn->setObjectName("forgot");
+   forgotBtn->setFlat(true);
+   auto *passwordBtn = new QPushButton("Log in with a password", dlg);
+   passwordBtn->setObjectName("usePassword");
+   passwordBtn->setFlat(true);
+   auto *links = new QHBoxLayout;
+   links->addWidget(inviteBtn);
+   links->addWidget(forgotBtn);
+   links->addWidget(passwordBtn);
+   links->addStretch();
+
    auto *form = new QFormLayout(dlg);
+   form->addRow(intro);
    form->addRow("User:", userEdit);
    form->addRow("Password:", passEdit);
+   form->addRow("Code:", codeEdit);
+   form->addRow("New password:", newEdit);
+   form->addRow("Again:", againEdit);
+   form->addRow(problem);
+   form->addRow(links);
    form->addRow(buttons);
 
-   // a name and a password are both needed: with either missing, give up
-   connect(dlg, &QDialog::finished, this,
-           [done, userEdit, passEdit](int result) {
-      QString user = userEdit->text();
-      QString password = passEdit->text();
+   bool canInvite = features.contains("invite");
+   bool canRecover = features.contains("recover");
 
-      done(result == QDialog::Accepted && !user.isEmpty()
-              && !password.isEmpty(), user, password);
+   // show the fields for one way of logging in
+   auto show = [=](Dirmodel::LoginKind to) {
+      bool password = to == Dirmodel::LoginKind::Password;
+      auto row = [form](QWidget *field, bool visible) {
+         field->setVisible(visible);
+         if (QWidget *label = form->labelForField(field))
+            label->setVisible(visible);
+      };
+
+      *kind = to;
+      row(passEdit, password);
+      row(codeEdit, !password);
+      row(newEdit, !password);
+      row(againEdit, !password);
+      form->labelForField(codeEdit)->setProperty("text",
+         to == Dirmodel::LoginKind::Invite ? "Invite code:"
+                                           : "Recovery code:");
+      intro->setText(to == Dirmodel::LoginKind::Invite
+         ? "Enter the invite code you were given, and choose a password."
+         : to == Dirmodel::LoginKind::Recover
+         ? "Enter the recovery code you were given when you joined, and "
+           "choose a new password. Other devices logged in with the old "
+           "password will need the new one."
+         : QString());
+      intro->setVisible(!password);
+      problem->clear();
+      problem->setVisible(false);
+      inviteBtn->setVisible(canInvite && to != Dirmodel::LoginKind::Invite);
+      forgotBtn->setVisible(canRecover
+                            && to != Dirmodel::LoginKind::Recover);
+      passwordBtn->setVisible(!password);
+      dlg->adjustSize();
+   };
+   connect(inviteBtn, &QPushButton::clicked, dlg,
+           [show]() { show(Dirmodel::LoginKind::Invite); });
+   connect(forgotBtn, &QPushButton::clicked, dlg,
+           [show]() { show(Dirmodel::LoginKind::Recover); });
+   connect(passwordBtn, &QPushButton::clicked, dlg,
+           [show]() { show(Dirmodel::LoginKind::Password); });
+   show(Dirmodel::LoginKind::Password);
+
+   /* a new password is checked here, where it can be put right; with a
+      password, a field left empty gives up, as before */
+   connect(buttons, &QDialogButtonBox::accepted, dlg,
+           [=]() {
+      QString why;
+
+      if (*kind != Dirmodel::LoginKind::Password) {
+         if (userEdit->text().isEmpty() || codeEdit->text().isEmpty())
+            why = "Please enter your name and the code.";
+         else if (newEdit->text().size() < kMinPassword)
+            why = QString("The password needs at least %1 characters.")
+                     .arg(kMinPassword);
+         else if (newEdit->text() != againEdit->text())
+            why = "The two passwords are not the same.";
+      }
+      if (!why.isEmpty()) {
+         problem->setText(why);
+         problem->setVisible(true);
+         return;
+      }
+      dlg->accept();
    });
+
+   connect(dlg, &QDialog::finished, this,
+           [=](int result) {
+      Credentials creds;
+
+      creds.kind = *kind;
+      creds.user = userEdit->text();
+      if (*kind == Dirmodel::LoginKind::Password) {
+         creds.password = passEdit->text();
+      } else {
+         creds.code = codeEdit->text().trimmed();
+         creds.password = newEdit->text();
+      }
+      done(result == QDialog::Accepted && !creds.user.isEmpty()
+              && !creds.password.isEmpty(), creds);
+   });
+   dlg->open();
+}
+
+
+void Desktopwidget::showRecoveryCode(const QUrl &baseUrl, const QString &code,
+                                     std::function<void ()> done)
+{
+   QDialog *dlg = new QDialog(this);
+
+   dlg->setObjectName("recoveryCode");
+   dlg->setAttribute(Qt::WA_DeleteOnClose);
+   dlg->setWindowModality(Qt::WindowModal);
+   dlg->setWindowTitle("Your recovery code");
+
+   auto *text = new QLabel(QString(
+      "Your papers on %1 are kept encrypted, and only your password opens "
+      "them. If you forget it, this recovery code is the only way back: no "
+      "one else can reset your password, not even whoever runs the server."
+      "<br><br>Keep the code somewhere safe, such as printed out or in a "
+      "password manager. It is not shown again.")
+      .arg(baseUrl.authority().toHtmlEscaped()), dlg);
+   text->setWordWrap(true);
+
+   auto *codeLabel = new QLabel(code, dlg);
+   codeLabel->setObjectName("code");
+   codeLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+   codeLabel->setAlignment(Qt::AlignCenter);
+   QFont mono = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+   mono.setPointSizeF(mono.pointSizeF() * 1.4);
+   codeLabel->setFont(mono);
+
+   auto *copyBtn = new QPushButton("&Copy", dlg);
+   copyBtn->setObjectName("copy");
+   auto *saveBtn = new QPushButton("&Save to a file...", dlg);
+   saveBtn->setObjectName("save");
+   auto *kept = new QCheckBox("I have kept my recovery code safe", dlg);
+   kept->setObjectName("kept");
+   auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok, dlg);
+   buttons->button(QDialogButtonBox::Ok)->setEnabled(false);
+
+   connect(copyBtn, &QPushButton::clicked, dlg, [code]() {
+      QGuiApplication::clipboard()->setText(code);
+   });
+   connect(saveBtn, &QPushButton::clicked, dlg, [dlg, code, baseUrl]() {
+      QString path = QFileDialog::getSaveFileName(dlg,
+                        "Save the recovery code",
+                        QDir::homePath() + "/paperman-recovery-code.txt",
+                        "Text files (*.txt)");
+      QFile file(path);
+
+      if (path.isEmpty())
+         return;
+      if (!file.open(QIODevice::WriteOnly | QIODevice::Text)
+          || file.write(QString("Paperman recovery code for %1\n\n%2\n")
+                           .arg(baseUrl.authority(), code).toUtf8()) < 0)
+         QMessageBox::warning(dlg, "Recovery code",
+                              "The recovery code could not be saved to "
+                              + path);
+   });
+   connect(kept, &QCheckBox::toggled,
+           buttons->button(QDialogButtonBox::Ok), &QWidget::setEnabled);
+   connect(buttons, &QDialogButtonBox::accepted, dlg, &QDialog::accept);
+
+   // closing it some other way is taken as having seen it
+   connect(dlg, &QDialog::finished, this, [done](int) { done(); });
+
+   auto *row = new QHBoxLayout;
+   row->addStretch();
+   row->addWidget(copyBtn);
+   row->addWidget(saveBtn);
+   row->addStretch();
+   auto *box = new QVBoxLayout(dlg);
+   box->addWidget(text);
+   box->addSpacing(8);
+   box->addWidget(codeLabel);
+   box->addLayout(row);
+   box->addSpacing(8);
+   box->addWidget(kept);
+   box->addWidget(buttons);
    dlg->open();
 }
 

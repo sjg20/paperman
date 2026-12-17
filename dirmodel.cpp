@@ -48,6 +48,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include "mainwindow.h"
 #include "maxview.h"
 #include "utils.h"
+#include <memory>
 
 //#define TRACE_INDEX
 
@@ -1089,13 +1090,29 @@ bool Dirmodel::loginToServer(const QUrl &baseUrl, const QString &user,
 void Dirmodel::loginToServer(const QUrl &baseUrl, const QString &user,
                              const QString &password, Finished done)
 {
-   RemoteBackend *probe = new RemoteBackend(baseUrl, this);
-   auto finish = [probe, done](const QString &error) {
-      probe->deleteLater();
+   loginToServer(baseUrl, LoginKind::Password, user, QString(), password,
+                 [done](const QString &error, const QString &) {
       done(error);
+   });
+}
+
+
+void Dirmodel::loginToServer(const QUrl &baseUrl, LoginKind kind,
+                             const QString &user, const QString &code,
+                             const QString &password,
+                             std::function<void (const QString &error,
+                                                 const QString &recovery)>
+                             done)
+{
+   RemoteBackend *probe = new RemoteBackend(baseUrl, this);
+   auto recovery = std::make_shared<QString>();
+   auto finish = [probe, done, recovery](const QString &error) {
+      probe->deleteLater();
+      done(error, error.isEmpty() ? *recovery : QString());
    };
 
-   probe->fetchStatus(this, [this, probe, baseUrl, user, password, finish](
+   probe->fetchStatus(this, [this, probe, baseUrl, kind, user, code,
+                             password, finish, recovery](
                                const RemoteBackend::Result &status) {
       QString error;
       if (!serverUsable(*probe, baseUrl, &error)) {
@@ -1109,19 +1126,27 @@ void Dirmodel::loginToServer(const QUrl &baseUrl, const QString &user,
                                        : status.error);
          return;
       }
-      probe->login(user, password, this, [probe, serverId, finish](
-                                            const RemoteBackend::Result &r) {
+      auto loggedIn = [probe, serverId, finish, recovery](
+                         const RemoteBackend::Result &r) {
          if (!r.ok) {
             finish(r.error.isEmpty() ? QStringLiteral("login failed")
                                      : r.error);
             return;
          }
+         *recovery = r.json().value("recoveryCode").toString();
          if (!saveCachedToken(serverId, probe->bearerToken())) {
             finish(QStringLiteral("could not write token file"));
             return;
          }
          finish(QString());
-      });
+      };
+
+      if (kind == LoginKind::Invite)
+         probe->acceptInvite(user, code, password, this, loggedIn);
+      else if (kind == LoginKind::Recover)
+         probe->recover(user, code, password, this, loggedIn);
+      else
+         probe->login(user, password, this, loggedIn);
    });
 }
 

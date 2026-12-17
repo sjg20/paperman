@@ -81,6 +81,19 @@ public:
     void login(const QString &user, const QString &password,
                QObject *context, Done done);
 
+    /** Log in for the first time to a server which keeps the papers
+     *  encrypted (its features() hold "invite"), with the code which
+     *  invited @p user, choosing @p password.  As login(), keeping the
+     *  token; the first to join is given the recovery code, as
+     *  "recoveryCode" in the result's json() */
+    void acceptInvite(const QString &user, const QString &code,
+                      const QString &password, QObject *context, Done done);
+
+    /** Log in with the recovery code, which sets a new password, on a
+     *  server whose features() hold "recover".  As login() */
+    void recover(const QString &user, const QString &code,
+                 const QString &password, QObject *context, Done done);
+
     /** Fetch /v1/status without waiting, as serverId() does.  Once it
      *  has come serverId(), features(), apiVersion() and lacksV1Api()
      *  give what it said, and @p done is called, unless @p context has
@@ -722,6 +735,11 @@ private:
     /** Take the token from a reply to a login, returning why it failed
      *  if it did; @p httpError is the request's own error, if any */
     QString takeLogin(const QByteArray &resp, const QString &httpError);
+
+    /** Post @p body to @p path, which logs in, keeping the token which
+     *  comes back, then call @p done */
+    void postLogin(const QString &path, const QJsonObject &body,
+                   QObject *context, Done done);
     QByteArray waitForReply(QNetworkReply *reply);
 
     /** waitForReply() variant that also surfaces the HTTP status code

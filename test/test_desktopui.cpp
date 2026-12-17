@@ -63,6 +63,11 @@
 #include "pagetools.h"
 #include "pscan.h"
 #include "searchserver.h"
+#ifdef HAVE_VAULT
+#include "keywrap.h"
+#include "vault.h"
+#include "vaultserver.h"
+#endif
 #include "xmlconfig.h"
 #include <QScrollBar>
 #include "clientconf.h"
@@ -6052,6 +6057,10 @@ void TestDesktopUi::testLoginBox()
    QCOMPARE(box()->findChild<QLineEdit *>("password")->echoMode(),
             QLineEdit::Password);
 
+   // a server which does not encrypt the papers has no invites
+   QVERIFY(!box()->findChild<QPushButton *>("invite")->isVisible());
+   QVERIFY(!box()->findChild<QPushButton *>("forgot")->isVisible());
+
    // cancelled, it says so, and no papers are shown
    box()->reject();
    QTRY_COMPARE(result, QString("login cancelled"));
@@ -6093,6 +6102,109 @@ void TestDesktopUi::testLoginBox()
    QTRY_COMPARE_WITH_TIMEOUT(result, QString(), 10000);
    QVERIFY(desktop->findDir(root).isValid());
    QTRY_VERIFY(!box());
+}
+
+void TestDesktopUi::testLoginInvite()
+{
+#ifndef HAVE_VAULT
+   QSKIP("encrypted papers need Linux");
+#else
+   QString why;
+
+   if (!Vault::available(&why))
+      QSKIP(qPrintable("Cannot run gocryptfs: " + why));
+
+   QStandardPaths::setTestModeEnabled(true);
+   auto restoreStdPaths = qScopeGuard([] {
+      QStandardPaths::setTestModeEnabled(false);
+   });
+   QString cfgRoot = QStandardPaths::writableLocation(
+                         QStandardPaths::GenericConfigLocation);
+   QDir(cfgRoot + "/paperman").removeRecursively();
+   auto forget = qScopeGuard([cfgRoot] {
+      QDir(cfgRoot + "/paperman").removeRecursively();
+   });
+
+   // stretching passwords costs a second each, which the test need not
+   KeyWrap::setPasswordCost(1, 8192);
+
+   QTemporaryDir serverDir;
+   QVERIFY(serverDir.isValid());
+   QString dir = serverDir.path() + "/alice";
+   QString code, error;
+   {
+      UserStore users(VaultServer::usersPath(dir));
+      QVERIFY(users.addInvite("alice", code));
+   }
+   VaultServer server(dir, 0);
+   QVERIFY2(server.start(error), qPrintable(error));
+
+   Mainwindow me;
+   Desktopwidget *desktop = me.getDesktop();
+   QUrl url(QString("http://localhost:%1").arg(server.serverPort()));
+   QString root = url.toString() + "/" + VaultServer::firstRepo();
+   auto box = [&]() { return desktop->findChild<QDialog *>("login"); };
+   auto edit = [&](const char *name) {
+      return box()->findChild<QLineEdit *>(name);
+   };
+
+   me.show();
+   QVERIFY(QTest::qWaitForWindowExposed(&me));
+
+   QString result = "pending";
+   desktop->addRemoteServer(url, [&](const QString &err) { result = err; });
+   QTRY_VERIFY_WITH_TIMEOUT(box() && box()->isVisible(), 10000);
+
+   // it starts with a password, offering an invite code and recovery
+   QPushButton *invite = box()->findChild<QPushButton *>("invite");
+   QVERIFY(invite->isVisible());
+   QVERIFY(box()->findChild<QPushButton *>("forgot")->isVisible());
+   QVERIFY(edit("password")->isVisible());
+   QVERIFY(!edit("code")->isVisible());
+
+   invite->click();
+   QVERIFY(!edit("password")->isVisible());
+   QVERIFY(edit("code")->isVisible());
+   QVERIFY(edit("newPassword")->isVisible());
+   QVERIFY(!invite->isVisible());
+
+   // passwords which are not the same are caught here, and it stays open
+   edit("user")->setText("alice");
+   edit("code")->setText(code);
+   edit("newPassword")->setText("alice password");
+   edit("again")->setText("alice passwrod");
+   QDialogButtonBox *buttons = box()->findChild<QDialogButtonBox *>();
+   buttons->button(QDialogButtonBox::Ok)->click();
+   QLabel *problem = box()->findChild<QLabel *>("problem");
+   QVERIFY(problem->isVisible());
+   QVERIFY(problem->text().contains("not the same"));
+   QCOMPARE(result, QString("pending"));
+
+   edit("again")->setText("alice password");
+   buttons->button(QDialogButtonBox::Ok)->click();
+
+   // the recovery code is shown, and must be said to be kept
+   auto recovery = [&]() {
+      return desktop->findChild<QDialog *>("recoveryCode");
+   };
+   QTRY_VERIFY_WITH_TIMEOUT(recovery() && recovery()->isVisible(), 20000);
+   QByteArray secret;
+   QString shown = recovery()->findChild<QLabel *>("code")->text();
+   QVERIFY2(KeyWrap::readRecoveryCode(shown, secret), qPrintable(shown));
+   QCOMPARE(result, QString("pending"));
+   QPushButton *ok = recovery()->findChild<QDialogButtonBox *>()
+                        ->button(QDialogButtonBox::Ok);
+   QVERIFY(!ok->isEnabled());
+   recovery()->findChild<QCheckBox *>("kept")->setChecked(true);
+   QVERIFY(ok->isEnabled());
+   ok->click();
+
+   // then the papers are shown, and the server has them unlocked
+   QTRY_COMPARE_WITH_TIMEOUT(result, QString(), 20000);
+   QVERIFY(desktop->findDir(root).isValid());
+   QVERIFY(server.isUnlocked());
+   QTRY_VERIFY(!recovery());
+#endif
 }
 
 /* In a browser, the keys of Paperman's shortcuts are kept from the
