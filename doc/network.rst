@@ -88,6 +88,34 @@ time and remembers the login. See `Connecting Clients
 A server which cannot be reached when the desktop starts is reported
 once, and the desktop carries on without it.
 
+Joining a server which keeps your papers encrypted
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Some servers keep each customer's papers encrypted, so that only their
+own logins can open them (see `Keeping a Customer's Papers Encrypted
+<server.html#keeping-a-customer-s-papers-encrypted>`_). On such a server
+you start with an invite code rather than a password:
+
+#. Add the server as above. When the login box comes up, click **I have
+   an invite code**.
+#. Enter your name, the invite code you were given, and a password of
+   your own choosing, twice. No one else is told the password, not even
+   whoever runs the server.
+#. If you are the first to join, Paperman then shows your **recovery
+   code**: eight groups of four letters and digits. Copy it, or save it to
+   a file, and keep it somewhere safe, such as printed out or in a
+   password manager, then tick the box to say so. It is shown only once.
+
+The login is remembered, so Paperman does not ask again on this
+computer, even after the server restarts. Another computer, or the
+phone, logs in with the name and password.
+
+If you forget your password, click **Forgot your password?** in the
+login box and enter the recovery code, with a new password. No one else
+can reset it: without the password or the recovery code, the papers
+cannot be opened by anyone. Resetting it logs out every other computer
+and phone, which then need the new password.
+
 Each repository on the server then appears in the folder pane, named
 with the server's address after it:
 

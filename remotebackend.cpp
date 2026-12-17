@@ -102,17 +102,40 @@ bool RemoteBackend::login(const QString &user, const QString &password)
 void RemoteBackend::login(const QString &user, const QString &password,
                           QObject *context, Done done)
 {
-   QJsonObject body;
-   body["user"]     = user;
-   body["password"] = password;
+   postLogin("/v1/auth/login", {{"user", user}, {"password", password}},
+             context, done);
+}
+
+
+void RemoteBackend::acceptInvite(const QString &user, const QString &code,
+                                 const QString &password, QObject *context,
+                                 Done done)
+{
+   postLogin("/v1/auth/invite", {{"user", user}, {"invite", code},
+                                 {"password", password}}, context, done);
+}
+
+
+void RemoteBackend::recover(const QString &user, const QString &code,
+                            const QString &password, QObject *context,
+                            Done done)
+{
+   postLogin("/v1/auth/recover", {{"user", user}, {"recoveryCode", code},
+                                  {"password", password}}, context, done);
+}
+
+
+void RemoteBackend::postLogin(const QString &path, const QJsonObject &body,
+                              QObject *context, Done done)
+{
    QByteArray data = QJsonDocument(body).toJson(QJsonDocument::Compact);
 
-   whenFinished(startPost("/v1/auth/login", data), context,
-                [this, done](const Result &result) {
+   whenFinished(startPost(path, data), context,
+                [this, path, done](const Result &result) {
       Result out = result;
       out.error = result.body.isEmpty()
-          ? (result.error.isEmpty() ? QStringLiteral("empty response from "
-                                                     "/v1/auth/login")
+          ? (result.error.isEmpty() ? QString("empty response from %1")
+                                          .arg(path)
                                     : result.error)
           : takeLogin(result.body, result.error);
       out.ok = out.error.isEmpty();

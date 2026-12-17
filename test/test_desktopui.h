@@ -272,6 +272,10 @@ private slots:
    void testAddServer();
    void testLoginNeeded();
    void testLoginBox();
+
+   //! a server which keeps the papers encrypted is joined with an invite
+   //! code, choosing a password, and the recovery code is shown once
+   void testLoginInvite();
    void testBrowserKeys();
 
 private:

@@ -21,6 +21,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
  Public License can be found in the /usr/share/common-licenses/GPL file.
 */
 
+#pragma once
 
 #include <QAbstractItemModel>
 #include <QElapsedTimer>
@@ -313,6 +314,25 @@ public:
     *  an empty error if it worked */
    void loginToServer(const QUrl &baseUrl, const QString &user,
                       const QString &password, Finished done);
+
+   //! how to log in to a server
+   enum class LoginKind
+      {
+      Password,      //!< with a name and password
+      Invite,        //!< the first time, with an invite code, choosing a
+                     //!< password
+      Recover,       //!< with the recovery code, setting a new password
+      };
+
+   /** Log in to a server as loginToServer() does, in one of the ways a
+    *  server which keeps the papers encrypted allows.  @p done is also
+    *  given the recovery code, if the server made one, which the person
+    *  must be shown, as it is the only time they see it */
+   void loginToServer(const QUrl &baseUrl, LoginKind kind,
+                      const QString &user, const QString &code,
+                      const QString &password,
+                      std::function<void (const QString &error,
+                                          const QString &recoveryCode)> done);
 
    /** Aggregate network-activity stats shared across every
     *  RemoteBackend the model owns.  Lazily created on the first
