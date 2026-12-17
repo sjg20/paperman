@@ -90,10 +90,15 @@ static QMap<int, QString> titlesFromJson(const QJsonObject &obj)
     return titles;
 }
 
+/* The folder given to SearchServer::setDataDir(), or empty */
+static QString s_dataDir;
+
 /* The server keeps its page, thumbnail and conversion caches in the
- * platform temporary directory */
+ * platform temporary directory, or in the data folder if it has one */
 static QString cacheDirPath(const QString &name)
 {
+    if (!s_dataDir.isEmpty())
+        return s_dataDir + "/cache/" + name;
     return QDir::tempPath() + "/paperman-" + name;
 }
 
@@ -346,15 +351,58 @@ void SearchServer::removeDataFiles(const QString &root)
 }
 
 
+void SearchServer::setDataDir(const QString &dir)
+{
+    /* where temporary files go, as it was before the first call */
+#ifdef Q_OS_WIN
+    static const char *const vars[] = {"TMPDIR", "TMP", "TEMP"};
+#else
+    static const char *const vars[] = {"TMPDIR"};
+#endif
+    static QHash<QByteArray, QByteArray> saved;
+    static bool haveSaved;
+
+    if (!haveSaved) {
+        for (const char *var : vars) {
+            if (qEnvironmentVariableIsSet(var))
+                saved.insert(var, qgetenv(var));
+        }
+        haveSaved = true;
+    }
+
+    s_dataDir = dir.isEmpty() ? QString() : QDir(dir).absolutePath();
+
+    QString tmp = s_dataDir + "/tmp";
+
+    if (!s_dataDir.isEmpty())
+        QDir().mkpath(tmp);
+    for (const char *var : vars) {
+        if (!s_dataDir.isEmpty())
+            qputenv(var, QFile::encodeName(tmp));
+        else if (saved.contains(var))
+            qputenv(var, saved.value(var));
+        else
+            qunsetenv(var);
+    }
+}
+
+
+QString SearchServer::dataDir()
+{
+    return s_dataDir;
+}
+
+
 QString SearchServer::dataFile(const QString &kind, const QString &root)
 {
     /* this lives on this machine: the repository may be on a network
        filesystem, where SQLite cannot rely on locking.  The path is part
        of the name, so two repositories with the same name do not share
        one */
-    QString dir = QStandardPaths::writableLocation(
-                      QStandardPaths::GenericDataLocation)
-                  + "/paperman-server";
+    QString dir = s_dataDir.isEmpty()
+        ? QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)
+              + "/paperman-server"
+        : s_dataDir + "/index";
     QString hash = QString::fromLatin1(QCryptographicHash::hash(
         root.toUtf8(), QCryptographicHash::Sha256).toHex().left(8));
 

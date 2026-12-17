@@ -77,6 +77,10 @@ private slots:
    //! up to date as they change, and clients can search it
    void testServerSearchesText();
 
+   //! with a data folder the server keeps its indexes, caches and
+   //! temporary files there, and nowhere else
+   void testServerDataDir();
+
    //! a search's desk holds a remote repository's stacks, from several
    //! folders, and they work as in their own folders
    void testRemoteSearchDesk();

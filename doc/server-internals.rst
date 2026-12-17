@@ -26,7 +26,7 @@ is not read again until it changes. The record is kept on the server's
 own disk, not in the repository (which may be on a network filesystem,
 where SQLite cannot rely on locking), in
 ``~/.local/share/paperman-server/read-<repo>-<hash>.db``, one per
-repository. Removing it makes the server look at every stack again,
+repository, or in ``index/`` in the folder given with ``--data-dir``. Removing it makes the server look at every stack again,
 though without reading pages which already have words.
 ``GET /v1/status`` reports its progress under ``reading``.
 
@@ -41,8 +41,8 @@ is what OCR read from each page, whether the desktop or the server read
 it, or a PDF's own text. The trash and hidden folders are left out.
 
 The index is kept on the server's own disk, in
-``~/.local/share/paperman-server/index-<repo>-<hash>.db``, opened with a
-write-ahead log so that searches do not wait for the writer, and is
+``~/.local/share/paperman-server/index-<repo>-<hash>.db`` (or beside
+the reader's record with ``--data-dir``), opened with a write-ahead log so that searches do not wait for the writer, and is
 brought up to date on a thread of its own: the whole repository when the
 server starts and every 15 minutes after that, committing every 200
 stacks so that a first build can be searched meanwhile, and a stack at

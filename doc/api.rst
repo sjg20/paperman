@@ -1167,8 +1167,9 @@ PDF convert 1-30s         Depends on file size/complexity
 Caching
 ~~~~~~~
 
-Three disk caches are maintained under ``/tmp/``, all keyed by an MD5
-hash of the file path and modification time. Entries expire after 7
+Three disk caches are maintained under ``/tmp/``, or in ``cache/`` in
+the folder given with ``--data-dir`` (as ``cache/thumbnails/`` and so
+on), all keyed by an MD5 hash of the file path and modification time. Entries expire after 7
 days and are cleaned on server start.
 
 ``/tmp/paperman-thumbnails/``
