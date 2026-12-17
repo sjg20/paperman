@@ -117,6 +117,7 @@ static const char *err_msg [ERR_count] =
    "Remote %s failed: %s",
    "Cannot move stacks between repositories",
    "Invalid page property '%s'",
+   "The crop cannot be undone",
    };
 
 

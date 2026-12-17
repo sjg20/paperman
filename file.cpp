@@ -1229,6 +1229,13 @@ err_info *File::putPageOcr (int, const OcrPage &)
    }
 
 
+err_info *File::getPageCrop (int, QRect &rect)
+   {
+   rect = QRect ();
+   return not_impl ();
+   }
+
+
 err_info *File::getPageProps (int, QMap<QString, QString> &)
    {
    return not_impl ();

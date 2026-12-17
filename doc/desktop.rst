@@ -355,9 +355,12 @@ Then use the buttons on the right of the bar:
    * - |page-crop-cancel|
      - **Cancel**: leave the page as it is. Pressing Escape does the same
 
-**Edit > Undo** puts back everything a crop removed. The words read from a
-``.max`` page are dropped when it is cropped, since some may have been cut
-away, and undo brings them back.
+**Edit > Undo** puts back everything a crop removed. A ``.max`` page keeps
+its whole image when it is cropped, with the part to show, so nothing is
+lost, the picture is not made any worse and the file hardly grows. Its
+words stay too: only those on the part shown are searched and copied, and
+undo brings back the rest. Older versions of Paperman show such a page
+whole.
 
 On the desktop, a stack with a cover takes the cover's size. On the cover
 page it shows just the cover, and its other pages are shrunk to fit that

@@ -70,6 +70,7 @@ typedef unsigned int u_int;
 #include "imagetrim.h"
 #include "ocrpage.h"
 #include "pagecover.h"
+#include "pagecrop.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -3020,6 +3021,15 @@ err_info *Filemax::chunk_jpeg (chunk_info &chunk, QByteArray &jpeg)
    }
 
 
+//! the bytes in each line of an image as a page is decoded
+static int line_bytes (int width, int bpp)
+   {
+   int bits = bpp == 24 ? 32 : bpp;
+
+   return (((width * bits + 7) / 8) + 3) & ~3;
+   }
+
+
 err_info *Filemax::getImageInfo (int pagenum, QSize &size,
       QSize &true_size, int &bpp, int &image_size, int &compressed_size,
       QDateTime &timestamp)
@@ -3041,6 +3051,25 @@ err_info *Filemax::getImageInfo (int pagenum, QSize &size,
       return NULL;
       }
 
+   QMutexLocker locker (&_file_mutex);
+   Pagecrop crop;
+
+   CALL (image_info (pagenum, size, true_size, bpp, image_size,
+                     compressed_size, timestamp));
+   CALL (page_crop (pagenum, crop));
+   if (!crop.isNull ())
+      {
+      size = true_size = crop.shown (size).size ();
+      image_size = line_bytes (size.width (), bpp) * size.height ();
+      }
+   return NULL;
+   }
+
+
+err_info *Filemax::image_info (int pagenum, QSize &size,
+      QSize &true_size, int &bpp, int &image_size, int &compressed_size,
+      QDateTime &timestamp)
+   {
    QMutexLocker locker (&_file_mutex);
 
    chunk_info *chunk;
@@ -3067,11 +3096,7 @@ err_info *Filemax::getImageInfo (int pagenum, QSize &size,
    compressed_size = chunk->size;
    calc_true_size (chunk, true_size);
    bpp = chunk->bits;
-   int bits = chunk->bits == 24 ? 32 : chunk->bits;
-   int line_bytes = (chunk->image_size.x * bits + 7) / 8;
-
-   line_bytes = (line_bytes + 3) & ~3;
-   image_size = line_bytes * chunk->image_size.y;
+   image_size = line_bytes (chunk->image_size.x, bpp) * chunk->image_size.y;
    timestamp = page->timestamp;
    if (temp)
       {
@@ -6248,6 +6273,24 @@ err_info *Filemax::getPageText (int pagenum, QString &str)
    Open open (this);
 
    CALL (open.err ());
+
+   /* the text is of the whole page, so a cropped one with the words'
+      places gives those shown */
+   Pagecrop crop;
+
+   CALL (page_crop (pagenum, crop));
+   if (!crop.isNull ())
+      {
+      OcrPage ocr;
+
+      CALL (getPageOcr (pagenum, ocr));
+      if (!ocr.isEmpty ())
+         {
+         str = ocr.text ();
+         return NULL;
+         }
+      }
+
    CALL (find_page (pagenum, page));
    if (!page->text)
       return NULL;
@@ -6334,6 +6377,21 @@ err_info *Filemax::getPageOcr (int pagenum, OcrPage &out)
 
    // a page read by a later version of Paperman is left unread
    OcrPage::fromBytes (ba, out);
+
+   // the words are kept for the whole page; give those on the part shown
+   Pagecrop crop;
+
+   CALL (page_crop (pagenum, crop));
+   if (!crop.isNull ())
+      {
+      QSize whole, true_size;
+      int bpp, image_size, compressed_size;
+      QDateTime timestamp;
+
+      CALL (image_info (pagenum, whole, true_size, bpp, image_size,
+                        compressed_size, timestamp));
+      out = crop.wordsShown (out, whole);
+      }
    return NULL;
    }
 
@@ -6367,7 +6425,23 @@ err_info *Filemax::putPageOcr (int pagenum, const OcrPage &ocr)
       }
    else
       {
-      CALL (create_ocr (*page, ocr.toBytes ()));
+      /* words read from a cropped page are kept for the whole page, so
+         that they stay in place if the crop changes */
+      Pagecrop crop;
+      OcrPage whole = ocr;
+
+      CALL (page_crop (pagenum, crop));
+      if (!crop.isNull ())
+         {
+         QSize size, true_size;
+         int bpp, image_size, compressed_size;
+         QDateTime timestamp;
+
+         CALL (image_info (pagenum, size, true_size, bpp, image_size,
+                           compressed_size, timestamp));
+         whole = crop.wordsWhole (ocr, size);
+         }
+      CALL (create_ocr (*page, whole.toBytes ()));
       }
    CALL (create_roswell (*page));
    return flush ();
@@ -6478,8 +6552,6 @@ err_info *Filemax::getPageProps (int pagenum, QMap<QString, QString> &props)
    {
    QMutexLocker locker (&_file_mutex);
 
-   page_info *page;
-
    props.clear ();
 
    // a stack held a page at a time keeps them in each page's file
@@ -6491,19 +6563,83 @@ err_info *Filemax::getPageProps (int pagenum, QMap<QString, QString> &props)
       return max->getPageProps (0, props);
       }
 
-   // closed again however this returns, so the file is not held open
-   Open open (this);
+   /* the crop is not one to copy, since a copy of the page is made from
+      its image as shown, already cropped; it is reached by getPageCrop() */
+   CALL (read_page_props (pagenum, props));
+   props.remove (Pagecrop::key);
+   return NULL;
+   }
 
-   CALL (open.err ());
+
+err_info *Filemax::read_page_props (int pagenum,
+                                    QMap<QString, QString> &props)
+   {
+   QMutexLocker locker (&_file_mutex);
+
+   page_info *page;
+
+   props.clear ();
+
+   /* this is asked each time a page is drawn or measured, so the file is
+      opened only for a page which has properties to read; its record is
+      kept once read */
    CALL (find_page (pagenum, page));
-   CALL (ensure_roswell (*page));
    if (!page->props)
       return NULL;
 
+   // closed again however this returns, so the file is not held open
+   Open open (this);
    QByteArray ba;
 
+   CALL (open.err ());
    CALL (read_sized_chunk (page->props, CT_props, ba));
    propsFromBytes (ba, props);
+   return NULL;
+   }
+
+
+err_info *Filemax::page_crop (int pagenum, Pagecrop &crop)
+   {
+   QMap<QString, QString> props;
+
+   crop = Pagecrop ();
+   CALL (read_page_props (pagenum, props));
+   crop = Pagecrop::fromProps (props);
+   return NULL;
+   }
+
+
+err_info *Filemax::set_crop (int pagenum, const Pagecrop &crop)
+   {
+   QMap<QString, QString> props;
+
+   CALL (read_page_props (pagenum, props));
+   if (Pagecrop::fromProps (props) == crop
+       && props.contains (Pagecrop::key) == !crop.isNull ())
+      return NULL;
+   crop.toProps (props);
+   return write_page_props (pagenum, props);
+   }
+
+
+err_info *Filemax::getPageCrop (int pagenum, QRect &rect)
+   {
+   QMutexLocker locker (&_file_mutex);
+
+   rect = QRect ();
+   if (isSparse ())
+      {
+      Filemax *max;
+
+      CALL (child (pagenum, max));
+      return max->getPageCrop (0, rect);
+      }
+
+   Pagecrop crop;
+
+   load ();
+   CALL (page_crop (pagenum, crop));
+   rect = crop.rect ();
    return NULL;
    }
 
@@ -6559,8 +6695,6 @@ err_info *Filemax::putPageProps (int pagenum,
    {
    QMutexLocker locker (&_file_mutex);
 
-   page_info *page;
-
    CALL (propsCheck (props));
 
    // nothing is written to a stack held a page at a time, as with OCR
@@ -6568,6 +6702,24 @@ err_info *Filemax::putPageProps (int pagenum,
       return not_impl ();
 
    load ();
+
+   // the crop stays as it is: only cropping the page changes it
+   QMap<QString, QString> all = props;
+   Pagecrop crop;
+
+   CALL (page_crop (pagenum, crop));
+   all.remove (Pagecrop::key);
+   crop.toProps (all);
+   return write_page_props (pagenum, all);
+   }
+
+
+err_info *Filemax::write_page_props (int pagenum,
+                                     const QMap<QString, QString> &props)
+   {
+   QMutexLocker locker (&_file_mutex);
+
+   page_info *page;
 
    // dropping the old chunk reads it in first
    Open open (this);
@@ -7219,6 +7371,24 @@ err_info *Filemax::getImage (int pagenum, bool,
       return max->getImage (0, false, image, Size, trueSize, bpp, blank);
       }
 
+   Pagecrop crop;
+
+   CALL (whole_image (pagenum, image, Size, trueSize, bpp, blank));
+   CALL (page_crop (pagenum, crop));
+   if (!crop.isNull ())
+      {
+      image = image.copy (crop.shown (Size));
+      Size = trueSize = image.size ();
+      }
+   return NULL;
+   }
+
+
+err_info *Filemax::whole_image (int pagenum, QImage &image, QSize &Size,
+                                QSize &trueSize, int &bpp, bool blank)
+   {
+   QMutexLocker locker (&_file_mutex);
+
    int num_bytes;
    int compressed_size;
    QDateTime timestamp;
@@ -7236,7 +7406,8 @@ err_info *Filemax::getImage (int pagenum, bool,
       return NULL;
       }
 
-   CALL (getImageInfo (pagenum, Size, trueSize, bpp, num_bytes, compressed_size, timestamp));
+   CALL (image_info (pagenum, Size, trueSize, bpp, num_bytes, compressed_size,
+                     timestamp));
    Filepage::getImageFromLines (0, trueSize.width (), trueSize.height (),
          bpp == 24 ? 32 : bpp, 0, image, false, blank);
 
@@ -7309,8 +7480,6 @@ err_info *Filemax::cropPage (int pagenum, const QRectF &area, QByteArray &undo)
    QSize size, trueSize;
    int bpp;
    page_info *info;
-   QPoint dpi;
-   QString title;
 
    undo.clear ();
    load ();
@@ -7326,54 +7495,39 @@ err_info *Filemax::cropPage (int pagenum, const QRectF &area, QByteArray &undo)
    if (rect.isNull ())
       return NULL;
 
-   Open open (this);
+   /* the image stays as it is, whole, and the page keeps the part to
+      show. Its words stay too, since they are kept for the whole page */
+   QSize whole, true_size;
+   int image_size, compressed_size;
+   QDateTime timestamp;
+   Pagecrop was, now;
 
-   CALL (open.err ());
-   CALL (ensure_all_chunks ());
-   CALL (page_dpi (pagenum, dpi));
-   CALL (getPageTitle (pagenum, title));
-   CALL (ensure_roswell (*info));
-   info->titlestr = title;
-
-   /* the page gets chunks of its own at the end of the file, leaving the
-      old ones where they are to be brought back. None of the text goes
-      with it, since some of the words may have been cut away; the page
-      is read again. Its properties stay with it, its cover aside */
-   page_info old = *info;
-
-   info->image = 0;
-   info->roswell = 0;
-   info->title = 0;
-   info->text = 0;
-   info->ocr = 0;
-   CALL (store_image (*info, pagenum, image.copy (rect), dpi));
-
-   // only let go of the old page now that the new one is safely written
-   page_info freed = old;
-
-   freed.props = 0;
-   CALL (free_page (freed));
+   CALL (image_info (pagenum, whole, true_size, bpp, image_size,
+                     compressed_size, timestamp));
+   CALL (page_crop (pagenum, was));
+   now = was.within (whole, rect);
+   if (now == was)
+      return NULL;
+   CALL (set_crop (pagenum, now));
    CALL (flush ());
 
-   /* the cover keeps what of it the crop keeps, on the new page; undo
-      needs what it was before, since what was cut away is lost */
+   // the cover keeps what of it the crop keeps
    QRectF kept = Imagetrim::rectToArea (size, rect);
    QString cover_was, cover_now;
 
-   CALL (changeCover (pagenum, [&] (const QString &was) {
+   CALL (changeCover (pagenum, [&] (const QString &old) {
       Pagecover cover;
 
-      cover_was = was;
-      cover_now = Pagecover::parse (was, cover)
-         ? cover.cropped (kept).toString () : was;
+      cover_was = old;
+      cover_now = Pagecover::parse (old, cover)
+         ? cover.cropped (kept).toString () : old;
       return cover_now;
    }));
 
    QDataStream out (&undo, QIODevice::WriteOnly);
 
-   out << old.chunkid << old.roswell << old.image << old.noti1 << old.noti2
-       << old.title << old.text << old.ocr << old.timestamp << old.titlestr
-       << kept << cover_was << cover_now;
+   out << was.toString () << now.toString () << kept << cover_was
+       << cover_now;
    return NULL;
    }
 
@@ -7382,64 +7536,29 @@ err_info *Filemax::uncropPage (int pagenum, const QByteArray &undo)
    {
    QMutexLocker locker (&_file_mutex);
 
-   page_info *info;
-   page_info old = {};
    QDataStream in (undo);
-
+   QString crop_was, crop_now, cover_was, cover_now;
    QRectF kept;
-   QString cover_was, cover_now;
+   Pagecrop was;
 
-   in >> old.chunkid >> old.roswell >> old.image >> old.noti1 >> old.noti2
-      >> old.title >> old.text >> old.ocr >> old.timestamp >> old.titlestr
-      >> kept >> cover_was >> cover_now;
-   old.have_roswell = true;
-   old.title_loaded = true;
-   old.title_saved = true;
+   in >> crop_was >> crop_now >> kept >> cover_was >> cover_now;
+   if (in.status () != QDataStream::Ok)
+      return err_make (ERRFN, ERR_cannot_undo_crop);
+   Pagecrop::parse (crop_was, was);
 
    load ();
-   CALL (find_page (pagenum, info));
-
-   Open open (this);
-
-   CALL (open.err ());
-   CALL (ensure_all_chunks ());
-
-   /* the crop's own chunks are finished with, unlike the page's noti
-      ones; the properties are the page's, whatever they are now */
-   CALL (ensure_roswell (*info));
-
-   page_info freed = *info;
-
-   freed.props = 0;
-   CALL (free_page (freed));
-   CALL (restore_page (old));
-   old.props = info->props;
-   *info = old;
-
-   // the old record may point at the properties the page had before
-   if (info->roswell)
-      {
-      chunk_info *ros;
-
-      CALL (chunk_find (info->roswell, ros, NULL));
-      CALL (read_chunk_buf (*ros));
-      if (ros->size >= POS_roswell_props + 4)
-         {
-         write_roswell_props (ros->buf, info->props);
-         ros->saved = false;
-         }
-      }
+   CALL (set_crop (pagenum, was));
    CALL (flush ());
 
    /* a cover as the crop left it goes back to what it was, which may be
       more than the crop kept; one changed since is mapped back */
-   return changeCover (pagenum, [&] (const QString &was) {
+   return changeCover (pagenum, [&] (const QString &now) {
       Pagecover cover;
 
-      if (was == cover_now)
+      if (now == cover_now)
          return cover_was;
-      return Pagecover::parse (was, cover)
-         ? cover.uncropped (kept).toString () : was;
+      return Pagecover::parse (now, cover)
+         ? cover.uncropped (kept).toString () : now;
    });
    }
 
@@ -7453,13 +7572,16 @@ err_info *Filemax::transformPage (int pagenum, e_transform op)
    int bpp;
    page_info *info;
 
+   Pagecrop crop;
+
    load ();
    CALL (find_page (pagenum, info));
-   CALL (getImage (pagenum, false, image, size, trueSize, bpp, false));
+   CALL (whole_image (pagenum, image, size, trueSize, bpp, false));
+   CALL (page_crop (pagenum, crop));
 
    /* the words' boxes no longer match the page, so drop them; the page
       is read again the right way up. Its properties stay with it, with
-      its cover, if it has one, turned to match */
+      its crop and its cover, if it has them, turned to match */
    CALL (ensure_roswell (*info));
    if (info->ocr)
       {
@@ -7490,6 +7612,7 @@ err_info *Filemax::transformPage (int pagenum, e_transform op)
       out = utilReduceDepth (out, bpp);
 
    CALL (store_image (*info, pagenum, out, dpi));
+   CALL (set_crop (pagenum, crop.transformed (op, size)));
 
    // a box on the page which is the cover moves with what is on it
    CALL (changeCover (pagenum, [op] (const QString &was) {
@@ -7538,6 +7661,9 @@ err_info *Filemax::getPreviewInfo (int pagenum, QSize &Size, int &bpp)
    CALL (find_page_chunk (pagenum, chunk, &temp, NULL));
    Size = QSize (chunk->preview_size.x, chunk->preview_size.y);
    bpp = chunk->bits == 24 ? 24 : 8;
+
+   QSize whole (chunk->image_size.x, chunk->image_size.y);
+
    if (temp)
       {
       chunk_free (*chunk);
@@ -7545,6 +7671,11 @@ err_info *Filemax::getPreviewInfo (int pagenum, QSize &Size, int &bpp)
       }
    ensure_closed();
 
+   // the preview is of the whole page, so is cropped as the page is
+   Pagecrop crop;
+
+   CALL (page_crop (pagenum, crop));
+   Size = crop.shownOn (whole, Size).size ();
    return NULL;
    }
 
@@ -7602,6 +7733,7 @@ err_info *Filemax::getPreviewImage (int pagenum, QImage &out, bool blank)
       }
 
    QSize Size = QSize (chunk->preview_size.x, chunk->preview_size.y);
+   QSize whole (chunk->image_size.x, chunk->image_size.y);
    int bpp = chunk->bits == 24 ? 24 : 8;
    CALL(ensure_open());
    CALL (decode_preview (*chunk, true, &preview));
@@ -7641,7 +7773,16 @@ err_info *Filemax::getPreviewImage (int pagenum, QImage &out, bool blank)
    // QImage wraps the raw pointer without copying
    out = image.copy ();
    free (preview);
-   return out.isNull () ? err_make (ERRFN, ERR_failed_to_generate_preview_image) : NULL;
+   if (out.isNull ())
+      return err_make (ERRFN, ERR_failed_to_generate_preview_image);
+
+   // the preview is of the whole page, so is cropped as the page is
+   Pagecrop crop;
+
+   CALL (page_crop (pagenum, crop));
+   if (!crop.isNull ())
+      out = out.copy (crop.shownOn (whole, out.size ()));
+   return NULL;
    }
 
 

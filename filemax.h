@@ -46,6 +46,7 @@ struct debug_info;
 
 
 class Filemaxpage;
+class Pagecrop;
 
 
 typedef struct debug_info
@@ -207,6 +208,7 @@ public:
    err_info *cropPage (int pagenum, const QRectF &area,
                        QByteArray &undo) override;
    err_info *uncropPage (int pagenum, const QByteArray &undo) override;
+   err_info *getPageCrop (int pagenum, QRect &rect) override;
 
    /** get the resolution a page was scanned at, in dots per inch, across
        and down; a page from before this was recorded says 300 */
@@ -624,6 +626,49 @@ private:
       \param dpi      returns dots per inch across and down
       \returns error, or NULL if ok */
    err_info *page_dpi (int pagenum, QPoint &dpi);
+
+   /** read a page's image as the file keeps it, without its crop
+
+      The arguments are as for getImage() */
+   err_info *whole_image (int pagenum, QImage &image, QSize &Size,
+                          QSize &trueSize, int &bpp, bool blank);
+
+   /** read the details of a page's image as the file keeps it, without
+       its crop
+
+      The arguments are as for getImageInfo() */
+   err_info *image_info (int pagenum, QSize &size, QSize &true_size,
+                         int &bpp, int &image_size, int &compressed_size,
+                         QDateTime &timestamp);
+
+   /** read all of a page's properties, its crop too
+
+      \param pagenum  the page
+      \param props    returns the properties
+      \returns error, or NULL if ok */
+   err_info *read_page_props (int pagenum, QMap<QString, QString> &props);
+
+   /** keep a page's properties, in place of all it has, its crop too
+
+      \param pagenum  the page
+      \param props    the properties, or an empty map to remove them
+      \returns error, or NULL if ok */
+   err_info *write_page_props (int pagenum,
+                               const QMap<QString, QString> &props);
+
+   /** read a page's crop, from its properties
+
+      \param pagenum  the page
+      \param crop     returns the crop, or no crop if it has none
+      \returns error, or NULL if ok */
+   err_info *page_crop (int pagenum, Pagecrop &crop);
+
+   /** change a page's crop, keeping its other properties
+
+      \param pagenum  the page
+      \param crop     the new crop, or no crop to remove it
+      \returns error, or NULL if ok */
+   err_info *set_crop (int pagenum, const Pagecrop &crop);
 
    /** read the JPEG file which a page's image chunk holds as its only
        tile, as getPageJpeg() gives it

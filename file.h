@@ -422,6 +422,9 @@ public:
    /** a page's properties, kept with the page as text, one 'key=value'
        line for each
 
+      A page's crop, which getPageCrop() gives, is not among them, and
+      putPageProps() leaves it as it is
+
       \param pagenum  the page, from 0
       \param props    returns the properties, empty if the page has none
       \returns error, or NULL if ok; a file type which cannot keep them
@@ -551,6 +554,17 @@ public:
       \param undo     what cropPage() returned
       \returns error, or NULL if ok */
    virtual err_info *uncropPage (int pagenum, const QByteArray &undo);
+
+   /** the part of a page which is shown, where the file keeps the page
+       whole and crops it each time it is drawn, as a .max file does
+
+      \param pagenum  the page
+      \param rect     returns the part shown, in the pixels of the whole
+                      image, or a null rectangle if the page is shown
+                      whole
+      \returns error, or NULL if ok; a file type which does not keep
+               pages this way returns an error */
+   virtual err_info *getPageCrop (int pagenum, QRect &rect);
 
    /** crop a page, or every page
 
