@@ -187,6 +187,7 @@ HEADERS += desktopwidget.h \
  imageadjust.h \
  imagetrim.h \
  pagecover.h \
+ pagecrop.h \
  docfacts.h \
  activitylog.h \
  activitydialog.h \
@@ -282,6 +283,7 @@ SOURCES += desktopwidget.cpp \
  imageadjust.cpp \
  imagetrim.cpp \
  pagecover.cpp \
+ pagecrop.cpp \
  docfacts.cpp \
  activitylog.cpp \
  activitydialog.cpp \
@@ -373,6 +375,7 @@ test {
    SOURCES += test/test_utils.cpp \
       test/test_imagetrim.cpp \
       test/test_pagecover.cpp \
+      test/test_pagecrop.cpp \
       test/test_docfacts.cpp \
       test/test_activitylog.cpp \
       test/test_backgroundwork.cpp \
@@ -437,6 +440,7 @@ test {
       test/test_utils.h \
       test/test_imagetrim.h \
       test/test_pagecover.h \
+      test/test_pagecrop.h \
       test/test_docfacts.h \
       test/test_activitylog.h \
       test/test_backgroundwork.h \

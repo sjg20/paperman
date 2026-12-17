@@ -21,6 +21,7 @@
 #include "test_utils.h"
 #include "test_imagetrim.h"
 #include "test_pagecover.h"
+#include "test_pagecrop.h"
 #include "test_docfacts.h"
 #include "test_activitylog.h"
 #include "test_backgroundwork.h"
@@ -60,6 +61,7 @@ static TestStackName TEST_STACKNAME("stackname");
 static TestScanFormat TEST_SCANFORMAT("scanformat");
 static TestImagetrim TEST_IMAGETRIM("imagetrim");
 static TestPagecover TEST_PAGECOVER("pagecover");
+static TestPagecrop TEST_PAGECROP("pagecrop");
 static TestDocfacts TEST_DOCFACTS("docfacts");
 static TestActivityLog TEST_ACTIVITYLOG("activitylog");
 static TestBackgroundwork TEST_BACKGROUNDWORK("backgroundwork");

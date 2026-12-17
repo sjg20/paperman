@@ -70,6 +70,7 @@ HEADERS += builddate.h \
     ocrtess.h \
     ocrpage.h \
     pagecover.h \
+    pagecrop.h \
     docfacts.h \
     activitylog.h \
     backgroundwork.h \
@@ -108,6 +109,7 @@ SOURCES += searchserver.cpp \
     ocrtess.cpp \
     ocrpage.cpp \
     pagecover.cpp \
+    pagecrop.cpp \
     docfacts.cpp \
     activitylog.cpp \
     backgroundwork.cpp \
