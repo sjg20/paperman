@@ -367,8 +367,8 @@ test {
       DEFINES += HAVE_VAULT
       CONFIG += link_pkgconfig
       PKGCONFIG += libsodium
-      SOURCES += keywrap.cpp vault.cpp test/test_vault.cpp
-      HEADERS += keywrap.h vault.h test/test_vault.h
+      SOURCES += keywrap.cpp vault.cpp vaultserver.cpp test/test_vault.cpp
+      HEADERS += keywrap.h vault.h vaultserver.h test/test_vault.h
    }
    SOURCES += test/test_utils.cpp \
       test/test_imagetrim.cpp \

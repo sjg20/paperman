@@ -170,6 +170,24 @@ public:
     //! what GET /v1/status answers
     QJsonObject statusObject() const;
 
+    /**
+     * Load the persistent server ID (a UUID) from disk, or create one on
+     * first run. The ID lives in ~/.config/paperman-server/server-id and is
+     * returned to clients via /v1/status so they can key their local caches
+     * on it.
+     */
+    static QString loadOrCreateServerId();
+
+    /** What a client can rely on beyond the base API, as /v1/status
+     *  lists it, for a server with the web build, a text index and a page
+     *  reader, or not */
+    static QJsonArray features(bool web, bool textSearch, bool readPages);
+
+    /** Keep users and logins in these files rather than the usual ones,
+     *  as a server does which serves one customer's papers.  Call it
+     *  before the server starts */
+    void useAccounts(const QString &usersPath, const QString &tokensPath);
+
     //! the size of the files in @p dir and below, in bytes
     static qint64 folderBytes(const QString &dir);
 
@@ -826,13 +844,6 @@ public:
     ServerLog _log;         //!< Request log
 
 private:
-    /**
-     * Load the persistent server ID (a UUID) from disk, or create one on
-     * first run. The ID lives in ~/.config/paperman-server/server-id and is
-     * returned to clients via /v1/status so they can key their local caches
-     * on it.
-     */
-    QString loadOrCreateServerId();
 
     QString _rootPath;      //!< Root path of paper repository (deprecated, use _rootPaths)
     QStringList _rootPaths; //!< List of root paths of paper repositories

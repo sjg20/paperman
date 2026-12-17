@@ -28,14 +28,14 @@ equals(QT_MAJOR_VERSION, 5) {
 
 LIBS += -lpodofo -ltiff -ljpeg -lz
 
-# a customer's papers kept encrypted: Linux only, as it needs
+# a customer's papers kept encrypted (--vault): Linux only, as it needs
 # FUSE, and libsodium for the keys
 linux {
     DEFINES += HAVE_VAULT
     CONFIG += link_pkgconfig
     PKGCONFIG += libsodium
-    SOURCES += keywrap.cpp vault.cpp
-    HEADERS += keywrap.h vault.h
+    SOURCES += keywrap.cpp vault.cpp vaultserver.cpp
+    HEADERS += keywrap.h vault.h vaultserver.h
 }
 INCLUDEPATH += /usr/include/podofo
 

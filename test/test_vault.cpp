@@ -7,7 +7,11 @@ License: GPL-2
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
+#include <QHostAddress>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <QRegularExpression>
+#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -15,6 +19,7 @@ License: GPL-2
 #include "tokenstore.h"
 #include "userstore.h"
 #include "vault.h"
+#include "vaultserver.h"
 
 #include "test_vault.h"
 
@@ -360,3 +365,392 @@ void TestVault::testVaultWrongKey ()
    QVERIFY (!vault.isUnlocked ());
    }
 
+
+QByteArray TestVault::request (const QByteArray &method, const QString &path,
+                               const QString &token, const QJsonObject &body)
+   {
+   QTcpSocket sock;
+   QByteArray data = body.isEmpty () ? QByteArray ()
+                     : QJsonDocument (body).toJson (QJsonDocument::Compact);
+   QByteArray req = method + " " + path.toUtf8 () + " HTTP/1.1\r\n"
+                    "Host: localhost\r\nConnection: close\r\n";
+   QByteArray got;
+
+   sock.connectToHost (QHostAddress::LocalHost, _server->serverPort ());
+   if (!QTest::qWaitFor ([&] {
+          return sock.state () == QAbstractSocket::ConnectedState; }, 5000))
+      return QByteArray ();
+   if (!token.isEmpty ())
+      req += "Authorization: Bearer " + token.toLatin1 () + "\r\n";
+   if (method == "POST")
+      req += "Content-Type: application/json\r\nContent-Length: "
+             + QByteArray::number (data.size ()) + "\r\n";
+   sock.write (req + "\r\n" + data);
+
+   /* the server and the client share this thread, so let both run, until
+      the server closes the connection, having answered */
+   if (!QTest::qWaitFor ([&] {
+          got += sock.readAll ();
+          return sock.state () == QAbstractSocket::UnconnectedState;
+       }, 20000))
+      qWarning () << "the server did not close the connection";
+   return got + sock.readAll ();
+   }
+
+
+QJsonObject TestVault::bodyOf (const QByteArray &resp)
+   {
+   int sep = resp.indexOf ("\r\n\r\n");
+
+   return sep < 0 ? QJsonObject ()
+                  : QJsonDocument::fromJson (resp.mid (sep + 4)).object ();
+   }
+
+
+//! the status code of a response
+static int codeOf (const QByteArray &resp)
+   {
+   return resp.mid (9, 3).toInt ();
+   }
+
+
+QJsonObject TestVault::startWithAlice (const QString &dir)
+   {
+   QString code, error;
+   UserStore users (VaultServer::usersPath (dir));
+
+   if (!users.addInvite ("alice", code))
+      return QJsonObject ();
+   _server = new VaultServer (dir, 0);
+   if (!_server->start (error))
+      {
+      qWarning () << error;
+      return QJsonObject ();
+      }
+
+   QByteArray resp = request ("POST", "/v1/auth/invite", QString (),
+                              {{"user", "alice"}, {"invite", code},
+                               {"password", "alice password"}});
+
+   return codeOf (resp) == 200 ? bodyOf (resp) : QJsonObject ();
+   }
+
+
+/* Skip a test which needs gocryptfs, if it cannot be run here */
+#define NEED_VAULT() \
+   do { \
+      QString why; \
+      if (!Vault::available (&why)) \
+         QSKIP (qPrintable ("Cannot run gocryptfs: " + why)); \
+   } while (0)
+
+
+void TestVault::testServerInvite ()
+   {
+   NEED_VAULT ();
+   QTemporaryDir tmp;
+   QString dir = tmp.path () + "/alice";
+   QString code, error;
+   UserStore users (VaultServer::usersPath (dir));
+
+   QVERIFY (users.addInvite ("alice", code));
+   QVERIFY (QRegularExpression ("^\\w{4}-\\w{4}-\\w{4}$").match (code)
+               .hasMatch ());
+   _server = new VaultServer (dir, 0);
+   auto end = qScopeGuard ([this] { delete _server; _server = nullptr; });
+   QVERIFY2 (_server->start (error), qPrintable (error));
+
+   // locked and empty to start with, and saying how to begin
+   QJsonObject status = bodyOf (request ("GET", "/v1/status"));
+   QVERIFY (status.value ("locked").toBool ());
+   QVERIFY (status.value ("features").toArray ().contains ("invite"));
+   QVERIFY (status.value ("features").toArray ().contains ("recover"));
+   QCOMPARE (codeOf (request ("GET", "/repos")), 401);
+
+   // there is no password to log in with yet
+   QCOMPARE (codeOf (request ("POST", "/v1/auth/login", QString (),
+                              {{"user", "alice"}, {"password", ""}})), 401);
+
+   // the wrong code, or too short a password, does nothing
+   QCOMPARE (codeOf (request ("POST", "/v1/auth/invite", QString (),
+                              {{"user", "alice"}, {"invite", "AAAA-AAAA-AAAA"},
+                               {"password", "alice password"}})), 401);
+   QCOMPARE (codeOf (request ("POST", "/v1/auth/invite", QString (),
+                              {{"user", "alice"}, {"invite", code},
+                               {"password", "short"}})), 400);
+   QVERIFY (!QFile::exists (dir + "/cipher/gocryptfs.conf"));
+
+   // the code in lower case is fine
+   QByteArray resp = request ("POST", "/v1/auth/invite", QString (),
+                              {{"user", "alice"}, {"invite", code.toLower ()},
+                               {"password", "alice password"}});
+   QCOMPARE (codeOf (resp), 200);
+   QJsonObject login = bodyOf (resp);
+   QString token = login.value ("token").toString ();
+   QByteArray secret;
+   QVERIFY (!token.isEmpty ());
+   QCOMPARE (login.value ("user").toString (), QString ("alice"));
+   QVERIFY (KeyWrap::readRecoveryCode (login.value ("recoveryCode")
+                                          .toString (), secret));
+   QVERIFY (_server->isUnlocked ());
+   QVERIFY (!bodyOf (request ("GET", "/v1/status")).value ("locked")
+               .toBool ());
+
+   // the papers have a repository to start with
+   resp = request ("GET", "/repos", token);
+   QCOMPARE (codeOf (resp), 200);
+   QVERIFY2 (resp.contains (VaultServer::firstRepo ()), resp.constData ());
+
+   // a stack put there is kept encrypted, as are the server's own files
+   QVERIFY (QFile::copy (testSrc + "/testfile.max",
+                         dir + "/open/Papers/bank-statement.max"));
+   QVERIFY (QFileInfo (dir + "/open/.paperman-server/tmp").isDir ());
+   QVERIFY (!holds (dir + "/cipher", "bank-statement"));
+
+   // the code has been used, and only the wrapped key is kept
+   users.reloadIfChanged ();
+   QVERIFY (users.lookup ("alice")->invite.isEmpty ());
+   QVERIFY (users.lookup ("alice")->key.startsWith ("a2id$"));
+   QVERIFY (!users.verifyInvite ("alice", code));
+   for (const QString &file : {VaultServer::usersPath (dir),
+                               VaultServer::tokensPath (dir),
+                               VaultServer::recoveryPath (dir)})
+      {
+      QFile f (file);
+      QVERIFY (f.open (QIODevice::ReadOnly));
+      QByteArray text = f.readAll ();
+      QVERIFY (!text.contains ("alice password"));
+      QVERIFY (!text.contains (token.toLatin1 ()));
+      QVERIFY (!text.contains (login.value ("recoveryCode").toString ()
+                                  .toLatin1 ()));
+      QVERIFY (!(f.permissions () & (QFile::ReadOther | QFile::ReadGroup)));
+      }
+
+   // locked, nothing of the papers is to be seen
+   _server->lock ();
+   QVERIFY (!_server->isUnlocked ());
+   QVERIFY (QDir (dir + "/open").isEmpty ());
+   QVERIFY (!holds (dir, "bank-statement"));
+   }
+
+
+void TestVault::testServerTokenUnlocks ()
+   {
+   NEED_VAULT ();
+   QTemporaryDir tmp;
+   QString dir = tmp.path () + "/alice";
+   QJsonObject login = startWithAlice (dir);
+   auto end = qScopeGuard ([this] { delete _server; _server = nullptr; });
+   QString token = login.value ("token").toString ();
+   QVERIFY (!token.isEmpty ());
+
+   _server->lock ();
+   QVERIFY (!_server->isUnlocked ());
+
+   // an event stream is held, without unlocking the papers
+   QTcpSocket events;
+   events.connectToHost (QHostAddress::LocalHost, _server->serverPort ());
+   QVERIFY (events.waitForConnected (5000));
+   events.write ("GET /v1/repos/Papers/events HTTP/1.1\r\nHost: localhost\r\n"
+                 "Authorization: Bearer " + token.toLatin1 () + "\r\n\r\n");
+   QByteArray got;
+   QVERIFY (QTest::qWaitFor ([&] {
+      got += events.readAll ();
+      return got.contains (": connected");
+   }, 5000));
+   QVERIFY (got.startsWith ("HTTP/1.1 200"));
+   QVERIFY (!_server->isUnlocked ());
+
+   // a bad token unlocks nothing
+   QCOMPARE (codeOf (request ("GET", "/repos", "0123abcd")), 401);
+   QVERIFY (!_server->isUnlocked ());
+
+   // anything else asked with the token unlocks them, and the event
+   // stream is closed, so that it joins the server's own
+   QByteArray resp = request ("GET", "/repos", token);
+   QCOMPARE (codeOf (resp), 200);
+   QVERIFY (_server->isUnlocked ());
+   QVERIFY (QTest::qWaitFor ([&] {
+      return events.state () == QAbstractSocket::UnconnectedState;
+   }, 5000));
+
+   // a restart leaves them locked, until the token is used again
+   delete _server;
+   _server = new VaultServer (dir, 0);
+   QString error;
+   QVERIFY2 (_server->start (error), qPrintable (error));
+   QVERIFY (!_server->isUnlocked ());
+   QCOMPARE (codeOf (request ("GET", "/repos", token)), 200);
+   QVERIFY (_server->isUnlocked ());
+
+   // logging out through the server ends the token, so it unlocks
+   // nothing more
+   TokenStore tokens (VaultServer::tokensPath (dir));
+   tokens.revoke (token);
+   _server->lock ();
+   QCOMPARE (codeOf (request ("GET", "/repos", token)), 401);
+   QVERIFY (!_server->isUnlocked ());
+   }
+
+
+void TestVault::testServerPassword ()
+   {
+   NEED_VAULT ();
+   QTemporaryDir tmp;
+   QString dir = tmp.path () + "/alice";
+   QJsonObject login = startWithAlice (dir);
+   auto end = qScopeGuard ([this] { delete _server; _server = nullptr; });
+   QVERIFY (!login.isEmpty ());
+
+   _server->lock ();
+   QCOMPARE (codeOf (request ("POST", "/v1/auth/login", QString (),
+                              {{"user", "alice"}, {"password", "wrong"}})),
+             401);
+   QVERIFY (!_server->isUnlocked ());
+
+   QByteArray resp = request ("POST", "/v1/auth/login", QString (),
+                              {{"user", "alice"},
+                               {"password", "alice password"}});
+   QCOMPARE (codeOf (resp), 200);
+   QVERIFY (_server->isUnlocked ());
+   QString token = bodyOf (resp).value ("token").toString ();
+   QCOMPARE (codeOf (request ("GET", "/repos", token)), 200);
+
+   // no recovery code is given out again
+   QVERIFY (!bodyOf (resp).contains ("recoveryCode"));
+   }
+
+
+void TestVault::testServerRecover ()
+   {
+   NEED_VAULT ();
+   QTemporaryDir tmp;
+   QString dir = tmp.path () + "/alice";
+   QJsonObject login = startWithAlice (dir);
+   auto end = qScopeGuard ([this] { delete _server; _server = nullptr; });
+   QString old = login.value ("token").toString ();
+   QString code = login.value ("recoveryCode").toString ();
+   QVERIFY (!code.isEmpty ());
+
+   _server->lock ();
+
+   // a wrong code, or another user's name, does nothing
+   QByteArray other;
+   QString wrong = KeyWrap::makeRecoveryCode (other);
+   QCOMPARE (codeOf (request ("POST", "/v1/auth/recover", QString (),
+                              {{"user", "alice"}, {"recoveryCode", wrong},
+                               {"password", "new password"}})), 401);
+   QCOMPARE (codeOf (request ("POST", "/v1/auth/recover", QString (),
+                              {{"user", "bob"}, {"recoveryCode", code},
+                               {"password", "new password"}})), 401);
+   QVERIFY (!_server->isUnlocked ());
+
+   // the code, typed loosely, sets a new password
+   QByteArray resp = request ("POST", "/v1/auth/recover", QString (),
+                              {{"user", "alice"},
+                               {"recoveryCode", code.toLower ().replace ('-', ' ')},
+                               {"password", "new password"}});
+   QCOMPARE (codeOf (resp), 200);
+   QVERIFY (_server->isUnlocked ());
+   QString token = bodyOf (resp).value ("token").toString ();
+   QCOMPARE (codeOf (request ("GET", "/repos", token)), 200);
+
+   // the old login is gone, and so is the key kept with it
+   QCOMPARE (codeOf (request ("GET", "/repos", old)), 401);
+   TokenStore tokens (VaultServer::tokensPath (dir));
+   QVERIFY (tokens.wrapped (old).isEmpty ());
+
+   _server->lock ();
+   QCOMPARE (codeOf (request ("POST", "/v1/auth/login", QString (),
+                              {{"user", "alice"},
+                               {"password", "alice password"}})), 401);
+   QCOMPARE (codeOf (request ("POST", "/v1/auth/login", QString (),
+                              {{"user", "alice"},
+                               {"password", "new password"}})), 200);
+   }
+
+
+void TestVault::testServerChangePassword ()
+   {
+   NEED_VAULT ();
+   QTemporaryDir tmp;
+   QString dir = tmp.path () + "/alice";
+   QJsonObject login = startWithAlice (dir);
+   auto end = qScopeGuard ([this] { delete _server; _server = nullptr; });
+   QString token = login.value ("token").toString ();
+
+   // a second device
+   QString phone = bodyOf (request ("POST", "/v1/auth/login", QString (),
+                                    {{"user", "alice"},
+                                     {"password", "alice password"}}))
+                      .value ("token").toString ();
+   QVERIFY (!phone.isEmpty ());
+
+   // the old password is needed, and the new one must be long enough
+   QCOMPARE (codeOf (request ("POST", "/v1/auth/password", token,
+                              {{"password", "wrong"},
+                               {"newPassword", "new password"}})), 401);
+   QCOMPARE (codeOf (request ("POST", "/v1/auth/password", token,
+                              {{"password", "alice password"},
+                               {"newPassword", "short"}})), 400);
+   QCOMPARE (codeOf (request ("POST", "/v1/auth/password", QString (),
+                              {{"password", "alice password"},
+                               {"newPassword", "new password"}})), 401);
+
+   QByteArray resp = request ("POST", "/v1/auth/password", token,
+                              {{"password", "alice password"},
+                               {"newPassword", "new password"}});
+   QCOMPARE (codeOf (resp), 200);
+   QString fresh = bodyOf (resp).value ("token").toString ();
+   QCOMPARE (codeOf (request ("GET", "/repos", fresh)), 200);
+   QCOMPARE (codeOf (request ("GET", "/repos", token)), 401);
+   QCOMPARE (codeOf (request ("GET", "/repos", phone)), 401);
+
+   // the new login unlocks the papers by itself
+   _server->lock ();
+   QCOMPARE (codeOf (request ("GET", "/repos", fresh)), 200);
+   QVERIFY (_server->isUnlocked ());
+   }
+
+
+void TestVault::testServerSecondUser ()
+   {
+   NEED_VAULT ();
+   QTemporaryDir tmp;
+   QString dir = tmp.path () + "/alice";
+   QJsonObject login = startWithAlice (dir);
+   auto end = qScopeGuard ([this] { delete _server; _server = nullptr; });
+   QString token = login.value ("token").toString ();
+   QString code;
+   UserStore users (VaultServer::usersPath (dir));
+
+   QVERIFY (users.addInvite ("bob", code));
+   QJsonObject bob {{"user", "bob"}, {"invite", code},
+                    {"password", "bob password"}};
+
+   // while locked, there is no key to give him
+   _server->lock ();
+   QCOMPARE (codeOf (request ("POST", "/v1/auth/invite", QString (), bob)),
+             409);
+
+   // once alice is about, he joins, with no recovery code of his own
+   QCOMPARE (codeOf (request ("GET", "/repos", token)), 200);
+   QByteArray resp = request ("POST", "/v1/auth/invite", QString (), bob);
+   QCOMPARE (codeOf (resp), 200);
+   QVERIFY (!bodyOf (resp).contains ("recoveryCode"));
+
+   // and can unlock the papers himself from then on
+   _server->lock ();
+   QCOMPARE (codeOf (request ("POST", "/v1/auth/login", QString (),
+                              {{"user", "bob"},
+                               {"password", "bob password"}})), 200);
+   QVERIFY (_server->isUnlocked ());
+
+   // each sees the same papers
+   QByteArray mine = request ("GET", "/repos", token);
+   QByteArray his = request ("GET", "/repos",
+                             bodyOf (resp).value ("token").toString ());
+   QCOMPARE (codeOf (his), 200);
+   QCOMPARE (his.mid (his.indexOf ("\r\n\r\n")),
+             mine.mid (mine.indexOf ("\r\n\r\n")));
+   }
