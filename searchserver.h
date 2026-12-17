@@ -258,6 +258,12 @@ public:
      *              beside it; empty to serve none */
     void setWebDir(const QString &dir) { _webDir = dir; }
 
+    /** Build the reply to GET /app/...: a file of the desktop built for a
+     *  browser, from @p webDir
+     *  @param gzip  true if the browser takes a reply compressed by gzip */
+    static QByteArray webReply(const QString &webDir, const QString &path,
+                               bool gzip);
+
     /** Close a client's connection once it has been idle for @p ms,
      *  between requests or before the first; 30 seconds by default */
     void setIdleTimeout(int ms) { _idleMs = ms; }

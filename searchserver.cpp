@@ -3488,6 +3488,14 @@ QByteArray SearchServer::handleActivity(const QString &path,
 QByteArray SearchServer::handleWeb(const QString &path,
                                    const QHash<QString, QString> &params)
 {
+    return webReply(_webDir, path,
+                    params.value("__accept_encoding__").contains("gzip"));
+}
+
+
+QByteArray SearchServer::webReply(const QString &webDir, const QString &path,
+                                  bool gzip)
+{
     /* a page which uses threads must be kept apart from other sites,
        which these ask the browser to do; and a browser keeps the files,
        so have it ask each time whether they have changed */
@@ -3516,11 +3524,11 @@ QByteArray SearchServer::handleWeb(const QString &path,
     QString name = QUrl::fromPercentEncoding(path.mid(5).toUtf8());
 
     if (name.isEmpty())
-        name = QFile::exists(_webDir + "/index.html") ? "index.html"
-                                                       : "paperman.html";
+        name = QFile::exists(webDir + "/index.html") ? "index.html"
+                                                      : "paperman.html";
 
     // only the files in the directory itself, and none which is hidden
-    QFileInfo fi(_webDir + "/" + name);
+    QFileInfo fi(webDir + "/" + name);
 
     if (name.contains('/') || name.contains('\\') || name.startsWith('.')
         || !fi.isFile())
@@ -3544,8 +3552,7 @@ QByteArray SearchServer::handleWeb(const QString &path,
     QString pathname = fi.filePath();
     QByteArray more;
 
-    if (params.value("__accept_encoding__").contains("gzip")
-        && QFile::exists(pathname + ".gz")) {
+    if (gzip && QFile::exists(pathname + ".gz")) {
         pathname += ".gz";
         more = "Content-Encoding: gzip\r\nVary: Accept-Encoding\r\n";
     }
