@@ -298,6 +298,45 @@ survive a restart of the server, but not a change of the user's password.
 
 --------------
 
+1c. Joining and Recovering (encrypted papers)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A server run with ``--vault`` keeps the papers encrypted (see the server
+guide). Its ``/v1/status`` lists ``encrypted``, ``invite``, ``recover``
+and ``password`` among the features, and says ``"locked": true`` while
+the papers are locked. Logging in is as above, and also unlocks them;
+so does any request with a token, apart from an event stream. These log
+in too, answering as ``/v1/auth/login`` does:
+
+``POST /v1/auth/invite`` - join with an invite code, choosing a password:
+
+.. code:: json
+
+   {"user": "alice", "invite": "K9FW-H7VZ-279P", "password": "a new password"}
+
+The first to join is also given ``"recoveryCode"``, which is never shown
+again.
+
+``POST /v1/auth/recover`` - set a new password with the recovery code,
+ending the user's other logins:
+
+.. code:: json
+
+   {"user": "alice", "recoveryCode": "AZBE-MY9M-...", "password": "a new password"}
+
+``POST /v1/auth/password`` - change the password, with a token; this
+ends the user's other logins, and returns a new token:
+
+.. code:: json
+
+   {"password": "the old password", "newPassword": "a new password"}
+
+**Errors**: 400 (a password of fewer than 8 characters), 401 (the wrong
+code or password), 409 (someone invited later joining while the papers
+are locked: someone who has joined must connect first).
+
+--------------
+
 2. List Repositories
 ~~~~~~~~~~~~~~~~~~~~
 

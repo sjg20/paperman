@@ -6,6 +6,8 @@ License: GPL-2
 
 #pragma once
 
+#include <QJsonObject>
+
 #include "suite.h"
 
 /** Tests of keeping a customer's papers encrypted at rest: wrapping keys
@@ -49,4 +51,39 @@ private slots:
 
    //! the wrong key does not unlock a folder
    void testVaultWrongKey ();
+
+   //! an invite code chooses a password, makes the key and gives the
+   //! recovery code, and the papers are kept encrypted
+   void testServerInvite ();
+
+   //! a saved login unlocks the papers, even after a restart, but an
+   //! event stream alone does not
+   void testServerTokenUnlocks ();
+
+   //! the password unlocks the papers, and a wrong one does not
+   void testServerPassword ();
+
+   //! the recovery code sets a new password and ends the old logins
+   void testServerRecover ();
+
+   //! someone logged in changes their password, ending their other logins
+   void testServerChangePassword ();
+
+   //! someone invited later joins only while the papers are unlocked
+   void testServerSecondUser ();
+
+private:
+   //! a request to the server, returning the whole response
+   QByteArray request (const QByteArray &method, const QString &path,
+                       const QString &token = QString (),
+                       const QJsonObject &body = QJsonObject ());
+
+   //! the JSON object in a response's body
+   static QJsonObject bodyOf (const QByteArray &resp);
+
+   //! start a server in @p dir, inviting alice, and have her accept
+   //! with the password "alice password", returning her login
+   QJsonObject startWithAlice (const QString &dir);
+
+   class VaultServer *_server = nullptr;
    };

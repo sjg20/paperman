@@ -34,6 +34,9 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include "demoserver.h"
 #include "searchserver.h"
 #include "userstore.h"
+#ifdef HAVE_VAULT
+#include "vaultserver.h"
+#endif
 
 #include <QCoreApplication>
 #include <QDir>
@@ -100,6 +103,8 @@ void printUsage(const char *progName)
               << "       " << progName << " userdel <name>\n"
               << "       " << progName << " usermod <name> [--repos R1,R2,..|all]\n"
               << "       " << progName << " userlist\n"
+              << "       " << progName << " --vault <dir> [options]\n"
+              << "       " << progName << " --vault <dir> useradd|userdel|usermod|userlist ...\n"
               << "\n"
               << "Options:\n"
               << "  -p, --port <port>    Port to listen on (default: 8080)\n"
@@ -126,6 +131,14 @@ void printUsage(const char *progName)
               << "                       nothing asked of it (default: 60)\n"
               << "  --demo-lifetime <h>  Hours a session may last (default: 24)\n"
               << "  --demo-space <mb>    Space for each session (default: 200)\n"
+              << "  --vault <dir>        Serve one customer's papers, kept\n"
+              << "                       encrypted in <dir> with gocryptfs and\n"
+              << "                       unlocked only by their logins; users\n"
+              << "                       are added with an invite code, which\n"
+              << "                       they choose a password with. It listens\n"
+              << "                       on the loopback address only\n"
+              << "  --lock-after <min>   Lock the papers once they have not been\n"
+              << "                       used for this long (default: 60)\n"
               << "  -h, --help           Show this help message\n"
               << "\n"
               << "A repository may be a folder within another, to give a user\n"
@@ -201,9 +214,43 @@ static bool promptNewPassword(QString &out)
 }
 
 
+/* The customer's folder given with --vault, or empty */
+static QString s_vaultDir;
+
+
+/* The users: the customer's, with --vault, else the server's */
+static UserStore users()
+{
+#ifdef HAVE_VAULT
+    UserStore store = s_vaultDir.isEmpty()
+        ? UserStore() : UserStore(VaultServer::usersPath(s_vaultDir));
+#else
+    UserStore store;
+#endif
+
+    return store;
+}
+
+
 static int cmdUserAdd(const QString &name)
 {
-    UserStore store;
+    UserStore store = users();
+
+    if (!s_vaultDir.isEmpty()) {
+        QString code;
+
+        /* the customer chooses their password, so that whoever runs the
+           server never knows it */
+        if (!store.addInvite(name, code)) {
+            std::cerr << "Cannot add user '" << name.toStdString() << "'\n";
+            return 1;
+        }
+        std::cout << "Invited '" << name.toStdString() << "' with the code "
+                  << code.toStdString() << "\n"
+                  << "They enter it, with their name, when they first "
+                     "connect, and choose a password\n";
+        return 0;
+    }
     if (store.hasUser(name)) {
         std::cerr << "User '" << name.toStdString() << "' already exists\n";
         return 1;
@@ -223,7 +270,14 @@ static int cmdUserAdd(const QString &name)
 
 static int cmdPasswd(const QString &name)
 {
-    UserStore store;
+    if (!s_vaultDir.isEmpty()) {
+        std::cerr << "The password opens the customer's key, so only they "
+                     "can change it, when logged in, or reset it with their "
+                     "recovery code\n";
+        return 1;
+    }
+
+    UserStore store = users();
     if (!store.hasUser(name)) {
         std::cerr << "User '" << name.toStdString() << "' not found\n";
         return 1;
@@ -242,7 +296,7 @@ static int cmdPasswd(const QString &name)
 
 static int cmdUserDel(const QString &name)
 {
-    UserStore store;
+    UserStore store = users();
     if (!store.delUser(name)) {
         std::cerr << "User '" << name.toStdString() << "' not found\n";
         return 1;
@@ -254,14 +308,15 @@ static int cmdUserDel(const QString &name)
 
 static int cmdUserList()
 {
-    UserStore store;
+    UserStore store = users();
     for (const QString &name : store.userNames()) {
         const UserStore::User *u = store.lookup(name);
         QString repos = u->repos.isEmpty()
                             ? QStringLiteral("(all)")
                             : u->repos.join(',');
         std::cout << name.toStdString() << "\trepos="
-                  << repos.toStdString() << "\n";
+                  << repos.toStdString()
+                  << (u->invite.isEmpty() ? "" : "\tinvited") << "\n";
     }
     return 0;
 }
@@ -269,7 +324,7 @@ static int cmdUserList()
 
 static int cmdUserMod(const QString &name, const QStringList &extraArgs)
 {
-    UserStore store;
+    UserStore store = users();
     if (!store.hasUser(name)) {
         std::cerr << "User '" << name.toStdString() << "' not found\n";
         return 1;
@@ -301,6 +356,24 @@ int main(int argc, char *argv[])
     // Parse command line arguments
     QStringList args = app.arguments();
 
+    /* --vault picks the customer's folder, for the user commands too */
+    int vaultArg = args.indexOf("--vault");
+#ifndef HAVE_VAULT
+    if (vaultArg > 0) {
+        std::cerr << "Error: --vault needs Linux\n";
+        return 1;
+    }
+#endif
+    if (vaultArg > 0) {
+        if (vaultArg + 1 >= args.size()) {
+            std::cerr << "Error: --vault needs the customer's folder\n";
+            return 1;
+        }
+        s_vaultDir = QFileInfo(args[vaultArg + 1]).absoluteFilePath();
+        args.removeAt(vaultArg + 1);
+        args.removeAt(vaultArg);
+    }
+
     // User-management subcommands run and exit without starting the
     // server.  They accept no port/repository options.
     if (args.size() >= 2) {
@@ -331,6 +404,7 @@ int main(int argc, char *argv[])
     QString demoDir;
     QString demoPassword;
     QString dataDir;
+    qint64 lockMs = 60 * 60000;
     DemoServer::Limits demoLimits;
 
     for (int i = 1; i < args.size(); i++) {
@@ -372,6 +446,17 @@ int main(int argc, char *argv[])
                 return 1;
             }
             dataDir = QFileInfo(args[++i]).absoluteFilePath();
+        }
+        else if (args[i] == "--lock-after") {
+            bool ok = false;
+
+            if (i + 1 < args.size())
+                lockMs = args[++i].toLongLong(&ok) * 60000;
+            if (!ok || lockMs < 60000) {
+                std::cerr << "Error: --lock-after needs a number of minutes"
+                          << std::endl;
+                return 1;
+            }
         }
         else if (args[i] == "-r" || args[i] == "--read-pages") {
             bool ok = false;
@@ -424,6 +509,38 @@ int main(int argc, char *argv[])
             return 1;
         }
     }
+
+#ifdef HAVE_VAULT
+    if (!s_vaultDir.isEmpty()) {
+        VaultServer::Options opts;
+        QString error;
+
+        if (!repositoryPaths.isEmpty() || !dataDir.isEmpty()
+            || !webDir.isEmpty()) {
+            std::cerr << "Error: --vault keeps the repositories and the "
+                         "server's files in its folder, and cannot serve "
+                         "the web build yet" << std::endl;
+            return 1;
+        }
+        opts.textIndex = textIndex;
+        opts.readWorkers = readWorkers;
+        opts.lockMs = lockMs;
+
+        VaultServer vault(s_vaultDir, port);
+
+        vault.setOptions(opts);
+        if (!vault.start(error)) {
+            std::cerr << "Error: Cannot serve the encrypted papers: "
+                      << error.toStdString() << std::endl;
+            return 1;
+        }
+        std::cout << "Serving the encrypted papers in "
+                  << s_vaultDir.toStdString() << " on 127.0.0.1:" << port
+                  << std::endl;
+        quitOnSignals(app);
+        return app.exec();
+    }
+#endif
 
     // Validate the repository paths
     if (repositoryPaths.isEmpty()) {

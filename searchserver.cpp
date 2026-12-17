@@ -269,6 +269,34 @@ void SearchServer::prepare()
 }
 
 
+QJsonArray SearchServer::features(bool web, bool textSearch, bool readPages)
+{
+    QJsonArray features;
+
+    features.append("pages");
+    features.append("convert");
+    features.append("folders");
+    features.append("makeFolders");
+    features.append("layout");
+    features.append("activity");
+    if (web)
+        features.append("web");
+    if (textSearch)
+        features.append("textSearch");
+    if (readPages)
+        features.append("readPages");
+    return features;
+}
+
+
+void SearchServer::useAccounts(const QString &usersPath,
+                               const QString &tokensPath)
+{
+    _users = UserStore(usersPath);
+    _tokens = TokenStore(tokensPath);
+}
+
+
 QJsonObject SearchServer::statusObject() const
 {
     QJsonObject obj;
@@ -281,20 +309,8 @@ QJsonObject SearchServer::statusObject() const
          pages: /v1/repos/{repo}/stacks/{path}/info and
                 /pages/{n}, so a stack can be fetched a page at
                 a time rather than as a whole file */
-    QJsonArray features;
-    features.append("pages");
-    features.append("convert");
-    features.append("folders");
-    features.append("makeFolders");
-    features.append("layout");
-    features.append("activity");
-    if (!_webDir.isEmpty())
-        features.append("web");
-    if (!_indexes.isEmpty())
-        features.append("textSearch");
-    if (!_readers.isEmpty())
-        features.append("readPages");
-    obj["features"] = features;
+    obj["features"] = features(!_webDir.isEmpty(), !_indexes.isEmpty(),
+                               !_readers.isEmpty());
     obj["thumbnails"] = kThumbnailVersion;
 
     /* how far the server has got indexing the text of each

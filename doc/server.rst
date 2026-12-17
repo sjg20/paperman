@@ -226,6 +226,80 @@ The desktop program and the app reach it as they do any server, and ask
 for a user and password the first time. Give each the same name and
 password to work on the same papers from both.
 
+Keeping a Customer's Papers Encrypted
+-------------------------------------
+
+With ``--vault <dir>``, the server serves one customer's papers, kept
+encrypted at rest in ``<dir>``, so that whoever has the disk, or the
+server's files, cannot read them. Only the customer's own logins open
+them. Run a server like this for each customer, each with a folder and a
+port of its own:
+
+.. code:: bash
+
+   ./paperman-server --vault /srv/customers/acme -p 8201 -i -r 2
+
+The folder holds everything of the customer's:
+
+-  ``users.json`` - the customer's users, each with the key to the papers
+   wrapped (encrypted) by their password
+-  ``tokens.json`` - logins, each with the key wrapped by the login's
+   token, of which only a hash is kept
+-  ``vault.json`` - the key wrapped by the customer's recovery code
+-  ``cipher/`` - the papers, encrypted by gocryptfs, names and all
+-  ``open/`` - where the papers are seen while they are unlocked: a
+   folder for each repository, and the server's index, caches and
+   temporary files (see `Where the Server Keeps Its Files`_)
+
+The key is never kept as it is, only wrapped, so the folder at rest gives
+nothing away. It needs ``gocryptfs`` and FUSE (``sudo apt install
+gocryptfs``), which run as the server's own user, without root.
+
+Users are added with an invite code, never a password:
+
+.. code:: bash
+
+   ./paperman-server --vault /srv/customers/acme useradd alice
+
+This prints a code such as ``K9FW-H7VZ-279P``, to give to Alice. She
+enters it in the desktop program or the app, with her name, and chooses
+a password, which nobody else is told (see `Joining a server which keeps
+your papers encrypted <network.html#joining-a-server-which-keeps-your-papers-encrypted>`_).
+The first to join makes the key, and is shown the recovery code, which
+can set a new password for any of the customer's users if theirs is
+forgotten. Someone invited later can join only while the papers are
+unlocked, since the key must be wrapped for them, so ask someone who has
+joined to connect first. ``userdel``, ``usermod`` and ``userlist`` work
+with ``--vault`` as without it; ``passwd`` does not, since only the user
+can change their password, when logged in.
+
+There is no way for the server, or whoever runs it, to reset a password:
+a customer who loses both their password and the recovery code loses the
+papers.
+
+The papers are locked until someone logs in. Logging in, or anything
+asked by a desktop or phone which has logged in before, unlocks them,
+even after the server restarts, so a customer is asked for their
+password only on a new computer. Once nothing has been asked for a while
+they are locked again:
+
+-  ``--lock-after <min>`` - how long the papers may go unused before they
+   are locked (default: 60). A desktop left open, which only listens for
+   changes, does not keep them unlocked.
+
+While the papers are locked the server cannot read them, so it reads no
+pages and updates no index until they are next unlocked.
+
+This keeps the papers safe at rest, not from whoever controls the server
+while they are unlocked: then the key is in the server's memory. A
+customer's papers can be described as "encrypted at rest, unlocked by
+your password", not "we cannot read your files".
+
+Like a demo, it listens on the loopback address only: put it behind a
+web server with HTTPS (see :doc:`deployment`), and run each customer's
+server as a user of its own. It needs Linux, and does not yet serve the
+desktop built for a browser (``--web``).
+
 Connecting Clients
 ------------------
 
