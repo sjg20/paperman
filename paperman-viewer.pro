@@ -59,6 +59,7 @@ HEADERS += viewerdoc.h \
     ocrpage.h \
     op.h \
     pagecover.h \
+    pagecrop.h \
     pdfio.h \
     utils.h \
     zip.h \
@@ -88,6 +89,7 @@ SOURCES += paperman-viewer.cpp \
     ocrpage.cpp \
     op.cpp \
     pagecover.cpp \
+    pagecrop.cpp \
     pdfio.cpp \
     utils.cpp \
     zip.cpp
