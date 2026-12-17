@@ -13,6 +13,7 @@ License: GPL-2
 
 #include "keywrap.h"
 #include "tokenstore.h"
+#include "userstore.h"
 #include "vault.h"
 
 #include "test_vault.h"
@@ -210,6 +211,50 @@ void TestVault::testTokenStoreShared ()
    QVERIFY (front.lookup (second).isEmpty ());
    QVERIFY (front.lookup (third).isEmpty ());
    QCOMPARE (front.liveCount (), 0);
+   }
+
+
+void TestVault::testUserInvite ()
+   {
+   QTemporaryDir tmp;
+   QString path = tmp.path () + "/users.json";
+   UserStore users (path);
+   QString code, again;
+
+   QVERIFY (users.addInvite ("alice", code));
+   QVERIFY (!users.addInvite ("alice", again));
+   QVERIFY (users.hasUser ("alice"));
+   QVERIFY (!users.anyKey ());
+
+   // the code works, in any case, and logs nobody in by itself
+   QVERIFY (users.verifyInvite ("alice", code));
+   QVERIFY (users.verifyInvite ("alice", code.toLower ()));
+   QVERIFY (!users.verifyInvite ("alice", "AAAA-AAAA-AAAA"));
+   QVERIFY (!users.verifyInvite ("bob", code));
+   QVERIFY (!users.verify ("alice", code));
+   QVERIFY (!users.verify ("alice", ""));
+
+   // only a hash of the code is kept
+   QFile file (path);
+   QVERIFY (file.open (QIODevice::ReadOnly));
+   QVERIFY (!file.readAll ().contains (code.toLatin1 ()));
+   file.close ();
+
+   // choosing a password, with the key, ends the invite
+   QString before = users.stamp ("alice");
+   QVERIFY (users.setPassword ("alice", "alice password", "a2id$key"));
+   QVERIFY (!users.verifyInvite ("alice", code));
+   QVERIFY (users.verify ("alice", "alice password"));
+   QCOMPARE (users.lookup ("alice")->key, QString ("a2id$key"));
+   QVERIFY (users.anyKey ());
+   QVERIFY (users.stamp ("alice") != before);
+   QVERIFY (users.stamp ("nobody").isEmpty ());
+
+   // both are kept
+   UserStore read (path);
+   QVERIFY (read.verify ("alice", "alice password"));
+   QCOMPARE (read.lookup ("alice")->key, QString ("a2id$key"));
+   QVERIFY (read.lookup ("alice")->invite.isEmpty ());
    }
 
 

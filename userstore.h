@@ -34,6 +34,12 @@ public:
         QString hash;          //!< pbkdf2-sha256$<iters>$<salt-b64>$<hash-b64>
         QStringList repos;     //!< Empty means "all repos"
         bool admin = false;    //!< Reserved for future use
+        /** The key to the user's encrypted papers, wrapped by their
+         *  password (see KeyWrap), or empty if they are not encrypted */
+        QString key;
+        /** A hash of the code which invites them, made as a password's
+         *  is, while they have not yet chosen a password */
+        QString invite;
     };
 
     /** Construct against the default users-file path. */
@@ -72,6 +78,32 @@ public:
 
     /** Change a user's password.  Fails if user does not exist. */
     bool setPassword(const QString &name, const QString &password);
+
+    /** Change a user's password and the key wrapped by it together, so
+     *  that neither is ever saved without the other.  Ends any invite */
+    bool setPassword(const QString &name, const QString &password,
+                     const QString &key);
+
+    /**
+     * Add a user who has been invited but has no password yet: they
+     * choose one when they first log in, with the code this makes, so
+     * that whoever adds them never knows it.  Fails if the user exists.
+     * @param name  the user's name
+     * @param code  returns the code to give them, such as "7KQ2-M9XD-4TNR"
+     */
+    bool addInvite(const QString &name, QString &code);
+
+    /** True if @p name has been invited, has not yet accepted, and @p code
+     *  is their code */
+    bool verifyInvite(const QString &name, const QString &code) const;
+
+    /** Whether any user has a key, so the papers are encrypted */
+    bool anyKey() const;
+
+    /** A stamp of the user's password as it is now, which a login token
+     *  keeps, so that changing the password ends the logins made with the
+     *  old one.  Empty for an unknown user */
+    QString stamp(const QString &name) const;
 
     /** Delete a user.  Fails if user does not exist. */
     bool delUser(const QString &name);
