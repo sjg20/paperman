@@ -189,6 +189,9 @@ struct Machine
    int stall_gen = 0;                 //!< goes up as stalls are cleared
    int list_ms = 0;                   //!< how long listing scanners takes
    bool listed = true;                //!< the scanner is in the list
+   bool off = false;                  //!< turned off, or unplugged
+   bool off_by_file = false;          //!< turned off through FAKESCAN_DIR
+   int power_gen = 0;                 //!< goes up as it is turned off
    QWaitCondition wake;               //!< for a stalled call to look again
    QStringList log;                   //!< see fakescan_log()
    QHash<QString, int> counts;        //!< see fakescan_count()
@@ -236,6 +239,7 @@ struct Scanner
    int stop_at;               //!< where the frame stops short, or -1
    SANE_Status stop_status;   //!< and what reading there says
    int stop_kind;             //!< and why, a fakescan_fault_kind
+   int power_gen;             //!< machine.power_gen when it was opened
    QAtomicInt calls;          //!< calls in progress on this handle
    QAtomicInt blocking;       //!< in sane_start() or sane_read()
    QAtomicInt interrupted;    //!< sane_cancel() came while it was
@@ -1059,6 +1063,36 @@ static Sheet take_sheet (void)
    }
 
 
+/* Turn the scanner off or on, with machine.lock held. Turning it on
+   again clears what was wrong, as on a real one, but a handle opened
+   before it was turned off stays dead, since USB has lost the device it
+   was talking to */
+static void set_power (bool on)
+   {
+   if (on != machine.off)
+      return;
+   machine.off = !on;
+   if (!on)
+      {
+      machine.power_gen++;
+      machine.log << "power off";
+      return;
+      }
+   machine.jammed = machine.double_feed = false;
+   machine.cover_open = machine.wedged = false;
+   machine.busy_ms = -1;
+   machine.log << "power on";
+   }
+
+
+/* \returns true if a handle cannot reach the scanner, because it is off
+   or has been off since the handle was opened, with machine.lock held */
+static bool dead (const Scanner *s)
+   {
+   return machine.off || s->power_gen != machine.power_gen;
+   }
+
+
 /* what the scanner says while it is stuck, with machine.lock held */
 static SANE_Status stuck (void)
    {
@@ -1203,6 +1237,18 @@ static void look_at_dir (void)
    for (const char *button : { SANE_NAME_SCAN, SANE_NAME_EMAIL })
       if (QFile::remove (control_dir + "/press-" + button))
          machine.pressed.insert (button);
+
+   // the scanner is off while there is a file named 'off'
+   if (QFile::exists (control_dir + "/off"))
+      {
+      set_power (false);
+      machine.off_by_file = true;
+      }
+   else if (machine.off_by_file)
+      {
+      set_power (true);
+      machine.off_by_file = false;
+      }
    }
 
 
@@ -1232,8 +1278,9 @@ EXPORT SANE_Status sane_fakefujitsu_get_devices (const SANE_Device ***list,
       {
       QMutexLocker locker (&machine.lock);
 
+      look_at_dir ();
       ms = machine.list_ms;
-      listed = machine.listed;
+      listed = machine.listed && !machine.off;
       }
    note ("get devices");
    if (ms > 0)
@@ -1252,9 +1299,23 @@ EXPORT SANE_Status sane_fakefujitsu_open (SANE_String_Const name,
    if (name && *name && strcmp (name, device.name))
       return SANE_STATUS_INVAL;
 
+   /* the fujitsu back end looks for the scanner on USB, and does not
+      find one which is off */
+      {
+      QMutexLocker locker (&machine.lock);
+
+      look_at_dir ();
+      if (machine.off)
+         {
+         locker.unlock ();
+         return noted ("open", SANE_STATUS_INVAL);
+         }
+      }
+
    s = new Scanner;
    init_options (s);
    init_values (s);
+   s->power_gen = machine.power_gen;
    *handle = s;
    note ("open");
 
@@ -1350,9 +1411,9 @@ static SANE_Status get_option (Scanner *s, SANE_Int option, void *val)
          {
          QMutexLocker locker (&machine.lock);
 
-         if (machine.wedged || machine.button_misses > 0)
+         if (machine.wedged || dead (s) || machine.button_misses > 0)
             {
-            if (!machine.wedged)
+            if (!machine.wedged && !dead (s))
                machine.button_misses--;
             locker.unlock ();
             return noted ("get button", SANE_STATUS_IO_ERROR);
@@ -1645,7 +1706,7 @@ EXPORT SANE_Status sane_fakefujitsu_start (SANE_Handle handle)
          machine.feed_stopped = false;
       look_at_dir ();
 
-      SANE_Status status = stuck ();
+      SANE_Status status = dead (s) ? SANE_STATUS_IO_ERROR : stuck ();
       bool back = s->source == SOURCE_ADF_DUPLEX && s->back_pending;
       int sheet_num = back ? s->sheet_num : machine.fed + 1;
       int side = back ? 1 : s->source == SOURCE_ADF_BACK ? 1 : 0;
@@ -1827,7 +1888,7 @@ EXPORT SANE_Status sane_fakefujitsu_read (SANE_Handle handle, SANE_Byte *buf,
    {
       QMutexLocker locker (&machine.lock);
 
-      if (machine.wedged)
+      if (machine.wedged || dead (s))
          {
          locker.unlock ();
          return noted ("read", SANE_STATUS_IO_ERROR);
@@ -1939,6 +2000,7 @@ EXPORT void fakescan_reset (void)
    machine.wake.wakeAll ();
    machine.list_ms = 0;
    machine.listed = true;
+   machine.off = machine.off_by_file = false;
    machine.pressed.clear ();
    machine.button_misses = 0;
    machine.log.clear ();
@@ -2029,6 +2091,14 @@ EXPORT void fakescan_listing (int ms, int listed)
 
    machine.list_ms = ms;
    machine.listed = listed;
+   }
+
+
+EXPORT void fakescan_power (int on)
+   {
+   QMutexLocker locker (&machine.lock);
+
+   set_power (on);
    }
 
 
