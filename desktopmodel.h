@@ -651,6 +651,21 @@ public:
       \returns how many stacks had their pages reversed */
    int reversePages (QModelIndexList &list, QModelIndex parent);
 
+   /** delete every other page of each stack given, as one step to undo,
+       such as the backs of a pile scanned on both sides. Supports undo
+
+      Commits any pending scan. A stack of one page is left as it is,
+      since it has no even page, and would have nothing left without its
+      odd one
+
+      \param list    the stacks
+      \param parent  parent desk
+      \param even    true to delete the even pages (2, 4, ...), false to
+                     delete the odd ones (1, 3, ...)
+      \returns how many stacks had pages deleted */
+   int deleteAlternatePages (QModelIndexList &list, QModelIndex parent,
+                             bool even);
+
    /** create and execute a new undo record to move stacks to a new position.
        Supports undo
 
