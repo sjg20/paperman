@@ -15,6 +15,11 @@ platform it runs on, so the scanner must work there first:
 See :doc:`install` and :doc:`scanning` for each platform, and for
 giving a network scanner's address.
 
+**The scanner was turned off or unplugged.** Paperman connects to it
+again when the next scan starts, so turning it back on is enough. If it
+cannot reach the scanner, it asks whether the scanner is turned on and
+connected: put that right and press **Retry**.
+
 **The scanner stops answering after it has slept.** Use **Tools >
 Reconnect Scanner**, which closes the connection to the scanner and
 opens it again.

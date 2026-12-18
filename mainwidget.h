@@ -511,6 +511,28 @@ private:
    //! set up the scan dialog and the paper sizes
    void setupScanDialog (void);
 
+   /** scan once into a folder, as scanInto() does
+
+      \returns true if the scanner could not be reached, so nothing was
+               scanned */
+   bool scanOnce (QModelIndex dir_ind);
+
+   /** find the scanner again, once it cannot be reached: try reopening
+       it, then ask whether it is on and connected for as long as the
+       person says to try again
+
+      \returns true if it is open again */
+   bool findScanner (void);
+
+   //! what to say about a scanner which is there but not answering
+   static QString stuckText (void);
+
+   //! reopen the scanner, returning true if it opens
+   bool reopenScanner (void);
+
+   //! bring what depends on the scanner's handle up to date with a new one
+   void scannerReopened (void);
+
    //! drop the scan dialog and the paper sizes, if there are any
    void dropScanDialog (void);
 
@@ -673,6 +695,7 @@ private:
    bool _scan_waiting;     //!< scan is waiting for the scanner to be cleared
    bool _scan_cancelling;  //!< true if cancelling the scan
    bool _scan_ok;          //!< true if the last scan completed without error
+   bool _scan_lost = false;   //!< the scanner could not be reached at all
    int _scan_pages;        //!< pages received in the current scan
    QList<qint64> _scan_page_times;  //!< when recent pages arrived, ms into the scan
    qint64 _scan_first_page;  //!< when the first page arrived, ms into the scan, or -1

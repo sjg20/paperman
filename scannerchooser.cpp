@@ -163,6 +163,17 @@ bool ScannerChooser::openLast ()
    }
 
 
+QString ScannerChooser::lastScanner () const
+   {
+   Found last = lastFound ();
+   QString scanner = QString ("%1 %2").arg (last.vendor, last.model)
+                        .simplified ();
+
+   return last.name.isEmpty () ? QString ()
+          : scanner.isEmpty () ? last.name : scanner;
+   }
+
+
 QScanner *ScannerChooser::takeScanner ()
    {
    QScanner *scanner = _scanner;
