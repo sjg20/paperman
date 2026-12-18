@@ -59,6 +59,7 @@ struct Backdoor
    int (*count) (const char *);
    int (*stall) (const char *, int, int);
    void (*listing) (int, int);
+   void (*power) (int);
    };
 
 Backdoor backdoor;
@@ -127,11 +128,13 @@ bool Fakescan::setup (void)
    backdoor.stall = (int (*) (const char *, int, int))
       dlsym (handle, "fakescan_stall");
    backdoor.listing = (void (*) (int, int))dlsym (handle, "fakescan_listing");
+   backdoor.power = (void (*) (int))dlsym (handle, "fakescan_power");
    ready = backdoor.reset && backdoor.loadSheet && backdoor.sheetsLeft
          && backdoor.setBacking && backdoor.addFault && backdoor.clear
          && backdoor.setSideTime && backdoor.press && backdoor.missButtons
          && backdoor.log
-         && backdoor.count && backdoor.stall && backdoor.listing;
+         && backdoor.count && backdoor.stall && backdoor.listing
+         && backdoor.power;
 
    return ready;
 #else
@@ -245,6 +248,12 @@ void Fakescan::stall (const char *call, int ms, bool deaf)
 void Fakescan::listing (int ms, bool listed)
 {
    backdoor.listing (ms, listed);
+}
+
+
+void Fakescan::power (bool on)
+{
+   backdoor.power (on);
 }
 
 

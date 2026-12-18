@@ -89,6 +89,11 @@ public:
        \param ms      how long it takes
        \param listed  false to find no scanner */
    static void listing (int ms, bool listed = true);
+
+   /** Turn the scanner off or on, see fakescan_power()
+
+       \param on  false to turn it off */
+   static void power (bool on);
 };
 
 class TestFakescan : public Suite

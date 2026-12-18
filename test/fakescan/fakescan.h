@@ -17,6 +17,8 @@
                   the front of a sheet and page.back.png, if there is one,
                   its back. Each goes to fed/ as it is taken
       press-scan  press the Scan button, and likewise press-email
+      off         the scanner is turned off while this is there, see
+                  fakescan_power()
 
    A picture is taken to be at the resolution it says, or at 300dpi if
    it says less than 100dpi, which is usually a default */
@@ -155,6 +157,17 @@ int fakescan_stall (const char *call, int ms, int flags);
     \param ms      how long each one takes
     \param listed  0 to give an empty list */
 void fakescan_listing (int ms, int listed);
+
+/** Turn the scanner off or on, or unplug it and plug it in again. While
+    it is off it is not listed, sane_open() cannot find it and every call
+    which reaches it fails with SANE_STATUS_IO_ERROR. A handle opened
+    before it was turned off stays that way once it is on again, so the
+    front end must open it afresh. Turning it on clears a jam, an open
+    cover or a scanner which stopped answering, as fakescan_clear() does,
+    though not a stall. It stays as it is until fakescan_reset()
+
+    \param on   0 to turn it off */
+void fakescan_power (int on);
 
 /** Press a button on the scanner. It stays pressed until the front end
     has seen it, so a front end which looks from time to time does not
