@@ -124,13 +124,16 @@ public:
       \returns true if any stack moved */
    bool moveDraggedTo (const QPoint &pos);
 
-   /** finish a drag which ends over one of the stacks dragged, which is a
-       short move: move them, and say how the drag is to end
+   /** finish a drag of stacks within the folder which ends on the desk,
+       or over one of the stacks dragged: move them, and say how the drag
+       is to end
 
       \param pos  where the drag ends, in the view
-      \returns the action to end the drag with. It is never a move, since
-               the list view removes from the folder what a drag moved */
-   Qt::DropAction shortDrop (const QPoint &pos);
+      \returns the action to end the drag with, or Qt::IgnoreAction if the
+               drag ends on another stack, which takes the ones dragged.
+               It is never a move, since the list view removes from the
+               folder what a drag moved */
+   Qt::DropAction dropOnDesk (const QPoint &pos);
 
    /** returns the currently selected item, or the first selected if there
        is more than one */

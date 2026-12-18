@@ -480,19 +480,21 @@ void Desktopview::dropEvent (QDropEvent* event)
    // drag has finished, so there is no drop target now
    dmodel->setDropTarget (QModelIndex ());
 
-   /* A drag which ends over one of the stacks being dragged, where it was
-      before, is a short move. The list view would take that stack for the
-      thing dropped on and move nothing, so move the stacks here, by as
-      far as the pointer has come */
-   if (list.contains (dest))
+   /* a drag within the folder which does not end on another stack moves
+      the stacks dragged on the desk */
+   if (event->source () == this)
       {
 #if QT_VERSION >= 0x060000
-      event->setDropAction (shortDrop (event->position ().toPoint ()));
+      Qt::DropAction action = dropOnDesk (event->position ().toPoint ());
 #else
-      event->setDropAction (shortDrop (event->pos ()));
+      Qt::DropAction action = dropOnDesk (event->pos ());
 #endif
-      event->accept ();
-      return;
+      if (action != Qt::IgnoreAction)
+         {
+         event->setDropAction (action);
+         event->accept ();
+         return;
+         }
       }
 
    // record the old and new positions in case we need them
@@ -1072,8 +1074,19 @@ bool Desktopview::moveSelectedBy (const QPoint &delta, bool nudge)
    }
 
 
-Qt::DropAction Desktopview::shortDrop (const QPoint &pos)
+Qt::DropAction Desktopview::dropOnDesk (const QPoint &pos)
    {
+   QModelIndex dest = indexAt (pos);
+
+   /* A drag which ends on the desk, or over one of the stacks dragged
+      (a short move), moves the stacks dragged. The list view moves nothing
+      if the pointer is anywhere in a stack's area, even in the empty space
+      beside its thumbnail, or over a stack being dragged, since it takes
+      that stack for the one dropped on. So move the stacks here, by as far
+      as the pointer has come */
+   if (dest.isValid () && !getSelectedList (true).contains (dest))
+      return Qt::IgnoreAction;
+
    moveDraggedTo (pos);
    stopAutoScroll ();
    setState (NoState);

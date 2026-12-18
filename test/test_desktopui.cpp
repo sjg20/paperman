@@ -3116,7 +3116,7 @@ void TestDesktopUi::testShortDrag()
       the step could not be undone */
    QTest::mousePress(view->viewport(), Qt::LeftButton, Qt::NoModifier,
                      centre);
-   QCOMPARE(view->shortDrop(centre + QPoint(12, 7)), Qt::CopyAction);
+   QCOMPARE(view->dropOnDesk(centre + QPoint(12, 7)), Qt::CopyAction);
    QTest::mouseRelease(view->viewport(), Qt::LeftButton, Qt::NoModifier,
                        centre + QPoint(12, 7));
    QCOMPARE(place(first), was + QPoint(12, 7));
@@ -3151,6 +3151,123 @@ void TestDesktopUi::testShortDrag()
    // and with nothing selected there is nothing to move
    view->selectionModel()->clear();
    QVERIFY(!view->moveSelectedBy(QPoint(10, 10)));
+}
+
+/* A stack's area is as wide as its name, which may be wider than its
+   thumbnail. A drag which ends in the empty space beside the thumbnail is
+   not on any stack, but the list view sees the stack's area there and
+   moves nothing, so the move is done by how far the pointer has come */
+void TestDesktopUi::testDragBesideStack()
+{
+   QModelIndex repo_ind;
+   Desktopmodel *model;
+   Mainwindow me;
+
+   setupShown(&me, model, repo_ind);
+
+   Desktopview *view = me.getDesktop()->getView();
+
+   /* give the stack a name much wider than its thumbnail, so that there is
+      space beside the thumbnail whatever the platform's fonts */
+   const QString name = "a stack with a name much wider than its thumbnail";
+
+   model->renameStack(model->index("testfile.max", repo_ind), name);
+   QModelIndex first, second;
+
+   QTRY_VERIFY([&] {
+      first = second = QModelIndex();
+      for (int row = 0; row < 2; row++) {
+         QModelIndex ind = itemIndex(view, row);
+
+         if (ind.data(Qt::DisplayRole).toString() == name)
+            first = ind;
+         else
+            second = ind;
+      }
+      return first.isValid() && second.isValid();
+   }());
+   auto place = [&](const QModelIndex &ind) {
+      return view->model()->data(ind, Desktopmodel::Role_position).toPoint();
+   };
+
+   /* press on the middle of the thumbnail, which is the longest run of
+      points on the stack down the middle of its area, with the desk
+      scrolled to the top so that it is all in view. A press on the page
+      number does something else */
+   /* the long name may reach over the other stack, so move that one well
+      down the desk, out of the way */
+   view->selectionModel()->select(second, QItemSelectionModel::ClearAndSelect);
+   QVERIFY(view->moveSelectedBy(QPoint(0, 400)));
+   view->selectionModel()->clear();
+
+   view->horizontalScrollBar()->setValue(0);
+   view->verticalScrollBar()->setValue(0);
+   QRect area = view->visualRect(first) & view->viewport()->rect();
+   QPoint press;
+   int best = 0, run = 0;
+
+   for (int y = area.top(); y <= area.bottom() + 1; y++) {
+      if (y <= area.bottom()
+          && view->indexAt(QPoint(area.center().x(), y)) == first) {
+         run++;
+      } else {
+         if (run > best) {
+            best = run;
+            press = QPoint(area.center().x(), y - 1 - run / 2);
+         }
+         run = 0;
+      }
+   }
+   QVERIFY(best > 0);
+
+   /* find a point in its area which is not on any stack, and which does
+      not take the stack off the desk when dragged to */
+   QPoint was = place(first), other = place(second);
+   QPoint beside;
+
+   for (int y = area.top(); y <= area.bottom(); y++)
+      for (int x = area.left(); x <= area.right(); x++) {
+         QPoint to = was + QPoint(x, y) - press;
+
+         if (to.x() >= 0 && to.y() >= 0 && QPoint(x, y) != press
+             && !view->indexAt(QPoint(x, y)).isValid())
+            beside = QPoint(x, y);
+      }
+   QVERIFY2(!beside.isNull(),
+            qPrintable(QString("area %1,%2 %3x%4 at %5,%6")
+                          .arg(area.x()).arg(area.y()).arg(area.width())
+                          .arg(area.height()).arg(was.x()).arg(was.y())));
+
+   QTest::mousePress(view->viewport(), Qt::LeftButton, Qt::NoModifier,
+                     press);
+   QVERIFY(view->selectionModel()->isSelected(first));
+   QVERIFY(!view->selectionModel()->isSelected(second));
+   QCOMPARE(view->dropOnDesk(beside), Qt::CopyAction);
+   QTest::mouseRelease(view->viewport(), Qt::LeftButton, Qt::NoModifier,
+                       beside);
+   QVERIFY2(place(first) == was + beside - press,
+            qPrintable(QString("area %1,%2 %3x%4 at %5,%6: pressed at %7,%8 "
+                               "and dropped at %9,%10")
+                          .arg(area.x()).arg(area.y()).arg(area.width())
+                          .arg(area.height()).arg(was.x()).arg(was.y())
+                          .arg(press.x()).arg(press.y())
+                          .arg(beside.x()).arg(beside.y())));
+   QCOMPARE(place(second), other);
+   QCOMPARE(view->model()->rowCount(view->rootIndex()), 2);
+   me.actionUndo->trigger();
+   QCOMPARE(place(first), was);
+
+   // a drag which ends on another stack is left to stack them
+   QPoint target = view->visualRect(second).center();
+
+   QTest::mousePress(view->viewport(), Qt::LeftButton, Qt::NoModifier,
+                     press);
+   QCOMPARE(view->indexAt(target), second);
+   QCOMPARE(view->dropOnDesk(target), Qt::IgnoreAction);
+   QTest::mouseRelease(view->viewport(), Qt::LeftButton, Qt::NoModifier,
+                       press);
+   QCOMPARE(place(first), was);
+   QCOMPARE(place(second), other);
 }
 
 /* Alt with an arrow key nudges the stacks selected across the desk, by
