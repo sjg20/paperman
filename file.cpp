@@ -1082,7 +1082,15 @@ err_info *File::uncropPage (int, const QByteArray &)
    }
 
 
-err_info *File::cropPages (int pagenum, const QRectF &area, QByteArray &undo)
+err_info *File::recropPage (int, const QRectF &, QByteArray &undo)
+   {
+   undo.clear ();
+   return not_impl ();
+   }
+
+
+err_info *File::cropPages (int pagenum, const QRectF &area, QByteArray &undo,
+                           bool whole)
    {
    int first = pagenum < 0 ? 0 : pagenum;
    int last = pagenum < 0 ? pagecount () - 1 : pagenum;
@@ -1094,7 +1102,8 @@ err_info *File::cropPages (int pagenum, const QRectF &area, QByteArray &undo)
    for (int page = first; page <= last; page++)
       {
       QByteArray one;
-      err_info *err = cropPage (page, area, one);
+      err_info *err = whole ? recropPage (page, area, one)
+                            : cropPage (page, area, one);
 
       if (err)
          {

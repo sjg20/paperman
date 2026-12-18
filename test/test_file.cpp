@@ -890,6 +890,83 @@ void TestFile::testCropTurn()
    QCOMPARE(rect, Imagetrim::areaToRect(whole, QRectF(0.1, 0.2, 0.5, 0.3)));
 }
 
+void TestFile::testRecrop()
+{
+   QTemporaryDir tmp;
+   QVERIFY(tmp.isValid());
+   copyFixture("testfile.max", tmp.path());
+   Filemax max(tmp.path() + "/", "testfile.max", nullptr);
+   QVERIFY(max.load() == nullptr);
+
+   QImage orig, image;
+   QSize whole, size, trueSize;
+   int bpp;
+   QByteArray undo, undo2, undo3;
+   QRect rect;
+   const QRectF small(0.4, 0.4, 0.2, 0.2), big(0.2, 0.2, 0.6, 0.6);
+
+   QVERIFY(!max.getImage(0, false, orig, whole, trueSize, bpp, false));
+   QVERIFY(!max.cropPage(0, small, undo));
+
+   // a cover on the part shown, its top-left quarter
+   QMap<QString, QString> props;
+   Pagecover cover = Pagecover::fromBox(QRectF(0, 0, 0.5, 0.5));
+   cover.toProps(props);
+   QVERIFY(!max.putPageProps(0, props));
+
+   // cropped afresh, it shows more of the page than it did
+   QVERIFY(!max.recropPage(0, big, undo2));
+   QVERIFY(!undo2.isEmpty());
+   QVERIFY(!max.getPageCrop(0, rect));
+   QCOMPARE(rect, Imagetrim::areaToRect(whole, big));
+   QVERIFY(!max.getImage(0, false, image, size, trueSize, bpp, false));
+   QCOMPARE(image.convertToFormat(orig.format()), orig.copy(rect));
+
+   // and the cover is where it was on the page, on what is shown now
+   QVERIFY(!max.getPageProps(0, props));
+   Pagecover moved = Pagecover::fromProps(props);
+   QCOMPARE(moved, cover.uncropped(small).cropped(big));
+
+   // the same again changes nothing
+   QByteArray none;
+   QVERIFY(!max.recropPage(0, big, none));
+   QVERIFY(none.isEmpty());
+
+   // with no area, all of it is shown
+   QVERIFY(!max.recropPage(0, QRectF(), undo3));
+   QVERIFY(!max.getPageCrop(0, rect));
+   QVERIFY(rect.isNull());
+   QVERIFY(!max.getImage(0, false, image, size, trueSize, bpp, false));
+   QCOMPARE(image, orig);
+   QVERIFY(!max.getPageProps(0, props));
+   QCOMPARE(Pagecover::fromProps(props), cover.uncropped(small));
+
+   // undone in turn, each crop and cover comes back
+   QVERIFY(!max.uncropPage(0, undo3));
+   QVERIFY(!max.getPageCrop(0, rect));
+   QCOMPARE(rect, Imagetrim::areaToRect(whole, big));
+   QVERIFY(!max.uncropPage(0, undo2));
+   QVERIFY(!max.getPageCrop(0, rect));
+   QCOMPARE(rect, Imagetrim::areaToRect(whole, small));
+   QVERIFY(!max.getPageProps(0, props));
+   QCOMPARE(Pagecover::fromProps(props), cover);
+
+   // every page of the stack at once
+   QVERIFY(!max.cropPages(-1, small, undo));
+   QVERIFY(!max.cropPages(-1, QRectF(), undo2, true));
+   for (int i = 0; i < max.pagecount(); i++) {
+      QVERIFY(!max.getPageCrop(i, rect));
+      QVERIFY(rect.isNull());
+   }
+   QVERIFY(!max.uncropPages(undo2));
+   for (int i = 0; i < max.pagecount(); i++) {
+      QVERIFY(!max.getPageCrop(i, rect));
+      QVERIFY(!rect.isNull());
+      QVERIFY(!max.getImage(i, false, image, size, trueSize, bpp, false));
+      QCOMPARE(size, rect.size());
+   }
+}
+
 void TestFile::testCropCopy()
 {
    QTemporaryDir tmp;
