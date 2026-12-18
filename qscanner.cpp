@@ -225,6 +225,9 @@ SANE_String_Const QScanner::type (int num)
 
 void QScanner::setDeviceName (SANE_String_Const dev_name)
    {
+   // what reconnect() kept belongs to the device it was kept from
+   if (mDeviceName != dev_name)
+      mReconnectSaved.clear ();
    mDeviceName = dev_name;
 
    // take what the list says about the device, if it is there
@@ -429,17 +432,15 @@ bool QScanner::reconnect()
       on every reconnect, and anything not on some hand-picked list -
       page size, scan area, compression, the Fujitsu's buffer mode and
       friends - silently goes back to its default.  Options are keyed
-      by name, since their numbers can move on the fresh handle. */
-   struct SavedOption
-      {
-      QByteArray name;
-      QByteArray value;
-      SANE_Value_Type type;
-      };
-   QList<SavedOption> saved;
+      by name, since their numbers can move on the fresh handle.  When
+      the scanner cannot be reopened, as when it is turned off, the
+      snapshot is kept for the next try, since by then there is no
+      handle to take it from. */
+   QList<SavedOption> &saved = mReconnectSaved;
 
    if (mOpenOk)
       {
+      saved.clear ();
       int count = optionCount ();
 
       for (int i = 1; i < count; i++)
@@ -517,6 +518,7 @@ bool QScanner::reconnect()
          QByteArray value = so.value;   // the backend may modify it
          setOption (num, value.data ());
          }
+   saved.clear ();
 
    return true;
    }
