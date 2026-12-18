@@ -785,6 +785,17 @@ public:
    err_info *getPageCrop (const QModelIndex &index, int pagenum,
                           QRect &rect) const;
 
+   /** read a page's image whole, without the crop getPageCrop() gives
+
+      \param index    source model index of the stack
+      \param pagenum  the page, from 0
+      \param image    returns the image
+      \param size     returns the size of the page, which a mono image
+                      may be a little wider than
+      \returns error, or NULL if ok */
+   err_info *getWholeImage (const QModelIndex &index, int pagenum,
+                            QImage &image, QSize &size) const;
+
    /** make a page the stack's cover, or stop it being the cover, with
        undo. A stack has one cover, so any other page which is the cover
        stops being it
