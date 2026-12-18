@@ -289,6 +289,10 @@ QString Activity::describe () const
             : tr ("Turned page %1 of '%2'").arg (pagestr).arg (name);
          }
       case A_crop :
+         // showing all of the page again
+         if (more.value ("uncrop").toBool ())
+            return page < 0 ? tr ("Uncropped the pages of '%1'").arg (name)
+               : tr ("Uncropped page %1 of '%2'").arg (pagestr).arg (name);
          return page < 0 ? tr ("Cropped the pages of '%1'").arg (name)
             : tr ("Cropped page %1 of '%2'").arg (pagestr).arg (name);
       case A_cover :

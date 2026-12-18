@@ -2208,6 +2208,46 @@ void TestSearchServer::testCropEndpoint()
     server.stop();
 }
 
+void TestSearchServer::testCropEndpointWhole()
+{
+    QTemporaryDir tmpDir;
+    QVERIFY(tmpDir.isValid());
+    QVERIFY(copyTestFile("testfile.max", tmpDir.path()) > 0);
+    QString repo = QFileInfo(tmpDir.path()).fileName();
+    QString dir = tmpDir.path() + "/";
+    QString base = QString("/v1/repos/%1/stacks/testfile.max").arg(repo);
+    QSize before = serverTestPageSize(dir, "testfile.max", 0);
+
+    SearchServer server(tmpDir.path(), PORT);
+    QVERIFY(server.start());
+    QTest::qWait(100);
+
+    QJsonObject status = QJsonDocument::fromJson(get("/v1/status").body)
+                             .object();
+    QVERIFY(status.value("features").toArray().contains("recrop"));
+
+    // a quarter of the page, then half of the whole page, not of that
+    QVERIFY(postJson(base + "/crop",
+                     R"({"page":1,"area":[0,0,0.5,0.5]})").ok());
+    auto resp = postJson(base + "/crop",
+                         R"({"page":1,"whole":true,"area":[0,0,0.5,1]})");
+    QVERIFY2(resp.ok(), resp.header.toUtf8().constData());
+    QSize half = serverTestPageSize(dir, "testfile.max", 0);
+    QVERIFY(qAbs(half.width() - before.width() / 2) <= 1);
+    QCOMPARE(half.height(), before.height());
+
+    // with no area, all of it, and undo goes back to the half
+    resp = postJson(base + "/crop", R"({"page":1,"whole":true})");
+    QVERIFY2(resp.ok(), resp.header.toUtf8().constData());
+    QCOMPARE(serverTestPageSize(dir, "testfile.max", 0), before);
+    QString body = QString(R"({"undoId":"%1"})").arg(
+        QJsonDocument::fromJson(resp.body).object()["undoId"].toString());
+    QVERIFY(postJson(base + "/uncrop", body.toUtf8()).ok());
+    QCOMPARE(serverTestPageSize(dir, "testfile.max", 0), half);
+
+    server.stop();
+}
+
 void TestSearchServer::testCropEndpointErrors()
 {
     QTemporaryDir tmpDir;

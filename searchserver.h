@@ -1099,6 +1099,8 @@ private:
         Activity::e_who who = Activity::W_user;
         //! what it was, where the event's name does not say
         Activity::e_action action = Activity::A_none;
+        //! more about it, as Activity::more holds
+        QJsonObject more;
     };
 
     /** put a change to a stack in its repository's record of activity
