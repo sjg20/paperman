@@ -922,6 +922,11 @@ void TestFile::testRecrop()
    QVERIFY(!max.getImage(0, false, image, size, trueSize, bpp, false));
    QCOMPARE(image.convertToFormat(orig.format()), orig.copy(rect));
 
+   // the whole page is still there to be shown
+   QVERIFY(!max.getWholeImage(0, image, size, trueSize, bpp));
+   QCOMPARE(size, whole);
+   QCOMPARE(image, orig);
+
    // and the cover is where it was on the page, on what is shown now
    QVERIFY(!max.getPageProps(0, props));
    Pagecover moved = Pagecover::fromProps(props);

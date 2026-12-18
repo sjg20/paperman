@@ -211,6 +211,8 @@ public:
    err_info *recropPage (int pagenum, const QRectF &area,
                          QByteArray &undo) override;
    err_info *getPageCrop (int pagenum, QRect &rect) override;
+   err_info *getWholeImage (int pagenum, QImage &image, QSize &Size,
+                            QSize &trueSize, int &bpp) override;
 
    /** get the resolution a page was scanned at, in dots per inch, across
        and down; a page from before this was recorded says 300 */

@@ -580,6 +580,14 @@ public:
                pages this way returns an error */
    virtual err_info *getPageCrop (int pagenum, QRect &rect);
 
+   /** read a page's image whole, without the crop getPageCrop() gives
+
+      The arguments are as for getImage()
+      \returns error, or NULL if ok; a file type which does not keep
+               pages whole returns an error */
+   virtual err_info *getWholeImage (int pagenum, QImage &image, QSize &Size,
+                                    QSize &trueSize, int &bpp);
+
    /** crop a page, or every page
 
       If a page cannot be cropped, those done so far are put back

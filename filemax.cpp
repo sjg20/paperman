@@ -7384,6 +7384,22 @@ err_info *Filemax::getImage (int pagenum, bool,
    }
 
 
+err_info *Filemax::getWholeImage (int pagenum, QImage &image, QSize &Size,
+                                  QSize &trueSize, int &bpp)
+   {
+   QMutexLocker locker (&_file_mutex);
+
+   if (isSparse ())
+      {
+      Filemax *max;
+
+      CALL (child (pagenum, max));
+      return max->getWholeImage (0, image, Size, trueSize, bpp);
+      }
+   return whole_image (pagenum, image, Size, trueSize, bpp, false);
+   }
+
+
 err_info *Filemax::whole_image (int pagenum, QImage &image, QSize &Size,
                                 QSize &trueSize, int &bpp, bool blank)
    {
