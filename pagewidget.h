@@ -632,6 +632,17 @@ private:
       \param area  the part, as proportions of the page */
    QRectF shownArea (const QRectF &area) const;
 
+   /** show a cropped page whole while cropping it, so that the crop can
+       grow as well as shrink
+
+      \param ind  source model index of the stack
+      \returns true if the page is shown whole, false if it is not
+               cropped, or cannot be cropped afresh */
+   bool showWhole (const QModelIndex &ind);
+
+   //! the crop of the page shown whole, as proportions of the page
+   QRectF wholeCrop (void) const;
+
    /** the menu for a page in the page list
 
       \param index  the page, in the page list
@@ -673,6 +684,10 @@ private:
    QSize _page_size;          //!< size of the page, as _image may be padded
    QFrame *_crop_bar;         //!< the buttons shown while cropping
    QToolButton *_set_cover;   //!< in the crop bar: make the part the cover
+
+   /** while the crop tool shows a cropped page whole, the page's crop, in
+       the pixels of the whole page; else a null rectangle */
+   QRect _crop_whole;
    QAction *_clear_cover;     //!< in the page list's menu: not the cover
    QAction *_uncrop;          //!< in the page list's menu: show it all
    QList<QShortcut *> _crop_keys;   //!< the keys which work while cropping

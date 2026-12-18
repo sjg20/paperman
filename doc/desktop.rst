@@ -367,6 +367,12 @@ any time: right-click it in the page list and choose **Uncrop page**. This
 can be undone too. A stack on a server needs a server new enough to do
 it.
 
+Pressing |page-crop| on such a page shows all of it, with the box where
+the crop is, so the crop can be made bigger as well as smaller. Putting
+the box around the whole page and choosing **Crop page** uncrops it.
+**Crop stack** then gives every page the same part of its whole page.
+**Trim stack to content** works from what each page shows, as before.
+
 On the desktop, a stack with a cover takes the cover's size. On the cover
 page it shows just the cover, and its other pages are shrunk to fit that
 size, so that the stack looks like the book when it is closed and stays

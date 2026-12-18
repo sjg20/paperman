@@ -781,7 +781,8 @@ void Pagewidget::showPages (const QAbstractItemModel *model, const QModelIndex &
       _model = model;
       _index = index;
 
-      // what is marked belongs to the stack being left
+      // what is marked belongs to the stack being left, so is not shown
+      _crop_whole = QRect ();
       _tools->crop->setChecked (false);
 
       // measure what showing it reads and writes, from here
@@ -911,6 +912,7 @@ void Pagewidget::slotPreviewPage (const QModelIndex &ind)
    Q_ASSERT (_index.isValid ());
 
    // what was marked was marked on the page which is going away
+   _crop_whole = QRect ();
    _tools->crop->setChecked (false);
    Desktopmodel *contents;
    QModelIndex sindex = _index;
@@ -1652,6 +1654,7 @@ void Pagewidget::slotCommitScanStack (void)
 void Pagewidget::slotReset (void)
    {
 //    qDebug () << "slotReset, model=0";
+   _crop_whole = QRect ();
    _tools->crop->setChecked (false);
    slotSave ();
    _index = QModelIndex ();
@@ -1935,20 +1938,52 @@ QRectF Pagewidget::shownArea (const QRectF &area) const
    }
 
 
+bool Pagewidget::showWhole (const QModelIndex &ind)
+   {
+   Desktopmodel *contents = _modelconv->getDesktopmodel (_model);
+   QRect crop;
+   QImage image;
+   QSize size;
+
+   if (contents->getPageCrop (ind, _pagenum, crop) || crop.isNull ()
+       || contents->getWholeImage (ind, _pagenum, image, size))
+      return false;
+   _crop_whole = crop;
+   _image = image;
+   _page_size = size;
+   _imageScale = 1.0;
+   updateViewport (true, false, false);
+   return true;
+   }
+
+
+QRectF Pagewidget::wholeCrop (void) const
+   {
+   return Imagetrim::rectToArea (_page_size, _crop_whole);
+   }
+
+
 void Pagewidget::cropTo (int pagenum, const QRectF &area)
    {
    QModelIndex ind;
 
+   /* a page shown whole is cropped afresh, so the part marked is of the
+      whole page, and marking all of it shows all of it */
+   bool whole = !_crop_whole.isNull () && !area.isNull ();
+   bool same = whole && pagenum != -1
+      && Imagetrim::areaToRect (_page_size, area) == _crop_whole;
+
    _tools->crop->setChecked (false);
 
    // an empty area is the one which is worked out for each page
-   if (!area.isNull () && area.contains (whole_page))
+   if (same || (!whole && !area.isNull () && area.contains (whole_page)))
       return;
    if (!getCurrentIndex (ind, true))
       return;
 
    // the display refreshes through the model's pageContentChanged() signal
-   _modelconv->getDesktopmodel (_model)->cropPage (ind, pagenum, area);
+   _modelconv->getDesktopmodel (_model)->cropPage (ind, pagenum,
+         whole && area.contains (whole_page) ? QRectF () : area, whole);
    }
 
 
@@ -1965,23 +2000,43 @@ void Pagewidget::slotCropTool (bool on)
       Desktopmodel *contents = _modelconv->getDesktopmodel (_model);
       QModelIndex ind;
       QString why;
-      bool can = getCurrentIndex (ind, true)
-                 && contents->canKeepPageProps (ind, &why);
+      bool here = getCurrentIndex (ind, true);
+      bool can = here && contents->canKeepPageProps (ind, &why);
       Pagecover cover;
       QRectF start = whole_page;
 
       _set_cover->setEnabled (can);
       _set_cover->setToolTip (can ? set_cover_tip () : why);
 
+      // a cropped page starts with its crop, on all of the page
+      _crop_whole = QRect ();
+      if (here && showWhole (ind))
+         start = shownArea (wholeCrop ());
+
       // on the cover, start with its box, so that it can be adjusted
       if (can && !contents->getPageCover (ind, _pagenum, cover)
           && cover.isBox ())
+         {
+         if (!_crop_whole.isNull ())
+            cover = cover.uncropped (wholeCrop ());
          start = shownArea (cover.box ());
+         }
       _area->startCrop (start);
       _area->setFocus ();
       }
    else
+      {
       _area->endCrop ();
+
+      /* show the page as it is cropped again; what ends cropping by
+         showing another page or stack clears _crop_whole first */
+      if (!_crop_whole.isNull ())
+         {
+         _crop_whole = QRect ();
+         if (_index.isValid ())
+            refreshPage (_pagenum);
+         }
+      }
    }
 
 
@@ -2028,9 +2083,12 @@ void Pagewidget::slotSetCover (void)
    if (!_set_cover->isEnabled ())
       return;
 
-   // the whole page marked, or too little to keep, is the whole page
+   /* the whole page marked, or too little to keep, is the whole page; on
+      a page shown whole, the cover is on the part it shows when cropped */
    Pagecover cover = Pagecover::fromBox (markedArea ());
 
+   if (!_crop_whole.isNull ())
+      cover = cover.cropped (wholeCrop ());
    if (cover.isNull ())
       cover = Pagecover::wholePage ();
    _tools->crop->setChecked (false);

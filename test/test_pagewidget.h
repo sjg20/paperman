@@ -87,6 +87,7 @@ private slots:
 
    //! a cropped page's menu has Uncrop page, which shows all of it, undoably
    void testUncropPage();
+   void testCropGrow();
 
    //! the crop bar opens on the cover page with the cover's box marked
    void testCoverBarStart();
