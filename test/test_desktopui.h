@@ -191,6 +191,7 @@ private slots:
    //! Repositioning a stack on the desk moves it, persists and undoes
    //! a stack dragged a little way moves by that much
    void testShortDrag();
+   void testDragBesideStack();
    void testBoxFocus();
    void testPageNumberFits();
    void testRemotePageCounts();
