@@ -598,6 +598,13 @@ private slots:
    //! reverse the order of the pages of each stack selected
    void reversePages (void);
 
+   //! delete the odd pages (1, 3, ...) of each stack selected
+   void removeOddPages (void);
+
+   //! delete the even pages (2, 4, ...) of each stack selected, such as
+   //! the backs of a pile scanned on both sides
+   void removeEvenPages (void);
+
    /** ask the AI assistant for a name for the stack selected, from the
        text of its first pages, and offer it in the rename editor. Pages
        among them which have not been read are read first.
@@ -838,6 +845,7 @@ private:
    QAction *_act_duplicate_jpeg, *_act_move;
    QAction *_act_read_text;
    QAction *_act_unfold_booklet, *_act_reverse, *_act_suggest_name;
+   QAction *_act_remove_odd, *_act_remove_even;
    QAction *_act_suggest_split, *_act_suggest_folder;
 
    /** ask the assistant how to divide a stack, whose pages are all

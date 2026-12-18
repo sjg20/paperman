@@ -4090,7 +4090,8 @@ void TestDesktopUi::testStackMenu()
    QCOMPARE(shown(), QStringList({
       "Locate folder", "Stack", "Unstack page", "Unstack all", "Duplicate",
       "Move to folder", "Delete stack", "Rename stack", "Rename page",
-      "Process... [Read text (OCR), Reverse pages]",
+      "Process... [Read text (OCR), Reverse pages, Remove odd pages, "
+         "Remove even pages]",
       "Duplicate... [Duplicate page, as Max, as PDF, even pages only, "
          "odd pages only, as JPEG, Unfold booklet]",
       "Email... [Files, as Max, as PDF, Copy as PDF]"}));
@@ -4099,7 +4100,8 @@ void TestDesktopUi::testStackMenu()
    Assistant::setEnabled(true);
    QVERIFY(shown().contains("Process... [Read text (OCR), Suggest name, "
                             "Split into documents..., Suggest folder..., "
-                            "Reverse pages]"));
+                            "Reverse pages, Remove odd pages, "
+                            "Remove even pages]"));
    QSettings().remove("assistant");
 
    // every item has a shortcut, which nothing else in the window has
