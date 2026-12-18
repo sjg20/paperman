@@ -156,8 +156,9 @@ public:
 
   /** Close the device handle and reopen it. Useful for recovering when
     * the scanner returns SANE_STATUS_IO_ERROR after going to sleep and
-    * coming back. Note that all option values are reset to defaults; the
-    * caller must reapply any settings (e.g. via the active preset).
+    * coming back, or after it is turned off and on again. The options
+    * are given the values they had; if the scanner cannot be reopened,
+    * they are kept for the next try, since it may only be turned off
     *
     * @returns true if the reopen succeeded
     */
@@ -626,6 +627,18 @@ private: // Private attributes
 
   /** notes a call into the back end for callTime() and interrupt() */
   class CallScope;
+
+  /** an option's value, kept by reconnect() to give the new handle */
+  struct SavedOption
+     {
+     QByteArray name;
+     QByteArray value;
+     SANE_Value_Type type;
+     };
+
+  /** what reconnect() kept from the handle it closed, until a new one
+      is opened to give it to */
+  QList<SavedOption> mReconnectSaved;
 
   /** see callTime(): the call being made, or NULL if none */
   const char *mCall = nullptr;
