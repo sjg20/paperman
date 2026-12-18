@@ -23,6 +23,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 
 #include <QCoreApplication>
 #include <QMessageBox>
+#include <QPushButton>
 
 #include "scanstatus.h"
 
@@ -90,4 +91,31 @@ void ScanStatus::show (QWidget *parent, SANE_Status status,
    if (!detail.isEmpty ())
       box.setInformativeText (detail);
    box.exec ();
+}
+
+
+ScanStatus::Answer ScanStatus::askScannerOn (QWidget *parent,
+                                             const QString &scanner,
+                                             bool choose)
+{
+   QMessageBox box (QMessageBox::Question, tr ("Scanner"),
+                    scanner.isEmpty ()
+                    ? tr ("Paperman cannot reach the scanner. Is it turned on "
+                          "and connected?")
+                    : tr ("Paperman cannot reach the %1. Is it turned on and "
+                          "connected?").arg (scanner),
+                    QMessageBox::Retry | QMessageBox::Cancel, parent);
+   QPushButton *other = nullptr;
+
+   box.setObjectName ("scannerOff");
+   box.setInformativeText (tr ("Turn it on or plug it in, then press Retry."));
+   box.setDefaultButton (QMessageBox::Retry);
+   if (choose)
+      other = box.addButton (tr ("Choose Scanner..."),
+                             QMessageBox::ActionRole);
+   box.exec ();
+   if (other && box.clickedButton () == other)
+      return Choose;
+   return box.clickedButton () == box.button (QMessageBox::Retry) ? Retry
+                                                                  : Cancel;
 }

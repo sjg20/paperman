@@ -39,4 +39,21 @@ namespace ScanStatus
    /** Shows text() for @p status in a box over @p parent, with @p detail,
        what Paperman was doing, below it if there is any */
    void show (QWidget *parent, SANE_Status status, const QString &detail);
+
+   //! what the person says to askScannerOn()
+   enum Answer
+      {
+      Retry,      //!< look for the scanner again
+      Choose,     //!< choose another scanner
+      Cancel      //!< leave it
+      };
+
+   /** Asks whether the scanner is turned on and connected, since Paperman
+       cannot reach it, in a box over @p parent. Its object name is
+       "scannerOff"
+
+      \param scanner  its make and model, or empty if not known
+      \param choose   true to offer to choose another scanner
+      \returns the answer */
+   Answer askScannerOn (QWidget *parent, const QString &scanner, bool choose);
    }
