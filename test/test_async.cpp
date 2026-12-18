@@ -949,6 +949,27 @@ void TestAsync::testUncropRemote ()
    QRect cropped = crop ();
    QVERIFY (cropped.isValid ());
 
+   // once fetched, the page here has the crop, on all of the server's page
+   QRect here;
+   QImage image, orig;
+   QSize size, whole, true_size;
+   int bpp;
+   Filemax server (dir, "testfile.max", nullptr);
+
+   QVERIFY (!server.load ());
+   QVERIFY (!server.getWholeImage (0, orig, whole, true_size, bpp));
+   model->requestContent (stackIndex ());
+   QTRY_VERIFY_WITH_TIMEOUT (model->requestPage (stackIndex (), 0)
+                             || model->pageHere (stackIndex (), 0),
+                             kDelayMs * 10);
+   QTRY_VERIFY_WITH_TIMEOUT (model->pageHere (stackIndex (), 0),
+                             kDelayMs * 10);
+   QVERIFY (!model->getPageCrop (stackIndex (), 0, here));
+   QCOMPARE (here, cropped);
+   QVERIFY (!model->getWholeImage (stackIndex (), 0, image, size));
+   QCOMPARE (size, whole);
+   QCOMPARE (image, orig);
+
    model->cropPage (stackIndex (), 0, QRectF (), true);
    QTRY_VERIFY_WITH_TIMEOUT (!model->opsPending (), kDelayMs * 10);
    QVERIFY (crop ().isNull ());

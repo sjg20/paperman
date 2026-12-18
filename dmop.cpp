@@ -1211,6 +1211,20 @@ err_info *Desktopmodel::getPageCrop (const QModelIndex &index, int pagenum,
    }
 
 
+err_info *Desktopmodel::getWholeImage (const QModelIndex &index, int pagenum,
+                                       QImage &image, QSize &size) const
+   {
+   QMutexLocker locker (&_imageMutex);
+   File *f = getFile (index);
+   QSize true_size;
+   int bpp;
+
+   if (!f || !f->valid ())
+      return File::not_impl ();
+   return f->getWholeImage (pagenum, image, size, true_size, bpp);
+   }
+
+
 err_info *Desktopmodel::getPageCover (const QModelIndex &index, int pagenum,
                                       Pagecover &cover) const
    {
