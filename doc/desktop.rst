@@ -362,6 +362,11 @@ words stay too: only those on the part shown are searched and copied, and
 undo brings back the rest. Older versions of Paperman show such a page
 whole.
 
+Since nothing is lost, a cropped ``.max`` page can be shown whole again at
+any time: right-click it in the page list and choose **Uncrop page**. This
+can be undone too. A stack on a server needs a server new enough to do
+it.
+
 On the desktop, a stack with a cover takes the cover's size. On the cover
 page it shows just the cover, and its other pages are shrunk to fit that
 size, so that the stack looks like the book when it is closed and stays

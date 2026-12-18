@@ -925,6 +925,41 @@ void TestAsync::testRepaintChanged ()
    }
 
 
+void TestAsync::testUncropRemote ()
+   {
+   connectServer ();
+   openFolder ();
+   clickStack ();
+
+   Desktopmodel *model = _desktop->getModel ();
+   QString dir = QFileInfo (serverPath ("testfile.max")).path () + "/";
+
+   // the part of the server's page shown, read from its file
+   auto crop = [dir] {
+      Filemax max (dir, "testfile.max", nullptr);
+      QRect rect (-1, -1, 1, 1);
+
+      if (!max.load ())
+         max.getPageCrop (0, rect);
+      return rect;
+   };
+
+   model->cropPage (stackIndex (), 0, QRectF (0.25, 0.25, 0.5, 0.5));
+   QTRY_VERIFY_WITH_TIMEOUT (!model->opsPending (), kDelayMs * 10);
+   QRect cropped = crop ();
+   QVERIFY (cropped.isValid ());
+
+   model->cropPage (stackIndex (), 0, QRectF (), true);
+   QTRY_VERIFY_WITH_TIMEOUT (!model->opsPending (), kDelayMs * 10);
+   QVERIFY (crop ().isNull ());
+   QCOMPARE (model->getUndoStack ()->undoText (), QString ("Uncrop page"));
+
+   model->getUndoStack ()->undo ();
+   QTRY_VERIFY_WITH_TIMEOUT (!model->opsPending (), kDelayMs * 10);
+   QCOMPARE (crop (), cropped);
+   }
+
+
 void TestAsync::testRename ()
    {
    connectServer ();

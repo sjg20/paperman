@@ -685,9 +685,10 @@ public:
       \param model    model to work with
       \param ind      model index of stack
       \param pagenum  page to crop, or -1 for every page
-      \param area     as for Desktopmodel::cropPage() */
+      \param area     as for Desktopmodel::cropPage()
+      \param whole    as for Desktopmodel::cropPage() */
    UCCropPage (Desktopmodel *model, const QModelIndex &ind, int pagenum,
-         const QRectF &area);
+         const QRectF &area, bool whole = false);
    void redo() override;
    void undo() override;
    QList<Activity> activity () const override;
@@ -696,6 +697,7 @@ private:
    QString _fname;     //!< filename of stack
    int _pagenum;       //!< the page number to crop
    QRectF _area;       //!< the part to keep
+   bool _whole;        //!< true to crop afresh: see Desktopmodel::cropPage()
    //! what is needed to put the pages back, once cropped
    std::shared_ptr<QByteArray> _undo;
    };

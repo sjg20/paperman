@@ -1118,7 +1118,7 @@ void Desktopmodel::opTransformPage (const QModelIndex &index, int pagenum,
 
 
 void Desktopmodel::opCropPage (const QModelIndex &index, int pagenum,
-                               const QRectF &area,
+                               const QRectF &area, bool whole,
                                std::shared_ptr<QByteArray> undo, OpDone done)
    {
    _modelconv->assertIsSource (0, &index, 0);
@@ -1131,7 +1131,8 @@ void Desktopmodel::opCropPage (const QModelIndex &index, int pagenum,
 
       if (remote)
          {
-         opCropPageRemote (f, f->desk (), remote, pagenum, area, undo, done);
+         opCropPageRemote (f, f->desk (), remote, pagenum, area, whole,
+                           undo, done);
          return;
          }
       f->load ();
@@ -1141,7 +1142,7 @@ void Desktopmodel::opCropPage (const QModelIndex &index, int pagenum,
          e = f->not_impl ();
       else
          {
-         e = f->cropPages (pagenum, area, *undo);
+         e = f->cropPages (pagenum, area, *undo, whole);
          if (pagenum >= 0)
             f->setPagenum (pagenum);
 
@@ -1181,6 +1182,32 @@ void Desktopmodel::opUncropPage (const QModelIndex &index, int pagenum,
          emit pageContentChanged (index, pagenum);
       }
    done (e);
+   }
+
+
+err_info *Desktopmodel::getPageCrop (const QModelIndex &index, int pagenum,
+                                     QRect &rect) const
+   {
+   File *f = getFile (index);
+   RemoteBackend *remote = f ? remoteForFile (f) : nullptr;
+
+   rect = QRect ();
+   if (!f)
+      return File::not_impl ();
+
+   /* a stack on a server is a copy here, which shows what the server's
+      does, so it says whether the page is cropped; but the server must
+      be able to crop it afresh, and a page not yet fetched is not asked
+      for */
+   if (remote)
+      {
+      Filemax *max = dynamic_cast<Filemax *> (f);
+
+      if (!remote->hasRecrop () || !f->valid ()
+          || (max && max->isSparse () && !max->hasPage (pagenum)))
+         return File::not_impl ();
+      }
+   return f->getPageCrop (pagenum, rect);
    }
 
 
@@ -2069,7 +2096,7 @@ err_info *Desktopmodel::remoteStackChanged (const QModelIndex &ind,
 
 
 void Desktopmodel::opCropPageRemote (File *file, Desk *desk,
-      RemoteBackend *backend, int pagenum, const QRectF &area,
+      RemoteBackend *backend, int pagenum, const QRectF &area, bool whole,
       std::shared_ptr<QByteArray> undo, OpDone done)
    {
    QString dir = desk->dir ();
@@ -2077,7 +2104,7 @@ void Desktopmodel::opCropPageRemote (File *file, Desk *desk,
 
    backend->cropPages (desk->repoName (), remoteStackPath (desk, file),
                        pagenum < 0 ? 0 : pagenum + 1, area, this,
-                       [this, dir, fname, pagenum, area, undo, done] (
+                       [this, dir, fname, pagenum, area, whole, undo, done] (
                           const RemoteBackend::Result &result) {
       if (_closing)
          return;      // the model is going, with what it showed
@@ -2108,7 +2135,7 @@ void Desktopmodel::opCropPageRemote (File *file, Desk *desk,
             stackChangedLater (index, pages);
             }
          else if (!file->valid () || !file->pagecount ()
-                  || file->cropPages (pagenum, area, local))
+                  || file->cropPages (pagenum, area, local, whole))
             {
             local.clear ();
             backend->invalidateCachedFile (desk->repoName (),
@@ -2123,7 +2150,7 @@ void Desktopmodel::opCropPageRemote (File *file, Desk *desk,
 
       out << result.json ().value ("undoId").toString () << local;
       done (NULL);
-   });
+   }, whole);
    }
 
 

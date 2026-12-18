@@ -1645,16 +1645,22 @@ void UCTransformPage::transform (File::e_transform op)
 
 
 UCCropPage::UCCropPage (Desktopmodel *model, const QModelIndex &ind,
-      int pagenum, const QRectF &area)
+      int pagenum, const QRectF &area, bool whole)
       : Desktopundocmd (model)
    {
    _dir = model->deskToDirname (ind.parent ());
    _fname = model->data (ind, Desktopmodel::Role_filename).toString ();
    _pagenum = pagenum;
    _area = area;
+   _whole = whole;
    _undo = std::make_shared<QByteArray> ();
-   setText (QApplication::translate ("UCCropPage",
-      pagenum == -1 ? "Crop stack" : "Crop page"));
+
+   // all of the whole page is shown once it is uncropped
+   const char *text = whole && area.isNull ()
+      ? (pagenum == -1 ? "Uncrop stack" : "Uncrop page")
+      : (pagenum == -1 ? "Crop stack" : "Crop page");
+
+   setText (QApplication::translate ("UCCropPage", text));
    }
 
 
@@ -1665,6 +1671,10 @@ QList<Activity> UCCropPage::activity () const
    act.page = _pagenum;
    act.more ["box"] = QJsonArray {_area.left (), _area.top (),
                                   _area.width (), _area.height ()};
+   if (_whole)
+      act.more ["whole"] = true;
+   if (_whole && _area.isNull ())
+      act.more ["uncrop"] = true;
    return QList<Activity> () << act;
    }
 
@@ -1676,13 +1686,14 @@ void UCCropPage::redo (void)
    QString fname = _fname;
    int pagenum = _pagenum;
    QRectF area = _area;
+   bool whole = _whole;
    auto undo = _undo;
 
    queue (dir, [=] (Desktopmodel::OpDone done) {
       QString path = dir;
       QModelIndex ind = model->index (fname, model->deskFromDirname (path));
 
-      model->opCropPage (ind, pagenum, area, undo, done);
+      model->opCropPage (ind, pagenum, area, whole, undo, done);
    });
    }
 
