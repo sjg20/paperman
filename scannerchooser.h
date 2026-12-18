@@ -67,6 +67,11 @@ public:
       \returns true if it is open */
    bool openLast ();
 
+   /** \returns the make and model of the scanner used last, or its
+                name if they are not known, or an empty string if no
+                scanner has been used */
+   QString lastScanner () const;
+
    /** take the scanner, open once one is chosen or openLast() works
 
       \returns the scanner, which is then the caller's, or nullptr if

@@ -506,8 +506,23 @@ bool Mainwidget::ensureScanner (void)
    if (!_scanner)
       {
       ScannerChooser chooser;
+      bool open = chooser.openLast ();
+      QString last = chooser.lastScanner ();
 
-      if (chooser.openLast ())
+      /* the scanner used last may just be turned off, which is more
+         likely than that another is wanted */
+      while (!open && !last.isEmpty () && !utilHeadless ())
+         {
+         ScanStatus::Answer answer = ScanStatus::askScannerOn (this, last,
+                                                               true);
+
+         if (answer == ScanStatus::Cancel)
+            return false;
+         if (answer == ScanStatus::Choose)
+            break;
+         open = chooser.openLast ();
+         }
+      if (open)
          _scanner = chooser.takeScanner ();
       else if (utilHeadless ())
          {
@@ -589,7 +604,94 @@ void Mainwidget::selectDir(const QString& dir_path)
    _desktop->selectDir(ind);
 }
 
-void Mainwidget::scanInto(QModelIndex target)
+/* A scanner which is turned off and on again, or unplugged and plugged
+   in again, needs opening afresh, which is tried without asking. If it
+   cannot be found, the person is asked whether it is on, and can try
+   again. One which is found, yet still cannot be reached, is there but
+   not answering, as a misfeed can leave it: that is for the person to
+   put right at the scanner, so it is not asked about */
+void Mainwidget::scanInto (QModelIndex target)
+   {
+   bool found = false;
+
+   while (scanOnce (target))
+      {
+      if (found)
+         {
+         if (utilHeadless ())
+            warn ("Scanner Problem", stuckText ());
+         else
+            slotScanProblem (stuckText ());
+         break;
+         }
+      if (!findScanner ())
+         break;
+      found = true;
+      }
+   }
+
+
+QString Mainwidget::stuckText (void)
+   {
+   return tr ("The scanner is not answering: check for a misfeed, clear "
+              "the paper path and start the scan again");
+   }
+
+
+bool Mainwidget::findScanner (void)
+   {
+   if (reopenScanner ())
+      return true;
+   for (;;)
+      {
+      if (utilHeadless ())
+         {
+         warn ("Scanner Problem",
+               "Cannot reach the scanner: is it turned on and connected?");
+         return false;
+         }
+      progress (tr ("Cannot reach the scanner"));
+      QString name = QString ("%1 %2").arg (_scanner->vendor (),
+                                            _scanner->model ()).simplified ();
+
+      if (ScanStatus::askScannerOn (this, name, false) != ScanStatus::Retry)
+         return false;
+      if (reopenScanner ())
+         return true;
+      }
+   }
+
+
+bool Mainwidget::reopenScanner (void)
+   {
+   progress (tr ("Looking for the scanner..."));
+   QApplication::setOverrideCursor (Qt::WaitCursor);
+   bool ok = _scanner->reconnect ();
+   QApplication::restoreOverrideCursor ();
+
+   progress (QString ());
+   if (ok)
+      scannerReopened ();
+   return ok;
+   }
+
+
+void Mainwidget::scannerReopened (void)
+   {
+   /* the option window is built from the old SANE handle's options:
+      tear it down and rebuild against the new handle, then push the
+      active preset so the scanner does not revert to defaults */
+   if (_scanDialog)
+      {
+      dropScanDialog ();
+      setupScanDialog ();
+      }
+   if (_pscan)
+      _pscan->reapplyCurrentPreset ();
+   }
+
+
+bool Mainwidget::scanOnce (QModelIndex target)
    {
    SANE_Status status;
    SANE_Parameters parameters;
@@ -598,14 +700,14 @@ void Mainwidget::scanInto(QModelIndex target)
 
    // cannot support more than one scan job at a time (yet)
    if (_scanning)
-      return;
+      return false;
 
    // nor one while the camera has a stack open
    if (_camera_scan)
       {
       progress (tr ("The camera has a stack open: press Done or Cancel "
                     "in the camera panel first"));
-      return;
+      return false;
       }
 
    /* a scan left in the back end has the scanner until it comes back,
@@ -614,11 +716,12 @@ void Mainwidget::scanInto(QModelIndex target)
       {
       progress (tr ("The scanner has not answered since the last scan: "
                     "wait for it, or turn it off and on again"));
-      return;
+      return false;
       }
 
    if (!ensureScanner ())
-      return;
+      return false;
+   _scan_lost = false;
    /* the mode must be set first, since JPEG is only offered in colour;
       anything --set names is left as set */
    applyScanOptions ();
@@ -633,13 +736,7 @@ void Mainwidget::scanInto(QModelIndex target)
       // reconnect). Try one reconnect before giving up.
       if (_scanner->reconnect ())
          {
-         if (_scanDialog)
-            {
-            dropScanDialog ();
-            setupScanDialog ();
-            }
-         if (_pscan)
-            _pscan->reapplyCurrentPreset ();
+         scannerReopened ();
          status = _scanner->getParameters(&parameters);
          }
       if (status != SANE_STATUS_GOOD)
@@ -647,7 +744,7 @@ void Mainwidget::scanInto(QModelIndex target)
          warn ("Scanner Problem",
                "Could not get parameters - is the scanner connected?");
          restorePageSize ();
-         return;
+         return false;
          }
       }
    _watchButtons = false;
@@ -741,7 +838,7 @@ void Mainwidget::scanInto(QModelIndex target)
       _scan = 0;
       _scan_rate_timer->stop ();
       updatePscan ();
-      return;
+      return false;
       }
 
    /* scanComplete() is emitted from the thread just before it finishes,
@@ -780,6 +877,7 @@ void Mainwidget::scanInto(QModelIndex target)
 //    qDebug () << "scan complete";
    _watchButtons = true;
    updatePscan ();
+   return _scan_lost;
    }
 
 
@@ -1083,13 +1181,27 @@ void Mainwidget::slotScanComplete (SANE_Status status, const QString &msg, const
       the whole minute or more. That is exactly when the user is pressing
       Stop, so Stop appears to do nothing.
 
-      Leave the handle alone and report what happened. The next scan finds
-      the stale handle when it asks for the scan parameters and reconnects
-      there, which is where a wait belongs: the user has just asked for
-      something and expects it to take a moment. */
+      Leave the handle alone and report what happened. A scanner which
+      could not be reached at all is looked for once the scan is over, by
+      scanInto(), and otherwise the next scan finds the stale handle when
+      it asks for the scan parameters and reconnects there, which is where
+      a wait belongs: the user has just asked for something and expects
+      it to take a moment. */
+
+   /* A scanner which could not be reached before any page may have been
+      turned off or unplugged, perhaps only for a moment: USB fails at
+      once when the device has gone, and scanInto() looks for it again.
+      But a call which waited out a USB timeout reached a scanner which
+      is there and not answering, as a misfeed leaves it, and looking for
+      that would only wait out more timeouts */
+   bool unreached = status == SANE_STATUS_IO_ERROR && !_scan_pages && !err
+                    && !_scan_cancelling && !_quitting;
+   bool slow = _scan_stats.wall.elapsed () >= Paperscan::stallMs ();
+
+   _scan_lost = unreached && !slow;
 
    // don't report end of documents if we have managed to scan some
-   if (status)
+   if (status && !_scan_lost)
       {
       if (utilHeadless () || _quitting)
          qWarning () << "Scan status:" << sane_strstatus (status) << msg;
@@ -1102,6 +1214,8 @@ void Mainwidget::slotScanComplete (SANE_Status status, const QString &msg, const
          slotScanProblem (tr ("The scanner stopped after %n page(s): check "
                               "for a misfeed, clear the paper path and "
                               "start the scan again", "", _scan_pages));
+      else if (unreached)
+         slotScanProblem (stuckText ());
       else
          ScanStatus::show (this, status, msg);
       }

@@ -224,6 +224,25 @@ private slots:
    void testButtonsWatchedAfterMiss ();
    void testOpenLastWithoutListing ();
 
+   //! A scanner turned off and on again between scans is opened afresh
+   void testTurnedOffAndOn ();
+
+   /** A scanner which stays off is asked about until it is turned on, or
+       the person gives up */
+   void testTurnedOff ();
+   void testTurnedOffGiveUp ();
+
+   //! With no one to ask, a scanner which is off just stops the scan
+   void testTurnedOffHeadless ();
+
+   //! A scanner which is off when it is first wanted is asked about too
+   void testOffAtStart ();
+
+   /** A scanner which is there but not answering, as a misfeed leaves it,
+       is not asked about: the person is told to clear it */
+   void testStuckAtFirstSheet ();
+   void testStuckAfterTimeout ();
+
    //! The scanner used last can be chosen at once, and opens with its
    //! settings once the search is over
    void testChooser ();

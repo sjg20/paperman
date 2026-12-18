@@ -6,6 +6,8 @@
 #include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTreeWidget>
+#include <QMessageBox>
+#include <QAbstractButton>
 
 #include <sane/saneopts.h>
 
@@ -2946,6 +2948,291 @@ void TestFakescan::testChooserNone ()
    QCOMPARE (chooser.result (), int (QDialog::Accepted));
    QCOMPARE (xmlConfig->stringValue ("LAST_DEVICE"), QString (FAKESCAN_DEVICE));
    dropScanner (chooser.takeScanner ());
+}
+
+
+namespace {
+
+/* A folder to scan into, in the main window, with the fake scanner open,
+   for a test which drives the scan itself */
+class ScanFolder
+{
+public:
+   ScanFolder (bool headless) : _was (utilHeadless ())
+   {
+      utilSetHeadless (headless);
+      _me.reset (new Mainwindow);
+      _settings.reset (new Scansettings (0, FAKESCAN_DEVICE));
+
+      Desktopwidget *desktop = _me->getDesktop ();
+
+      QVERIFY (_repo.isValid ());
+      QVERIFY (!desktop->addDir (_repo.path ()));
+      _path = QDir::cleanPath (_repo.path ());
+      ind = desktop->getDirIndex (_path + "/");
+      QVERIFY (ind.isValid ());
+      main = Mainwidget::singleton ();
+      QVERIFY (main);
+   }
+
+   ~ScanFolder ()
+   {
+      _settings.reset ();
+      _me.reset ();
+      utilSetHeadless (_was);
+   }
+
+   //! how many pages the stack scanned into holds, or -1 if there is none
+   int pages () const
+   {
+      QStringList stacks = QDir (_path).entryList (QStringList () << "*.max",
+                                                   QDir::Files);
+
+      if (stacks.size () != 1)
+         return stacks.isEmpty () ? -1 : -2;
+
+      Filemax max (_path + "/", stacks [0], nullptr);
+
+      return max.load () ? -3 : max.pagecount ();
+   }
+
+   QModelIndex ind;            //!< of the folder
+   Mainwidget *main = nullptr;
+
+private:
+   bool _was;
+   QTemporaryDir _repo;
+   QString _path;
+   std::unique_ptr<Mainwindow> _me;
+   std::unique_ptr<Scansettings> _settings;
+};
+
+/* Answer each box which asks whether the scanner is on, as a person
+   would. Any other box which comes up is noted and closed */
+class Answerer
+{
+public:
+   /** \param answer  called with the box and how many came before it;
+                      returns the button to press */
+   explicit Answerer (std::function<QMessageBox::StandardButton
+                                    (QMessageBox *, int)> answer)
+   {
+      QObject::connect (&_timer, &QTimer::timeout, [this, answer] ()
+         {
+         QWidget *modal = QApplication::activeModalWidget ();
+         auto *box = qobject_cast<QMessageBox *> (modal);
+
+         if (!modal)
+            return;
+         if (!box || box->objectName () != "scannerOff")
+            {
+            others << (box ? box->text () : modal->objectName ());
+            modal->close ();
+            return;
+            }
+         texts << box->text ();
+         QAbstractButton *button = box->button (answer (box, asked++));
+
+         if (button)
+            button->click ();
+         });
+      _timer.start (20);
+   }
+
+   int asked = 0;          //!< how many times the person was asked
+   QStringList texts;      //!< what each box said
+   QStringList others;     //!< what any other box said
+
+private:
+   QTimer _timer;
+};
+
+}  // namespace
+
+
+void TestFakescan::testTurnedOffAndOn ()
+{
+   ScanFolder folder (true);
+   Mainwidget *main = folder.main;
+
+   QVERIFY (main->ensureScanner ());
+   main->_scanner->setDpi (200);
+   int opens = Fakescan::log ().filter ("open").size ();
+
+   Fakescan::power (false);
+   Fakescan::power (true);
+   QVERIFY (Fakescan::loadSheet (bandSheet (0), QImage (), 10));
+   main->scanInto (folder.ind);
+
+   // the old handle is dead, so it is opened afresh and the scan goes on
+   QVERIFY2 (main->scanOk (), qPrintable (main->scanSummary ()));
+   QCOMPARE (folder.pages (), 1);
+   QCOMPARE (Fakescan::log ().filter ("open").size (), opens + 1);
+   QVERIFY (Fakescan::log ().contains ("start: I/O error"));
+
+   // with the settings it had
+   QCOMPARE (main->_scanner->xResolutionDpi (), 200);
+}
+
+
+void TestFakescan::testTurnedOff ()
+{
+   ScanFolder folder (false);
+   Mainwidget *main = folder.main;
+
+   QVERIFY (main->ensureScanner ());
+   main->_scanner->setDpi (200);
+   QVERIFY (Fakescan::loadSheet (bandSheet (0), QImage (), 10));
+   Fakescan::power (false);
+
+   // the first time it is still off; then it is turned on
+   Answerer person ([] (QMessageBox *box, int before)
+      {
+      if (before)
+         Fakescan::power (true);
+      return box->button (QMessageBox::Retry) ? QMessageBox::Retry
+                                               : QMessageBox::NoButton;
+      });
+
+   main->scanInto (folder.ind);
+   QCOMPARE (person.asked, 2);
+   QVERIFY2 (person.others.isEmpty (), qPrintable (person.others.join ("\n")));
+   QVERIFY2 (person.texts [0].contains ("turned on and connected"),
+             qPrintable (person.texts [0]));
+   QVERIFY2 (main->scanOk (), qPrintable (main->scanSummary ()));
+   QCOMPARE (folder.pages (), 1);
+
+   // the settings outlast the scanner being off
+   QCOMPARE (main->_scanner->xResolutionDpi (), 200);
+}
+
+
+void TestFakescan::testTurnedOffGiveUp ()
+{
+   ScanFolder folder (false);
+   Mainwidget *main = folder.main;
+
+   QVERIFY (main->ensureScanner ());
+   QVERIFY (Fakescan::loadSheet (bandSheet (0), QImage (), 10));
+   Fakescan::power (false);
+
+   Answerer person ([] (QMessageBox *, int) { return QMessageBox::Cancel; });
+
+   main->scanInto (folder.ind);
+   QCOMPARE (person.asked, 1);
+   QVERIFY2 (person.others.isEmpty (), qPrintable (person.others.join ("\n")));
+   QVERIFY (!main->scanOk ());
+   QCOMPARE (folder.pages (), -1);
+   QCOMPARE (Fakescan::sheetsLeft (), 1);
+
+   // once it is on, the next scan finds it without asking
+   Fakescan::power (true);
+   main->scanInto (folder.ind);
+   QCOMPARE (person.asked, 1);
+   QVERIFY2 (main->scanOk (), qPrintable (main->scanSummary ()));
+   QCOMPARE (folder.pages (), 1);
+}
+
+
+void TestFakescan::testTurnedOffHeadless ()
+{
+   ScanFolder folder (true);
+   Mainwidget *main = folder.main;
+
+   QVERIFY (main->ensureScanner ());
+   QVERIFY (Fakescan::loadSheet (bandSheet (0), QImage (), 10));
+   Fakescan::power (false);
+   int starts = Fakescan::count ("start");
+
+   QTest::ignoreMessage (QtWarningMsg, QRegularExpression ("turned on and "
+                                                           "connected"));
+   main->scanInto (folder.ind);
+   QVERIFY (!main->scanOk ());
+   QCOMPARE (folder.pages (), -1);
+
+   // it was tried once, then looked for once, then left
+   QCOMPARE (Fakescan::count ("start"), starts + 1);
+   QCOMPARE (Fakescan::sheetsLeft (), 1);
+}
+
+
+void TestFakescan::testOffAtStart ()
+{
+   ScanFolder folder (false);
+   LastScanner last (FAKESCAN_DEVICE, "FUJITSU", "fi-8170 (fake)");
+   Mainwidget *main = folder.main;
+
+   Fakescan::power (false);
+
+   Answerer person ([] (QMessageBox *, int)
+      {
+      Fakescan::power (true);
+      return QMessageBox::Retry;
+      });
+
+   QVERIFY (main->ensureScanner ());
+   QCOMPARE (person.asked, 1);
+   QVERIFY2 (person.texts [0].contains ("FUJITSU fi-8170 (fake)"),
+             qPrintable (person.texts [0]));
+   QVERIFY2 (person.others.isEmpty (), qPrintable (person.others.join ("\n")));
+   QVERIFY (main->_scanner->isOpen ());
+}
+
+
+/* It answers at once, so it is opened afresh in case it was turned off
+   and on, but once it is found it is plainly there */
+void TestFakescan::testStuckAtFirstSheet ()
+{
+   ScanFolder folder (false);
+   Mainwidget *main = folder.main;
+
+   QVERIFY (main->ensureScanner ());
+   QVERIFY (Fakescan::loadSheet (bandSheet (0), QImage (), 10));
+   Fakescan::addFault (FAKESCAN_IO_ERROR, 1);
+   int opens = Fakescan::log ().filter ("open").size ();
+   QSignalSpy said (main, &Mainwidget::newContents);
+   Answerer person ([] (QMessageBox *, int) { return QMessageBox::Cancel; });
+
+   main->scanInto (folder.ind);
+   QCOMPARE (person.asked, 0);
+   QVERIFY2 (person.others.isEmpty (), qPrintable (person.others.join ("\n")));
+   QCOMPARE (Fakescan::log ().filter ("open").size (), opens + 1);
+   QCOMPARE (Fakescan::count ("start"), 2);
+   QVERIFY (!said.isEmpty ());
+   QVERIFY2 (said.last ().at (0).toString ().contains ("misfeed"),
+             qPrintable (said.last ().at (0).toString ()));
+   QCOMPARE (folder.pages (), -1);
+}
+
+
+/* It waits out a USB timeout, so it is there; opening it afresh would
+   only wait out more of them */
+void TestFakescan::testStuckAfterTimeout ()
+{
+   ScanFolder folder (false);
+   Mainwidget *main = folder.main;
+
+   QVERIFY (main->ensureScanner ());
+   QVERIFY (Fakescan::loadSheet (bandSheet (0), QImage (), 10));
+   Fakescan::stall ("start", Paperscan::stallMs () + 200);
+   int opens = Fakescan::log ().filter ("open").size ();
+   QSignalSpy said (main, &Mainwidget::newContents);
+   Answerer person ([] (QMessageBox *, int) { return QMessageBox::Cancel; });
+
+   main->scanInto (folder.ind);
+   QCOMPARE (person.asked, 0);
+   QVERIFY2 (person.others.isEmpty (), qPrintable (person.others.join ("\n")));
+   QCOMPARE (Fakescan::log ().filter ("open").size (), opens);
+   QCOMPARE (Fakescan::count ("start"), 1);
+
+   // it is said in the scan window, before the scan's own last word
+   QStringList messages;
+
+   for (const QList<QVariant> &args : said)
+      messages << args.at (0).toString ();
+   QVERIFY2 (!messages.filter ("misfeed").isEmpty (),
+             qPrintable (messages.join ("\n")));
+   QCOMPARE (folder.pages (), -1);
 }
 
 
