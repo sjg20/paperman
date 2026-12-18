@@ -555,6 +555,20 @@ public:
       \returns error, or NULL if ok */
    virtual err_info *uncropPage (int pagenum, const QByteArray &undo);
 
+   /** crop a page afresh: show a part of the whole page, in place of any
+       crop it has, which may show more of it than it does now. Undo
+       with uncropPage()
+
+      \param pagenum  page to crop
+      \param area     the part to show, as proportions of the whole page,
+                      or a null rectangle to show all of it
+      \param undo     returns what uncropPage() needs to put it back; left
+                      empty if the page did not need to change
+      \returns error, or NULL if ok; a file type which does not keep the
+               whole page when it is cropped returns an error */
+   virtual err_info *recropPage (int pagenum, const QRectF &area,
+                                 QByteArray &undo);
+
    /** the part of a page which is shown, where the file keeps the page
        whole and crops it each time it is drawn, as a .max file does
 
@@ -571,10 +585,12 @@ public:
       If a page cannot be cropped, those done so far are put back
 
       \param pagenum  page to crop, or -1 for every page
-      \param area     as for cropPage()
+      \param area     as for cropPage(), or for recropPage() if @p whole
       \param undo     returns what uncropPages() needs to put them back
+      \param whole    true to crop each page afresh, with recropPage()
       \returns error, or NULL if ok */
-   err_info *cropPages (int pagenum, const QRectF &area, QByteArray &undo);
+   err_info *cropPages (int pagenum, const QRectF &area, QByteArray &undo,
+                        bool whole = false);
 
    /** put back the pages changed by cropPages()
 

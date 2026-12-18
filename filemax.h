@@ -208,6 +208,8 @@ public:
    err_info *cropPage (int pagenum, const QRectF &area,
                        QByteArray &undo) override;
    err_info *uncropPage (int pagenum, const QByteArray &undo) override;
+   err_info *recropPage (int pagenum, const QRectF &area,
+                         QByteArray &undo) override;
    err_info *getPageCrop (int pagenum, QRect &rect) override;
 
    /** get the resolution a page was scanned at, in dots per inch, across

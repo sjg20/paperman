@@ -7532,6 +7532,58 @@ err_info *Filemax::cropPage (int pagenum, const QRectF &area, QByteArray &undo)
    }
 
 
+err_info *Filemax::recropPage (int pagenum, const QRectF &area,
+                               QByteArray &undo)
+   {
+   QMutexLocker locker (&_file_mutex);
+
+   QSize whole, true_size;
+   int bpp, image_size, compressed_size;
+   QDateTime timestamp;
+   Pagecrop was, now;
+
+   undo.clear ();
+   load ();
+   CALL (image_info (pagenum, whole, true_size, bpp, image_size,
+                     compressed_size, timestamp));
+   CALL (page_crop (pagenum, was));
+
+   QRect rect = area.isNull () ? QRect ()
+                               : Imagetrim::areaToRect (whole, area);
+
+   if (rect.isEmpty () || rect == QRect (QPoint (0, 0), whole))
+      now = Pagecrop ();
+   else
+      now = Pagecrop (rect);
+   if (now == was)
+      return NULL;
+   CALL (set_crop (pagenum, now));
+   CALL (flush ());
+
+   /* the cover goes from the part shown before to the whole page, then
+      to the part shown now, keeping what of it is still shown */
+   QRectF before = Imagetrim::rectToArea (whole, was.shown (whole));
+   QRectF after = Imagetrim::rectToArea (whole, now.shown (whole));
+   QString cover_was, cover_now;
+
+   CALL (changeCover (pagenum, [&] (const QString &old) {
+      Pagecover cover;
+
+      cover_was = old;
+      cover_now = Pagecover::parse (old, cover)
+         ? cover.uncropped (before).cropped (after).toString () : old;
+      return cover_now;
+   }));
+
+   // undo puts the crop back, with the cover as it was if it is unchanged
+   QDataStream out (&undo, QIODevice::WriteOnly);
+
+   out << was.toString () << now.toString () << QRectF () << cover_was
+       << cover_now;
+   return NULL;
+   }
+
+
 err_info *Filemax::uncropPage (int pagenum, const QByteArray &undo)
    {
    QMutexLocker locker (&_file_mutex);

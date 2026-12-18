@@ -171,6 +171,10 @@ private slots:
    //! a cropped page turned shows the same part, turned
    void testCropTurn();
 
+   //! a page cropped afresh shows the part of the whole page asked for,
+   //! more than before or all of it, with its cover kept in place
+   void testRecrop();
+
    //! a cropped page copied is cropped once, and one moved keeps its crop
    void testCropCopy();
 
