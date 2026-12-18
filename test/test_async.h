@@ -99,6 +99,10 @@ private slots:
        before its new structure has come */
    void testRepaintChanged ();
 
+   //! a page on the server, cropped from the desktop, is shown all again
+   //! by uncropping it, which can be undone
+   void testUncropRemote ();
+
    //! renaming a stack
    void testRename ();
 

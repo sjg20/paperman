@@ -1098,6 +1098,53 @@ void TestPagewidget::testClearCover()
    QTRY_VERIFY(coverShown(page, 0));
 }
 
+void TestPagewidget::testUncropPage()
+{
+   Desktopmodel *model;
+   Pagewidget *page;
+   Mainwindow me;
+
+   openTestStack(&me, model, page);
+
+   QModelIndex ind;
+   QVERIFY(page->getCurrentIndex(ind, true));
+   File *f = model->getFile(ind);
+   Pagemodel *pm = page->_pagemodel;
+   QRect crop;
+
+   // a page which is not cropped has nothing to offer
+   QVERIFY(!page->pageMenu(pm->index(0, 0, QModelIndex())));
+
+   model->cropPage(ind, 0, QRectF(0.25, 0.25, 0.5, 0.5));
+   WAIT_OPS(*model);
+   QVERIFY(!f->getPageCrop(0, crop));
+   QVERIFY(!crop.isNull());
+   QRect cropped = crop;
+   QVERIFY(!page->pageMenu(pm->index(1, 0, QModelIndex())));
+
+   // its menu has Uncrop page, which shows all of the page again
+   QMenu *menu = page->pageMenu(pm->index(0, 0, QModelIndex()));
+   QVERIFY(menu);
+   QAction *uncrop = page->findChild<QAction *>("uncropPage");
+   QVERIFY(uncrop);
+   QVERIFY(menu->actions().contains(uncrop));
+   QVERIFY(!menu->actions().contains(page->findChild<QAction *>(
+                                        "clearCover")));
+   uncrop->trigger();
+   delete menu;
+   WAIT_OPS(*model);
+   QVERIFY(!f->getPageCrop(0, crop));
+   QVERIFY(crop.isNull());
+   QCOMPARE(model->getUndoStack()->undoText(), QString("Uncrop page"));
+   QVERIFY(!page->pageMenu(pm->index(0, 0, QModelIndex())));
+
+   // which can be undone
+   model->getUndoStack()->undo();
+   WAIT_OPS(*model);
+   QVERIFY(!f->getPageCrop(0, crop));
+   QCOMPARE(crop, cropped);
+}
+
 void TestPagewidget::testCoverBarStart()
 {
    Desktopmodel *model;

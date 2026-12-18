@@ -479,11 +479,11 @@ void Desktopmodel::transformPage (const QModelIndex &index, int pagenum,
 
 
 void Desktopmodel::cropPage (const QModelIndex &index, int pagenum,
-      const QRectF &area)
+      const QRectF &area, bool whole)
    {
    _modelconv->assertIsSource (0, &index, 0);
 
-   _undo->push (new UCCropPage (this, index, pagenum, area));
+   _undo->push (new UCCropPage (this, index, pagenum, area, whole));
    }
 
 

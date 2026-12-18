@@ -490,6 +490,9 @@ protected slots:
    //! stop the page chosen from the page list's menu being the cover
    void slotClearCover (void);
 
+   //! show all of the page chosen in the page list's menu, with undo
+   void slotUncropPage (void);
+
    //! show the menu for the page in the page list at @p pos
    void slotPageMenu (const QPoint &pos);
    void slotZoomFit (void);
@@ -671,6 +674,7 @@ private:
    QFrame *_crop_bar;         //!< the buttons shown while cropping
    QToolButton *_set_cover;   //!< in the crop bar: make the part the cover
    QAction *_clear_cover;     //!< in the page list's menu: not the cover
+   QAction *_uncrop;          //!< in the page list's menu: show it all
    QList<QShortcut *> _crop_keys;   //!< the keys which work while cropping
 //    QGraphicsScene *_scene;
 //    QGraphicsPixmapItem *_pitem;

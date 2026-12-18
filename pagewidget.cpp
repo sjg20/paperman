@@ -248,6 +248,9 @@ Pagewidget::Pagewidget (Desktopmodelconv *modelconv, QString base, QWidget *pare
    _clear_cover->setObjectName ("clearCover");
    connect (_clear_cover, &QAction::triggered, this,
             &Pagewidget::slotClearCover);
+   _uncrop = new QAction (tr ("Uncrop page"), this);
+   _uncrop->setObjectName ("uncropPage");
+   connect (_uncrop, &QAction::triggered, this, &Pagewidget::slotUncropPage);
    _pageview->setContextMenuPolicy (Qt::CustomContextMenu);
    connect (_pageview, &QWidget::customContextMenuRequested, this,
             &Pagewidget::slotPageMenu);
@@ -2041,15 +2044,36 @@ void Pagewidget::slotSetCover (void)
 
 QMenu *Pagewidget::pageMenu (const QModelIndex &index)
    {
-   if (!index.isValid ()
-       || !_pagemodel->data (index, Pagemodel::Role_cover).toBool ())
+   if (!index.isValid ())
+      return nullptr;
+
+   int pagenum = _pagemodel->data (index, Pagemodel::Role_pagenum).toInt ()
+                 - 1;
+   bool cover = _pagemodel->data (index, Pagemodel::Role_cover).toBool ();
+
+   // a page kept whole and cropped can be shown all again
+   QModelIndex stack;
+   QRect crop;
+   bool cropped = getCurrentIndex (stack, true)
+      && !_modelconv->getDesktopmodel (_model)->getPageCrop (stack, pagenum,
+                                                             crop)
+      && !crop.isNull ();
+
+   if (!cover && !cropped)
       return nullptr;
 
    QMenu *menu = new QMenu (this);
 
-   _clear_cover->setData (
-      _pagemodel->data (index, Pagemodel::Role_pagenum).toInt () - 1);
-   menu->addAction (_clear_cover);
+   if (cropped)
+      {
+      _uncrop->setData (pagenum);
+      menu->addAction (_uncrop);
+      }
+   if (cover)
+      {
+      _clear_cover->setData (pagenum);
+      menu->addAction (_clear_cover);
+      }
    return menu;
    }
 
@@ -2073,6 +2097,18 @@ void Pagewidget::slotClearCover (void)
    if (getCurrentIndex (ind, true))
       _modelconv->getDesktopmodel (_model)->setCover (ind,
             _clear_cover->data ().toInt (), Pagecover ());
+   }
+
+
+void Pagewidget::slotUncropPage (void)
+   {
+   QModelIndex ind;
+
+   // the crop bar works on what is shown, which is about to change
+   _tools->crop->setChecked (false);
+   if (getCurrentIndex (ind, true))
+      _modelconv->getDesktopmodel (_model)->cropPage (ind,
+            _uncrop->data ().toInt (), QRectF (), true);
    }
 
 

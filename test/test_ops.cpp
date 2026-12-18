@@ -2237,6 +2237,14 @@ void TestOps::testActivityDetail()
    QCOMPARE(box.at(2).toDouble(), 0.5);
    QCOMPARE(box.at(3).toDouble(), 0.625);
 
+   // uncropping says so
+   model->cropPage(stack("testfile.max"), 0, QRectF(), true);
+   acts = read();
+   QCOMPARE(acts.last().action, Activity::A_crop);
+   QVERIFY(acts.last().more.value("uncrop").toBool());
+   QCOMPARE(acts.last().describe(),
+            QString("Uncropped page 1 of 'testfile'"));
+
    /* a cover says what it is, and what cover another page had; clearing
       it says so */
    model->setCover(stack("testfile.max"), 1, Pagecover::wholePage());

@@ -766,8 +766,24 @@ public:
       \param index    index of stack
       \param pagenum  page to crop, or -1 for every page
       \param area     the part to keep, as proportions of the page, or a
-                      null rectangle to fit each page to its content */
-   void cropPage (const QModelIndex &index, int pagenum, const QRectF &area);
+                      null rectangle to fit each page to its content
+      \param whole    true to crop each page afresh, as
+                      File::recropPage() does: @p area is then of the
+                      whole page, and a null one shows all of it */
+   void cropPage (const QModelIndex &index, int pagenum, const QRectF &area,
+                  bool whole = false);
+
+   /** the part of a page which is shown, when it is kept whole
+
+      \param index    source model index of the stack
+      \param pagenum  the page, from 0
+      \param rect     returns the part shown, in the pixels of the whole
+                      page, or a null rectangle if it is shown whole
+      \returns error, or NULL if ok; a page which cannot be cropped
+               afresh, such as one in a PDF, or one on a server which
+               cannot do it, gives an error */
+   err_info *getPageCrop (const QModelIndex &index, int pagenum,
+                          QRect &rect) const;
 
    /** make a page the stack's cover, or stop it being the cover, with
        undo. A stack has one cover, so any other page which is the cover
@@ -1036,10 +1052,12 @@ public:
       \param index    index of stack
       \param pagenum  page to crop, or -1 for every page
       \param area     as for cropPage()
+      \param whole    as for cropPage()
       \param undo     returns what opUncropPage() needs
       \param done     called when finished */
    void opCropPage (const QModelIndex &index, int pagenum, const QRectF &area,
-                    std::shared_ptr<QByteArray> undo, OpDone done);
+                    bool whole, std::shared_ptr<QByteArray> undo,
+                    OpDone done);
 
    //! put back the pages changed by opCropPage()
    void opUncropPage (const QModelIndex &index, int pagenum,
@@ -1821,7 +1839,7 @@ private:
    /** Crop a page of a remote stack by asking the server to do it, then
     *  keep any copy here in step.  See opCropPage() */
    void opCropPageRemote (File *file, Desk *desk, RemoteBackend *backend,
-                          int pagenum, const QRectF &area,
+                          int pagenum, const QRectF &area, bool whole,
                           std::shared_ptr<QByteArray> undo, OpDone done);
 
    //! put back pages cropped by opCropPageRemote()
