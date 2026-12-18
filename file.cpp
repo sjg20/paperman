@@ -1245,6 +1245,12 @@ err_info *File::getPageCrop (int, QRect &rect)
    }
 
 
+err_info *File::getWholeImage (int, QImage &, QSize &, QSize &, int &)
+   {
+   return not_impl ();
+   }
+
+
 err_info *File::getPageProps (int, QMap<QString, QString> &)
    {
    return not_impl ();
