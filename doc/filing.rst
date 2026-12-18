@@ -81,6 +81,13 @@ stack, rather than on where it is or what it is called:
    * - **Reverse pages** (Ctrl+R)
      - Put the pages of each stack selected in the opposite order, as for
        a pile scanned from the back. Undo puts them back
+   * - **Remove odd pages** (Ctrl+Alt+O)
+     - Delete the first, third, fifth... page of each stack selected.
+       Undo puts them back
+   * - **Remove even pages** (Ctrl+Alt+N)
+     - Delete the second, fourth, sixth... page of each stack selected,
+       such as the backs of a pile scanned on both sides when only the
+       fronts are wanted. Undo puts them back
 
 Moving stacks
 -------------

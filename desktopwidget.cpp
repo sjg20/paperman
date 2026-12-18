@@ -467,6 +467,10 @@ void Desktopwidget::addActions(void)
    addAction (_act_unstack_page, "Unstack &page", SLOT(unstackPage()), "Ctrl+I");
    addAction (_act_unstack_all, "&Unstack all", SLOT(unstackStacks ()), "Ctrl+U");
    addAction (_act_reverse, "Re&verse pages", SLOT (reversePages ()), "Ctrl+R");
+   addAction (_act_remove_odd, "Remove &odd pages", SLOT (removeOddPages ()),
+              "Ctrl+Alt+O");
+   addAction (_act_remove_even, "Remove &even pages",
+              SLOT (removeEvenPages ()), "Ctrl+Alt+N");
    addAction (_act_rename_stack, "&Rename stack", SLOT(renameStack ()), "F2");  //"F2,Ctrl+R");
    addAction (_act_rename_page, "Re&name page", SLOT (renamePage ()), "Shift+F2");
    addAction (_act_suggest_name, "Su&ggest name", SLOT (suggestName ()),
@@ -2112,6 +2116,8 @@ void Desktopwidget::updateActions()
    _act_unstack_page->setEnabled (_view->isSelection (Desktopview::SEL_one_multipage));
    _act_unstack_all->setEnabled (_view->isSelection (Desktopview::SEL_at_least_one_multipage));
    _act_reverse->setEnabled (_view->isSelection (Desktopview::SEL_at_least_one_multipage));
+   _act_remove_odd->setEnabled (_view->isSelection (Desktopview::SEL_at_least_one_multipage));
+   _act_remove_even->setEnabled (_view->isSelection (Desktopview::SEL_at_least_one_multipage));
    _act_duplicate->setEnabled (at_least_one);
    _act_move->setEnabled(at_least_one);
    _act_delete->setEnabled (at_least_one);
@@ -2177,6 +2183,8 @@ void Desktopwidget::slotPopupMenu (QModelIndex &index)
    submenu->addAction (_act_suggest_split);
    submenu->addAction (_act_suggest_folder);
    submenu->addAction (_act_reverse);
+   submenu->addAction (_act_remove_odd);
+   submenu->addAction (_act_remove_even);
 
    submenu = context_menu->addMenu (tr ("&Duplicate..."));
    submenu->addAction (_act_duplicate_page);
@@ -2341,6 +2349,24 @@ void Desktopwidget::duplicatePdf (void)
 
    _contents->duplicatePdf (slist, parent);
    complete (parent, NULL);
+   }
+
+
+void Desktopwidget::removeOddPages (void)
+   {
+   QModelIndex parent = _view->rootIndexSource ();
+   QModelIndexList slist = _view->getSelectedListSource ();
+
+   _contents->deleteAlternatePages (slist, parent, false);
+   }
+
+
+void Desktopwidget::removeEvenPages (void)
+   {
+   QModelIndex parent = _view->rootIndexSource ();
+   QModelIndexList slist = _view->getSelectedListSource ();
+
+   _contents->deleteAlternatePages (slist, parent, true);
    }
 
 
