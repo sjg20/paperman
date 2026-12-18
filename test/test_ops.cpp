@@ -2474,6 +2474,79 @@ void TestOps::testReversePages()
       QVERIFY2(images(names[s]) == before[s], qPrintable(names[s]));
 }
 
+/* Removing every other page drops the backs of a pile scanned on both
+   sides, or the fronts. A stack of one page has nothing to drop */
+void TestOps::testRemoveAlternatePages()
+{
+   QModelIndex repo_ind;
+   Desktopmodel *model;
+   Mainwindow me;
+
+   // with a stack of one page as well
+   auto path = setupRepo();
+
+   QVERIFY(QFile::copy(testSrc + "/colour_plasma.jpg",
+                       path + "/colour_plasma.jpg"));
+   QVERIFY(!me.getDesktop()->addDir(path));
+   model = me.getDesktop()->getModel();
+   repo_ind = model->index(0, 0, QModelIndex());
+   QVERIFY(repo_ind.isValid());
+
+   // the image of each page of a stack
+   auto images = [&](const QString &name) {
+      File *f = model->getFile(model->index(name, repo_ind));
+      QList<QImage> list;
+
+      for (int i = 0; i < f->pagecount(); i++) {
+         QImage image;
+         QSize size, trueSize;
+         int bpp;
+
+         if (!f->getImage(i, false, image, size, trueSize, bpp, false))
+            list << image;
+      }
+      return list;
+   };
+
+   const QStringList names = {"testfile.max", "testpdf.pdf"};
+   const QString single = "colour_plasma.jpg";
+   QModelIndexList list;
+   QList<QList<QImage>> before;
+
+   for (const QString &name : names) {
+      QModelIndex ind = model->index(name, repo_ind);
+
+      QVERIFY(!model->getFile(ind)->load());
+      list << ind;
+      before << images(name);
+      QVERIFY(before.last().size() > 2);
+   }
+   QModelIndex one = model->index(single, repo_ind);
+
+   QVERIFY(one.isValid());
+   list << one;
+
+   for (bool even : {true, false}) {
+      // each stack keeps every other page, starting with its first or second
+      QCOMPARE(model->deleteAlternatePages(list, repo_ind, even), 2);
+      for (int s = 0; s < names.size(); s++) {
+         QList<QImage> expect;
+
+         for (int i = even ? 0 : 1; i < before[s].size(); i += 2)
+            expect << before[s][i];
+         QVERIFY2(images(names[s]) == expect, qPrintable(names[s]));
+      }
+      QCOMPARE(model->getFile(one)->pagecount(), 1);
+      QCOMPARE(model->getUndoStack()->undoText(),
+               QString(even ? "Remove even pages (2)" : "Remove odd pages (2)"));
+
+      // and both go back as they were, with one undo
+      model->getUndoStack()->undo();
+      for (int s = 0; s < names.size(); s++)
+         QVERIFY2(images(names[s]) == before[s], qPrintable(names[s]));
+   }
+}
+
 /* A stack which moves gets another File, so the model says where it
    went, for anything which knows the stack by where it is */
 void TestOps::testStackMoved()

@@ -304,6 +304,48 @@ int Desktopmodel::reversePages (QModelIndexList &list, QModelIndex parent)
    }
 
 
+int Desktopmodel::deleteAlternatePages (QModelIndexList &list,
+                                        QModelIndex parent, bool even)
+   {
+   QModelIndexList stacks;
+
+   _modelconv->assertIsSource (0, &parent, &list);
+   if (!checkScanStack (list, parent))
+      return 0;
+   for (const QModelIndex &ind : list)
+      {
+      File *f = getFile (ind);
+
+      // a stack not read yet does not know how many pages it has
+      if (f && !remoteForFile (f))
+         f->load ();
+      if (data (ind, Role_pagecount).toInt () > 1)
+         stacks << ind;
+      }
+
+   QString text = even ? tr ("Remove even pages") : tr ("Remove odd pages");
+
+   if (stacks.size () > 1)
+      _undo->beginMacro (QString ("%1 (%2)").arg (text).arg (stacks.size ()));
+   for (QModelIndex ind : stacks)
+      {
+      int count = data (ind, Role_pagecount).toInt ();
+      QBitArray pages (count);
+
+      for (int i = even ? 1 : 0; i < count; i += 2)
+         pages.setBit (i);
+
+      UCDeletePages *cmd = new UCDeletePages (this, ind, pages);
+
+      cmd->setText (text);
+      _undo->push (cmd);
+      }
+   if (stacks.size () > 1)
+      _undo->endMacro ();
+   return stacks.size ();
+   }
+
+
 bool Desktopmodel::canReorderPages (const QModelIndex &ind)
    {
    File *f = getFile (ind);

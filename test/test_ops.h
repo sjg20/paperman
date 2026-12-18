@@ -97,6 +97,7 @@ private slots:
 
    //! Reversing the pages of several stacks, as one step to undo
    void testReversePages();
+   void testRemoveAlternatePages();
 
    //! Dividing a stack into several, with names, as one step to undo
    void testSplitStack();
