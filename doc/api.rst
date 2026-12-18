@@ -851,7 +851,11 @@ repository allowlist is enforced.  Every response carries
    the page from 0 to 1, as the page is shown.  Without ``area``,
    each page is fitted to what is printed on it.  A PDF has its
    ``/CropBox`` set, and a ``.max`` page keeps the part to show, both
-   leaving the whole page in the file.  Returns
+   leaving the whole page in the file.  With ``"whole": true`` the
+   area is of the whole page, as it is in the file, and replaces the
+   crop a ``.max`` page has, which may show more of it than before;
+   without ``area`` all of it is shown, which uncrops it.  A server
+   which takes ``whole`` lists ``recrop`` in ``features``.  Returns
    ``{"undoId"}``, an opaque token for ``/uncrop``, which like the
    one from ``/pages/delete`` does not survive a server restart.
 

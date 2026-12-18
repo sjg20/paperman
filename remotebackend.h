@@ -204,6 +204,9 @@ public:
     //! Whether the server keeps a record of what is done to its stacks
     bool hasActivity() const { return _features.contains(QStringLiteral("activity")); }
 
+    //! true if the server crops a page afresh: see cropPages()
+    bool hasRecrop() const { return _features.contains(QStringLiteral("recrop")); }
+
     /** Fetch the newest entries of a repository's record of activity
      *
      *  @param repo     the repository
@@ -418,10 +421,12 @@ public:
                      const QList<int> &pages, QObject *context, Done done);
 
     /** crop a page of a stack, or every page if @p page is below 1.
-     *  @p area is as for File::cropPage().  The reply's undoId is what
-     *  uncropPages() needs to put them back */
+     *  @p area is as for File::cropPage(), or File::recropPage() if
+     *  @p whole, which needs a server with hasRecrop().  The reply's
+     *  undoId is what uncropPages() needs to put them back */
     void cropPages(const QString &repo, const QString &path, int page,
-                   const QRectF &area, QObject *context, Done done);
+                   const QRectF &area, QObject *context, Done done,
+                   bool whole = false);
     //! put back the pages changed by cropPages()
     void uncropPages(const QString &repo, const QString &path,
                      const QString &undoId, QObject *context, Done done);

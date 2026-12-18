@@ -191,6 +191,9 @@ private slots:
    void testTransformEndpoint();
    void testCropEndpoint();
    void testCropEndpointErrors();
+   //! with "whole", /crop shows a part of the whole page, more than
+   //! before or all of it, and the status lists "recrop"
+   void testCropEndpointWhole();
    void testDesktopRemoteCrop();
    void testDesktopRemoteCover();
    void testTransformEndpointErrors();

@@ -279,6 +279,7 @@ QJsonArray SearchServer::features(bool web, bool textSearch, bool readPages)
     features.append("makeFolders");
     features.append("layout");
     features.append("activity");
+    features.append("recrop");
     if (web)
         features.append("web");
     if (textSearch)
@@ -2608,7 +2609,10 @@ QByteArray SearchServer::handleCrop(const QString &path,
                                  buildJsonResponse(false, "",
                                      "Body must be JSON {page, area}"));
 
-    // no area means fit each page to its content
+    /* with "whole", the area is of the whole page and replaces the crop
+       a page has, and no area shows all of it; otherwise no area means
+       fit each page to its content */
+    bool whole = obj.value("whole").toBool();
     QRectF area;
     if (obj.contains("area")) {
         QJsonArray arr = obj.value("area").toArray();
@@ -2647,7 +2651,8 @@ QByteArray SearchServer::handleCrop(const QString &path,
     }
 
     QByteArray data;
-    err_info *err = file->cropPages(page >= 1 ? page - 1 : -1, area, data);
+    err_info *err = file->cropPages(page >= 1 ? page - 1 : -1, area, data,
+                                    whole);
     delete file;
     if (err)
         return buildHttpResponse(500, "Internal Server Error",
@@ -2665,6 +2670,8 @@ QByteArray SearchServer::handleCrop(const QString &path,
     StackDetail detail;
 
     detail.page = page >= 1 ? page - 1 : -1;
+    if (whole && area.isNull())
+        detail.more["uncrop"] = true;
     notifyStackEvent(target.repoName, "crop", target.filePath, "",
                      params.value("__client_id__"), detail);
     QJsonObject out;
@@ -3787,6 +3794,7 @@ void SearchServer::recordActivity(const QString &repoName, const QString &op,
     act.page = detail.page;
     act.count = detail.count;
     act.note = detail.note;
+    act.more = detail.more;
     act.path = path;
     if (op == "pagesRestored")
         act.note = QStringLiteral("Brought back removed pages");

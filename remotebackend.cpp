@@ -784,11 +784,13 @@ void RemoteBackend::transformPage(const QString &repo, const QString &path,
 
 void RemoteBackend::cropPages(const QString &repo, const QString &path,
                               int page, const QRectF &area, QObject *context,
-                              Done done)
+                              Done done, bool whole)
 {
    QJsonObject body;
 
    body["page"] = page;
+   if (whole)
+      body["whole"] = true;
    if (!area.isNull())
       body["area"] = QJsonArray({ area.x(), area.y(), area.width(),
                                   area.height() });
