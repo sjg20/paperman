@@ -747,9 +747,10 @@ void TestPagewidget::testCropKeys()
    QVERIFY(!f->getImage(0, false, image, size, trueSize, bpp, false));
    QVERIFY(qAbs(size.height() - before.height() / 2) <= 1);
 
-   // so does Enter on the keypad, leaving the other pages alone
+   /* so does Enter on the keypad, leaving the other pages alone; the
+      tool shows all of the page, so this marks a quarter of it */
    crop->click();
-   page->_area->setCropArea(QRectF(0, 0, 1, 0.5));
+   page->_area->setCropArea(page->shownArea(QRectF(0, 0, 1, 0.25)));
    QTest::keyClick(page->_area, Qt::Key_Enter, Qt::KeypadModifier);
    WAIT_OPS(*model);
    QVERIFY(!page->_area->isCropping());
@@ -1143,6 +1144,97 @@ void TestPagewidget::testUncropPage()
    WAIT_OPS(*model);
    QVERIFY(!f->getPageCrop(0, crop));
    QCOMPARE(crop, cropped);
+}
+
+static bool nearArea(const QRectF &a, const QRectF &b)
+{
+   return qAbs(a.left() - b.left()) < 0.01 && qAbs(a.top() - b.top()) < 0.01
+      && qAbs(a.right() - b.right()) < 0.01
+      && qAbs(a.bottom() - b.bottom()) < 0.01;
+}
+
+void TestPagewidget::testCropGrow()
+{
+   Desktopmodel *model;
+   Pagewidget *page;
+   Mainwindow me;
+
+   openTestStack(&me, model, page);
+
+   QModelIndex ind;
+   QVERIFY(page->getCurrentIndex(ind, true));
+   File *f = model->getFile(ind);
+   QToolButton *crop = page->findChild<QToolButton *>("crop");
+   QToolButton *cancel = page->findChild<QToolButton *>("cropCancel");
+   QToolButton *full = page->findChild<QToolButton *>("cropFull");
+   QToolButton *cropPage = page->findChild<QToolButton *>("cropPage");
+   QToolButton *set = page->findChild<QToolButton *>("setCover");
+   QVERIFY(crop && cancel && full && cropPage && set);
+
+   QImage image;
+   QSize whole, trueSize;
+   int bpp;
+   QVERIFY(!f->getWholeImage(0, image, whole, trueSize, bpp));
+
+   const QRectF small(0.25, 0.25, 0.5, 0.5), big(0.125, 0.125, 0.75, 0.75);
+   QRect rect;
+
+   model->cropPage(ind, 0, small);
+   WAIT_OPS(*model);
+   QVERIFY(!f->getPageCrop(0, rect));
+   QCOMPARE(rect, Imagetrim::areaToRect(whole, small));
+   QCOMPARE(page->_page_size, rect.size());
+
+   // the tool shows all of a cropped page, with its crop marked
+   crop->click();
+   QCOMPARE(page->_page_size, whole);
+   QVERIFY2(nearArea(page->markedArea(), small),
+            qPrintable(QString("marked %1,%2 %3x%4")
+                       .arg(page->markedArea().x())
+                       .arg(page->markedArea().y())
+                       .arg(page->markedArea().width())
+                       .arg(page->markedArea().height())));
+
+   // cancelled, it shows the page cropped again
+   cancel->click();
+   QCOMPARE(page->_page_size, rect.size());
+
+   // so the crop can grow
+   crop->click();
+   page->_area->setCropArea(page->shownArea(big));
+   cropPage->click();
+   WAIT_OPS(*model);
+   QVERIFY(!f->getPageCrop(0, rect));
+   QCOMPARE(rect, Imagetrim::areaToRect(whole, big));
+   QCOMPARE(page->_page_size, rect.size());
+   QCOMPARE(model->getUndoStack()->undoText(), QString("Crop page"));
+
+   // and the cover is marked where it is on the whole page
+   const QRectF box(0.25, 0.25, 0.5, 0.5);
+   crop->click();
+   page->_area->setCropArea(page->shownArea(box));
+   set->click();
+   WAIT_OPS(*model);
+   Pagecover cover;
+   QVERIFY(!model->getPageCover(ind, 0, cover));
+   QVERIFY(cover.isBox());
+   QVERIFY(nearArea(cover.box(), Pagecover::fromBox(box).cropped(big).box()));
+   crop->click();
+   QVERIFY(nearArea(page->markedArea(), box));
+
+   // marking all of the page shows all of it
+   full->click();
+   cropPage->click();
+   WAIT_OPS(*model);
+   QVERIFY(!f->getPageCrop(0, rect));
+   QVERIFY(rect.isNull());
+   QCOMPARE(page->_page_size, whole);
+   QCOMPARE(model->getUndoStack()->undoText(), QString("Uncrop page"));
+
+   // with nothing to grow into, the tool starts as before
+   crop->click();
+   QVERIFY(page->_crop_whole.isNull());
+   cancel->click();
 }
 
 void TestPagewidget::testCoverBarStart()
