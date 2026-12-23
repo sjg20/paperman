@@ -258,6 +258,12 @@ def scan_stack(paperman, repo, folder, name, sheets, when, work, dpi=300,
     os.makedirs(home, exist_ok=True)
     env = dict(os.environ, HOME=home, QT_QPA_PLATFORM='offscreen')
     env.pop('XDG_CONFIG_HOME', None)
+
+    # new scans are PDFs unless the settings say otherwise
+    conf = os.path.join(home, '.config', 'paperman', 'paperman.conf')
+    os.makedirs(os.path.dirname(conf), exist_ok=True)
+    with open(conf, 'w', encoding='utf-8') as outf:
+        outf.write('[files]\nscanAsPdf=false\n')
     cmd = [paperman, '--fake-scanner', fake, '--scan', '--repo', repo,
            '--dir', folder, '--device', FAKE_DEVICE, '--auto-colour',
            '--blank', 'backs', '--set', 'source=ADF Duplex',
