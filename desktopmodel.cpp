@@ -1090,15 +1090,13 @@ QString Desktopmodel::getAnnot (QModelIndex ind, File::e_annot type) const
 
    text.clear ();
 
-   /* a stack on a server which has not come yet has nothing to read
-      its annotations from */
+   /* a stack which has not been read yet, or has not come from its server,
+      has nothing to read its annotations from. That is not a fault of the
+      stack, so leave its error alone */
    if (!f->valid()
        || (!f->remoteChecked()
-           && const_cast<Desktopmodel *>(this)->remoteForFile(f))) {
-      f->setErr(err_make(ERRFN, ERR_file_not_loaded_yet1,
-                         qPrintable(f->filename())));
+           && const_cast<Desktopmodel *>(this)->remoteForFile(f)))
       return text;
-   }
    if (f)
       f->setErr (f->getAnnot (type, text));
    return text;
