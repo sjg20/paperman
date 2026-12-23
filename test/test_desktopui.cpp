@@ -2147,6 +2147,52 @@ void TestDesktopUi::testRotateUnloadedStack()
    QVERIFY(image.width() > image.height());   // it turned on its side
 }
 
+void TestDesktopUi::testSelectUnloadedStack()
+{
+   Mainwindow me;
+   QString path = setupRepo();
+   Desktopwidget *desktop = me.getDesktop();
+
+   QVERIFY(!desktop->addDir(path));
+
+   /* the stacks are read as they are drawn, so with the window not shown
+      yet this one is still to be read */
+   Desktopmodel *model = desktop->getModel();
+   QModelIndex src_ind = model->index(0, 0, model->index(0, 0, QModelIndex()));
+   File *file = model->getFile(src_ind);
+
+   QVERIFY(file);
+   QVERIFY(!file->valid());
+
+   // show it in the page panel, which asks for its title and so on
+   Pagewidget *page = desktop->_page;
+   QModelIndex ind = src_ind;
+
+   QVERIFY(page);
+   desktop->getModelconv()->indexToProxy(model, ind);
+   page->showPages(ind.model(), ind, 0, -1, -1);
+   QCOMPARE(page->_pagemodel->rowCount(QModelIndex()), 0);
+   QVERIFY(!file->valid());
+
+   // having been asked too soon is not a fault of the stack
+   QVERIFY(!file->err());
+
+   // once read, it has its pages and the panel shows them
+   me.resize(1024, 768);
+   me.show();
+   QVERIFY(QTest::qWaitForWindowExposed(&me));
+   QTRY_VERIFY(file->valid());
+   QVERIFY(file->pagecount() > 0);
+   QTRY_COMPARE(page->_pagemodel->rowCount(QModelIndex()), file->pagecount());
+
+   QImage image;
+   QSize size, true_size;
+   int bpp;
+
+   QVERIFY(!file->getImage(0, false, image, size, true_size, bpp, false));
+   QVERIFY(!image.isNull());
+}
+
 void TestDesktopUi::testEmailSingleStack()
 {
    QModelIndex repo_ind;

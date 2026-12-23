@@ -111,6 +111,9 @@ private slots:
    //! Test rotating a stack which has not been viewed yet
    void testRotateUnloadedStack();
 
+   //! Test a stack selected before it has been read shows its pages later
+   void testSelectUnloadedStack();
+
    //! Test the Edit->Select-all menu action selects every stack
    void testSelectAllAction();
 
