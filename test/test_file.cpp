@@ -6100,3 +6100,22 @@ void TestFile::testImageInfoOneChunk()
    IoStats::reset();
 }
 
+void TestFile::testLoadAfterError()
+{
+   QTemporaryDir tmp;
+
+   QVERIFY(tmp.isValid());
+   QVERIFY(!copyFixture("testfile.max", tmp.path()).isEmpty());
+
+   const QString dir = tmp.path() + "/";
+   Filemax plain(dir, "testfile.max", nullptr);
+
+   QVERIFY(!plain.load());
+   QVERIFY(plain.pagecount() > 0);
+
+   Filemax max(dir, "testfile.max", nullptr);
+
+   max.setErr(err_make(ERRFN, ERR_file_not_loaded_yet1, "testfile.max"));
+   QVERIFY(!max.load());
+   QCOMPARE(max.pagecount(), plain.pagecount());
+}

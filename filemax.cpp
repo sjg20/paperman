@@ -696,8 +696,8 @@ err_info *Filemax::max_checkerr (void)
    {
    err_info *err;
 
-   err = _err;
-   _err = NULL;
+   err = _read_err;
+   _read_err = NULL;
    return err;
    }
 
@@ -734,9 +734,9 @@ int Filemax::getword (int pos)
    {
    int value;
 
-   if (!_err)
-      _err = getworde (pos, &value);
-   return _err ? -1 : value;
+   if (!_read_err)
+      _read_err = getworde (pos, &value);
+   return _read_err ? -1 : value;
    }
 
 
@@ -767,9 +767,9 @@ int Filemax::gethw (int pos)
    {
    int value;
 
-   if (!_err)
-      _err = gethwe (pos, &value);
-   return _err ? -1 : value;
+   if (!_read_err)
+      _read_err = gethwe (pos, &value);
+   return _read_err ? -1 : value;
    }
 
 
@@ -870,7 +870,7 @@ byte *Filemax::max_check_scache (int pos)
    // return the data
    if (err)
       {
-      _err = err;
+      _read_err = err;
       return NULL;
       }
    ptr = (byte *)_scache.buff.data () + (pos - _scache.pos);

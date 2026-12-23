@@ -887,7 +887,12 @@ private:
    bool _hdr_updated;   //!< the header has been updated since last saved
    struct debug_info *_debug;  // debug info
    bool _version_a;  //!< true if this is an old version A file
-//   err_info *_err;    //!< the last error that occurred
+
+   /* the first read which failed since max_checkerr() was last called: the
+      ones after it are not tried. This is apart from err(), which is for
+      the user to see: an error left there must not stop the file being
+      read */
+   err_info *_read_err = nullptr;
    bool _all_chunks_loaded;  //!< true if all chunk data has been loaded
 
    /* cache of a page image just produced by transformPage(), so the

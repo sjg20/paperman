@@ -324,6 +324,9 @@ private slots:
        or colour, rather than being encoded again */
    void testPdfJpegKept();
 
+   //! an error left on a stack does not stop it being read
+   void testLoadAfterError();
+
 private:
    //! Copy a file from test/files into destDir; returns full path
    QString copyFixture(const QString &name, const QString &destDir);
