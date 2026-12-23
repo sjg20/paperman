@@ -6100,6 +6100,69 @@ void TestFile::testImageInfoOneChunk()
    IoStats::reset();
 }
 
+void TestFile::testTileAtCorner()
+{
+   QTemporaryDir tmp;
+
+   QVERIFY(tmp.isValid());
+   QVERIFY(!copyFixture("testfile.max", tmp.path()).isEmpty());
+
+   Filemax max(tmp.path() + "/", "testfile.max", nullptr);
+
+   QVERIFY(!max.load());
+
+   /* an image of 100 x 10 in tiles of 96 x 16, so that the second tile has
+      only 4 bytes of each line in the image, and 10 lines */
+   const int rows = 10, guard = 256, at = 12;
+   chunk_info chunk = chunk_info();
+
+   chunk.bits = 1;
+   chunk.image_size.x = 100;
+   chunk.image_size.y = rows;
+   chunk.tile_size.x = 96;
+   chunk.tile_size.y = 16;
+   chunk.tile_line_bytes = 12;
+   chunk.line_bytes = 16;
+
+   QByteArray image(chunk.line_bytes * rows + guard, char(0xaa));
+   byte *data = reinterpret_cast<byte *>(image.data());
+   cpoint size;
+
+   chunk.image = data;
+   size.x = 8;
+   size.y = rows;
+
+   // any part of the file will do for what is in the tile
+   const int pos = 0x100, bytes = chunk.tile_line_bytes * 20;
+   QFile file(tmp.path() + "/testfile.max");
+
+   QVERIFY(file.open(QIODevice::ReadOnly));
+   QVERIFY(file.seek(pos));
+   QByteArray source = file.read(bytes);
+   QCOMPARE(source.size(), bytes);
+
+   // only a compressed tile uses this
+   qint64 unused = 0;
+   Filemax::Open open(&max);
+
+   QVERIFY(!open.err());
+   QVERIFY(!max.decode_tile(chunk, reinterpret_cast<decode_info &>(unused),
+                            0x44, pos, bytes, data + at, size));
+
+   for (int y = 0; y < rows; y++) {
+      const int line = y * chunk.line_bytes;
+
+      // the tile before it is left alone, and this one has its part
+      QCOMPARE(image.mid(line, at), QByteArray(at, char(0xaa)));
+      QCOMPARE(image.mid(line + at, 4),
+               source.mid(y * chunk.tile_line_bytes, 4));
+   }
+
+   // and nothing is written past the end
+   QCOMPARE(image.right(guard), QByteArray(guard, char(0xaa)));
+}
+
+
 void TestFile::testLoadAfterError()
 {
    QTemporaryDir tmp;

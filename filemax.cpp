@@ -1569,9 +1569,15 @@ err_info *Filemax::decode_tile (chunk_info &chunk,
          byte *out, *in;
          int y, x, pixel;
 
+         /* the image can stop part way across the tiles down the right
+            side and along the bottom, so copy only what fits in the
+            image's line, and only the lines it has */
+         int room = chunk.line_bytes - (ptr - chunk.image) % chunk.line_bytes;
+         int bytes = qMin (chunk.tile_line_bytes, room);
+
          /* it seems that for 24bpp images in fact only 8bpp are stored.
             Not sure about the encoding though */
-         for (y = 0, out = ptr, in = data; y < chunk.tile_size.y; y++)
+         for (y = 0, out = ptr, in = data; y < tile_size.y; y++)
             {
             if (in + chunk.tile_line_bytes >= data + size)
                {
@@ -1594,7 +1600,7 @@ err_info *Filemax::decode_tile (chunk_info &chunk,
                }
             else
                {
-               memcpy (out, in, chunk.tile_line_bytes);
+               memcpy (out, in, bytes);
                in += chunk.tile_line_bytes;
                }
             out += chunk.line_bytes;

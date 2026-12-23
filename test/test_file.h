@@ -324,6 +324,9 @@ private slots:
        or colour, rather than being encoded again */
    void testPdfJpegKept();
 
+   //! an uncompressed tile at the corner of an image stays within it
+   void testTileAtCorner();
+
    //! an error left on a stack does not stop it being read
    void testLoadAfterError();
 
