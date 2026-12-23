@@ -49,6 +49,9 @@ private slots:
 
    //! Names and text are found in a real folder, and pages read
    void testLocalSource();
+
+   //! The window shows the answer, with links to its pages
+   void testWindow();
 };
 
 #endif

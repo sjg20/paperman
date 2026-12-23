@@ -48,6 +48,7 @@ Help::Topic Help::topic (Id id)
       {"filing", "suggesting-a-name"},
       {"filing", "suggesting-a-folder"},
       {"filing", "splitting-a-pile-into-documents"},
+      {"finding", "asking-about-your-papers"},
       {"desktop", "work-which-takes-a-while"},
       {"desktop", "what-has-been-done"},
       {"troubleshooting", "when-paperman-crashes"},
