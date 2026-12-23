@@ -45,6 +45,7 @@
 #include "test_crashreport.h"
 #include "test_help.h"
 #include "test_assistant.h"
+#include "test_asker.h"
 #include "test_sliderbox.h"
 #include "test_scanstatus.h"
 #include "test_xmlconfig.h"
@@ -87,6 +88,7 @@ static TestUpdateCheck TEST_UPDATECHECK("updatecheck");
 static TestCrashReport TEST_CRASHREPORT("crashreport");
 static TestHelp TEST_HELP("help");
 static TestAssistant TEST_ASSISTANT("assistant");
+static TestAsker TEST_ASKER("asker");
 static TestAsync TEST_ASYNC("async");
 static TestTraffic TEST_TRAFFIC("traffic");
 static TestFakescan TEST_FAKESCAN("fakescan");
