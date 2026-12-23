@@ -1458,6 +1458,57 @@ void TestPagewidget::testBackgroundRender()
    QVERIFY2(ready, "background render did not produce all thumbnails");
 }
 
+/* The render thread takes one page at a time. Going on to the next page
+   before it has taken the last one must not lose that one, and nor must
+   dropping what it is asked for, as a change of page size does. */
+void TestPagewidget::testRenderNotLost()
+{
+   Desktopmodel *model;
+   Pagewidget *page;
+   Mainwindow me;
+
+   openTestStack(&me, model, page);
+   Pagemodel *pm = page->_pagemodel;
+   int n = pm->rowCount(QModelIndex());
+
+   QVERIFY(n > 2);
+   page->setPagesize(QSize(1600, 2200));
+   auto ready = [&] {
+      for (int i = 0; i < n; i++)
+         if (pm->_pages[i]._pixmap.isNull())
+            return false;
+      return true;
+   };
+   auto start = [&] {
+      pm->_updateTimer->stop();
+      pm->flushRender();
+      QCoreApplication::processEvents();
+      for (int i = 0; i < n; i++) {
+         pm->ensurePage(i);
+         pm->_pages[i]._pixmap = QPixmap();
+         pm->_pages[i]._rescale = true;
+      }
+      pm->scheduleRescale();
+   };
+
+   // hurry it along, as when a page takes longer than the timer
+   start();
+   for (int i = 0; i < n; i++)
+      pm->nextUpdate();
+   QVERIFY2(QTest::qWaitFor(ready, 10000), "a page was lost by another");
+
+   // drop what is wanted each time a page is asked for
+   start();
+   for (int i = 0; i < 5; i++) {
+      pm->nextUpdate();
+      pm->flushRender();
+   }
+   QVERIFY2(QTest::qWaitFor(ready, 10000), "a page was lost when dropped");
+
+   // and it comes to an end
+   QTRY_VERIFY(!pm->_rescaling);
+}
+
 
 //! Count dark pixels in an image, sampling every few pixels
 static int darkPixels(const QImage &img)

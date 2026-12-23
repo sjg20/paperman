@@ -99,6 +99,9 @@ private slots:
    void testRotateThumbnailReady();
    void testBackgroundRender();
 
+   //! a page is not lost when another is wanted before it is started on
+   void testRenderNotLost();
+
    //! Test the rotate action updates the displayed page
    void testRotateActionDisplay();
 
