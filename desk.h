@@ -296,6 +296,14 @@ public:
 
    QString trashdir (void);
 
+   /** the trash for folders on this computer which are not in a repository
+       on it, in the user's own data */
+   static QString ownTrash (void);
+
+   //! use another directory for that, such as for testing; empty for the
+   //! usual one
+   static void setOwnTrash (const QString &dir);
+
    void arrangeBy (int type);
 
    // Re-read the directory and .paperdesk file
@@ -733,6 +741,7 @@ private:
    QPoint _fbase_pos;   //!< current position to use with respect to base file
    int _fbase_seq;      //!< current sequence number with respect to base file (0 for none)
    QString _trash_dir;  //!< current trash directory
+   bool _own_trash = false;   //!< it is ownTrash(), and may not be there
    bool _dirty;         //!< true if the desk has been changed and we must write it back
    };
 

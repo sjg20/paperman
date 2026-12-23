@@ -3173,8 +3173,15 @@ void Desktopmodel::opSendStacks (const QModelIndexList &list,
          QString trash;
          err_info *e = opTrashStacks (gone, parent, *kept, trash, false);
 
-         if (!err)
-            err = e;
+         // say that they went, or the user will send them again
+         if (e && !err)
+            {
+            QString why = tr ("they are on the server now, but cannot be "
+                              "taken out of %1: %2").arg (dir, e->errstr);
+
+            err = err_make (ERRFN, ERR_remote_op_failed2, "move",
+                            qPrintable (why));
+            }
          }
 
       // show them in the folder they went to, if it is loaded

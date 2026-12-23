@@ -173,6 +173,9 @@ private slots:
    void testMoveKeyToServer ();
    void testCopyKeyToServer ();
 
+   //! and so do files from a folder such as Downloads, which has no trash
+   void testMoveImportsToServer ();
+
    //! dragging stacks on this machine onto a folder on a server
    void testDragToServer ();
    void testMoveToNewFolder ();

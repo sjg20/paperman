@@ -9,6 +9,7 @@ License: GPL-2
 #include <QMimeData>
 #include <QTemporaryDir>
 #include <QPushButton>
+#include <QScopeGuard>
 #include <QStandardPaths>
 #include <QTableView>
 #include <QtConcurrent>
@@ -19,6 +20,7 @@ License: GPL-2
 
 #include "../backendstats.h"
 #include "../blockwatch.h"
+#include "../desk.h"
 #include "../desktopmodel.h"
 #include "../desktopundo.h"
 #include "../desktopview.h"
@@ -1789,6 +1791,66 @@ void TestAsync::testCopyKeyToServer ()
    QTRY_VERIFY_WITH_TIMEOUT (QFile::exists (there), kDelayMs * 10);
    QTRY_VERIFY (!_desktop->getModel ()->opsPending ());
    QVERIFY (QFile::exists (here));
+   }
+
+
+void TestAsync::testMoveImportsToServer ()
+   {
+   QTemporaryDir local, data;
+
+   QVERIFY (local.isValid () && data.isValid ());
+   Desk::setOwnTrash (data.path () + "/trash");
+   auto usual = qScopeGuard ([] { Desk::setOwnTrash (QString ()); });
+
+   const QString here = local.path () + "/";
+   const QString there = _repo->path () + "/archive/2026/";
+   Desktopmodel *model = _desktop->getModel ();
+   Desktopview *view = _desktop->getView ();
+   auto rows = [view] {
+      return view->model ()->rowCount (view->rootIndex ());
+   };
+
+   for (const char *name : {"receipt.pdf", "second.pdf", "third.pdf"})
+      QVERIFY (QFile::copy (testSrc + "/testpdf.pdf", here + name));
+   connectServer ();
+   makeFolder ("archive/2026");
+   openFolder ();
+   _desktop->showImports (local.path ());
+   QCOMPARE (rows (), 3);
+   view->setSelectionRange (0, 1);
+   QTRY_VERIFY (_desktop->_act_move->isEnabled ());
+
+   // it goes up to the server, and into the trash here, with no complaint
+   QVERIFY (moveByKey (_me.get (), "2026", false));
+   QTRY_VERIFY_WITH_TIMEOUT (QFile::exists (there + "receipt.pdf"),
+                             kDelayMs * 10);
+   QTRY_VERIFY (!model->opsPending ());
+   QVERIFY (!QFile::exists (here + "receipt.pdf"));
+   QVERIFY (QFile::exists (data.path () + "/trash/receipt.pdf"));
+   QCOMPARE (rows (), 2);
+
+   // taking it back brings it here again
+   model->getUndoStack ()->undo ();
+   QTRY_VERIFY_WITH_TIMEOUT (QFile::exists (here + "receipt.pdf"),
+                             kDelayMs * 10);
+   QTRY_VERIFY_WITH_TIMEOUT (!QFile::exists (there + "receipt.pdf"),
+                             kDelayMs * 10);
+   QTRY_VERIFY (!model->opsPending ());
+   QCOMPARE (rows (), 3);
+
+   // files which come and go are followed when the folder is shown again
+   QVERIFY (QFile::remove (here + "second.pdf"));
+   QVERIFY (QFile::copy (testSrc + "/testpdf.pdf", here + "fourth.pdf"));
+   _desktop->showImports (local.path ());
+
+   QStringList shown;
+
+   for (int row = 0; row < rows (); row++)
+      shown << view->model ()->index (row, 0, view->rootIndex ())
+                  .data (Desktopmodel::Role_filename).toString ();
+   shown.sort ();
+   QCOMPARE (shown, QStringList ({"fourth.pdf", "receipt.pdf",
+                                  "third.pdf"}));
    }
 
 

@@ -61,6 +61,12 @@ stacks go to a folder named ``.maxview-trash`` at the top of the
 repository, so one can be fetched back from there with your file manager
 too.
 
+Stacks deleted from a folder which is not in a repository on the computer,
+such as **Downloads** shown with **File > Import** when the papers are on a
+server, go to ``paperman/trash`` in the user's own data instead, which is
+``~/.local/share/paperman/trash`` on Linux. So do those which are moved from
+there to the server.
+
 **A folder cannot be deleted.** Paperman leaves deleting folders to your
 file manager. Delete it there, then use **Refresh** in the folder's
 right-click menu.

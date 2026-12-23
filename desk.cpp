@@ -119,6 +119,15 @@ Desk::Desk(const QString &dirPath, const QString &trashPath, bool do_readDesk)
       utilSetDirGroup(_trash_dir);
       }
 
+   /* a folder of this computer's, such as Downloads, can be shown when the
+      repository is on a server, or when there is none, and then there is
+      no trash to put its stacks in when they are moved away or deleted */
+   else if (!_dir.isEmpty () && QDir (_dir).exists ())
+      {
+      _trash_dir = ownTrash ();
+      _own_trash = true;
+      }
+
    // read in any maxdesk file
    if (do_readDesk)
       readDesk(true);
@@ -177,7 +186,28 @@ QString &Desk::dir (void)
 
 QString Desk::trashdir (void)
    {
+   // this is made only when there is something to put in it
+   if (_own_trash)
+      QDir ().mkpath (_trash_dir);
    return _trash_dir;
+   }
+
+
+static QString own_trash;     //!< see setOwnTrash()
+
+
+QString Desk::ownTrash (void)
+   {
+   return own_trash.isEmpty ()
+      ? QStandardPaths::writableLocation (
+           QStandardPaths::GenericDataLocation) + "/paperman/trash"
+      : own_trash;
+   }
+
+
+void Desk::setOwnTrash (const QString &dir)
+   {
+   own_trash = dir;
    }
 
 
