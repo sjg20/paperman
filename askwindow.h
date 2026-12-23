@@ -58,6 +58,10 @@ public:
    //! show the window, ready for a question to be typed
    void present ();
 
+   /** let the user change the notes about how the papers are filed, which
+       the model is given with each question */
+   void editGuide ();
+
    //! what has been asked and answered, as text
    QString transcript () const;
 

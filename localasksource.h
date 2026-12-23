@@ -79,8 +79,14 @@ public:
    void readPages (const QString &stack, const QList<int> &pages,
                    QObject *context, Read read) override;
    QString warning () override;
+   QString guide () override;
+   QString setGuide (const QString &text) override;
+   QStringList examples () override;
 
 private:
+   //! where the user's notes about the filing are kept
+   QString guidePath () const;
+
    //! the files, leaving out those in hidden folders, such as the trash
    QStringList stacks () const;
 
