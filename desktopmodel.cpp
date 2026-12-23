@@ -2558,10 +2558,24 @@ QModelIndex Desktopmodel::showFilesIn(const QString& inPath,
    QString dirPath = inPath + "/", root = rootPath + "/";
    Desk *desk;
 
+   /* the stacks in it are found again by the name of the folder, to put
+      them back, so use its real one */
+   if (dirPath.startsWith("~/"))
+      dirPath = QDir::homePath() + dirPath.mid(1);
+
    flushAllDesks ();
 
    QModelIndex ind = index(dirPath, QModelIndex ());
    if (ind.isValid()) {
+      // files may have gone from it since it was last shown
+      QStringList gone;
+
+      for (File *f : getDesk(ind)->files())
+         if (!QFile::exists(f->pathname()))
+            gone << f->filename();
+      if (!gone.isEmpty())
+         removeFilesFromDesk(dirPath, gone);
+
       // we are re-using the same desk, so reset to show the new contents
       desk = getDesk(ind);
       desk->addFromDir(dirPath, meas);
