@@ -60,10 +60,6 @@ static QString tesseractPath (void)
    }
 
 
-//! how long tesseract can take over a page before the log hears of it
-static const int SLOW_MS = 60 * 1000;
-
-
 err_info *Ocrtess::init (void)
    {
    if (tesseractPath ().isEmpty ())
@@ -80,6 +76,64 @@ err_info *Ocrtess::imageToText (QImage &image, QString &text)
    CALL (imageToPage (image, page));
    text = page.text ();
    return NULL;
+   }
+
+
+int Ocrtess::resolutionFor (const QSize &size)
+   {
+   /* A4 and letter paper are 11 to 12 inches long. This need not be
+      close. tesseract takes nothing below 70 */
+   return qBound (70, qMax (size.width (), size.height ()) / 11, 600);
+   }
+
+
+Ocrtess::e_run Ocrtess::run (const QString &exe, const QStringList &exe_args,
+                             const QSize &size, QString &error)
+   {
+   QProcess proc;
+   QString program = exe;
+   QStringList args = exe_args;
+
+   if (_background)
+      {
+      QProcessEnvironment env = QProcessEnvironment::systemEnvironment ();
+
+      env.insert ("OMP_THREAD_LIMIT", "1");
+      proc.setProcessEnvironment (env);
+
+      QString nice = QStandardPaths::findExecutable ("nice");
+      if (!nice.isEmpty ())
+         {
+         args = QStringList () << "-n" << "15" << exe << args;
+         program = nice;
+         }
+      }
+   QElapsedTimer timer;
+
+   timer.start ();
+   proc.start (program, args);
+   qint64 pid = proc.processId ();
+   qCDebug (logOcr).noquote () << QString ("ocr: tesseract %1 reading %2x%3")
+      .arg (pid).arg (size.width ()).arg (size.height ());
+
+   if (!proc.waitForFinished (_limit_ms)
+       && proc.state () != QProcess::NotRunning)
+      {
+      proc.kill ();
+      proc.waitForFinished ();
+      qCDebug (logOcr).noquote ()
+         << QString ("ocr: tesseract %1 stopped after %2ms").arg (pid)
+            .arg (timer.elapsed ());
+      return Run_too_long;
+      }
+
+   bool ok = proc.error () == QProcess::UnknownError
+             && proc.exitStatus () == QProcess::NormalExit
+             && proc.exitCode () == 0;
+   qCDebug (logOcr).noquote () << QString ("ocr: tesseract %1 %2 in %3ms")
+      .arg (pid).arg (ok ? "done" : "failed").arg (timer.elapsed ());
+   error = QString::fromUtf8 (proc.readAllStandardError ());
+   return ok ? Run_ok : Run_failed;
    }
 
 
@@ -103,51 +157,34 @@ err_info *Ocrtess::imageToPage (QImage &image, OcrPage &page)
    if (!image.save (tmp, "PNG"))
       return err_make (ERRFN, ERR_cannot_open_file1, qPrintable (tmp));
 
-   QProcess proc;
-   QString program = exe;
-   QStringList args = QStringList () << tmp << base.fileName () << "tsv";
+   QStringList args = QStringList () << tmp << base.fileName () << "--dpi"
+      << QString::number (resolutionFor (image.size ()));
+   QString error;
+   e_run result = run (exe, QStringList (args) << "tsv", image.size (),
+                       error);
 
-   if (_background)
-      {
-      QProcessEnvironment env = QProcessEnvironment::systemEnvironment ();
-
-      env.insert ("OMP_THREAD_LIMIT", "1");
-      proc.setProcessEnvironment (env);
-
-      QString nice = QStandardPaths::findExecutable ("nice");
-      if (!nice.isEmpty ())
-         {
-         args = QStringList () << "-n" << "15" << exe << args;
-         program = nice;
-         }
-      }
-   QElapsedTimer timer;
-   bool finished;
-
-   timer.start ();
-   proc.start (program, args);
-   qint64 pid = proc.processId ();
-   qCDebug (logOcr).noquote () << QString ("ocr: tesseract %1 reading %2x%3")
-      .arg (pid).arg (image.width ()).arg (image.height ());
-
-   /* say so now and then while it is reading, so that a log shows whether
-      this thread is still waiting for it, or has stopped altogether */
-   while (!(finished = proc.waitForFinished (SLOW_MS))
-          && proc.state () != QProcess::NotRunning)
-      qCDebug (logOcr).noquote ()
-         << QString ("ocr: tesseract %1 still reading after %2s")
-            .arg (pid).arg (timer.elapsed () / 1000);
-
-   bool ok = finished && proc.exitStatus () == QProcess::NormalExit
-             && proc.exitCode () == 0;
-   qCDebug (logOcr).noquote () << QString ("ocr: tesseract %1 %2 in %3ms")
-      .arg (pid).arg (ok ? "done" : "failed").arg (timer.elapsed ());
+   /* working out how the page is laid out can go on for ever, but reading
+      it all as one block of text does without that */
+   if (result == Run_too_long)
+      result = run (exe, QStringList (args) << "--psm" << "6" << "tsv",
+                    image.size (), error);
    QFile::remove (tmp);
-   if (!ok)
+   if (result == Run_failed)
       {
       QFile::remove (out);
       return err_make (ERRFN, ERR_tesseract_not_present2, qPrintable (exe),
-                       proc.readAllStandardError ().constData ());
+                       qPrintable (error));
+      }
+
+   /* one which cannot be read either way is as good as blank: an error
+      here would leave the pages after it in the stack unread as well */
+   if (result == Run_too_long)
+      {
+      QFile::remove (out);
+      qCWarning (logOcr) << "ocr: gave up on a page of" << image.size ();
+      page = OcrPage ();
+      page.size = image.size ();
+      return NULL;
       }
 
    QFile file (out);

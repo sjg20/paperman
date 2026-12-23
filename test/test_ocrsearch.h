@@ -12,6 +12,9 @@ public:
     using Suite::Suite;
 
 private slots:
+   //! A page is read at about its true resolution, and never for ever
+   void testTesseractStuck();
+
    //! Test OCR indexing a file
    void testOcrIndexing();
 
