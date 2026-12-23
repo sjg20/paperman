@@ -4,6 +4,7 @@ License: GPL-2
 
 #include "repoindex.h"
 
+#include <QDateTime>
 #include <QDebug>
 #include <QDir>
 #include <QFileInfo>
@@ -191,6 +192,82 @@ bool RepoIndex::search(const QString &text, const QString &underDir,
         hits << hit;
     }
     return true;
+}
+
+
+bool RepoIndex::addFound(const QString &match, const Query &query,
+                         Found &found)
+{
+    QString dir = query.underDir.isEmpty() ? _repoPath
+                                           : _repoPath + "/" + query.underDir;
+    QList<SearchResult> results;
+    qint64 from = query.from.isValid()
+        ? QDateTime(query.from, QTime(0, 0)).toMSecsSinceEpoch() : 0;
+    qint64 to = query.to.isValid()
+        ? QDateTime(query.to.addDays(1), QTime(0, 0)).toMSecsSinceEpoch() : 0;
+
+    // each page is a result, so ask for enough to have several of each stack
+    err_info *err = _search.search(match, results,
+                                   query.maxHits * query.maxPages, dir, from,
+                                   to);
+    if (err) {
+        found.error = err->errstr;
+        return false;
+    }
+
+    QHash<QString, int> rows;
+    int prefix = _repoPath.size() + 1;
+
+    for (const SearchResult &res : results) {
+        QString path = res.filepath.mid(prefix);
+        auto it = rows.constFind(path);
+
+        if (it != rows.constEnd()) {
+            QList<int> &pages = found.stacks[*it].pages;
+
+            if (pages.size() < query.maxPages)
+                pages << res.pagenum;
+        } else if (found.stacks.size() >= query.maxHits) {
+            found.more = true;
+        } else {
+            rows.insert(path, found.stacks.size());
+            found.stacks << Found::Stack {path, {res.pagenum}, res.snippet};
+        }
+    }
+    return !found.stacks.isEmpty();
+}
+
+
+RepoIndex::Found RepoIndex::searchPages(const Query &query)
+{
+    Found found;
+    QStringList words;
+
+    for (const QString &word : query.words)
+        if (!word.trimmed().isEmpty())
+            words << word.trimmed();
+    if (words.isEmpty()
+        || addFound(SearchIndex::matchQuery(words.join(' ')), query, found)
+        || !found.error.isEmpty())
+        return found;
+
+    // each word, or if no page has it, any of those it may be read as
+    QStringList parts;
+
+    for (const QString &word : words) {
+        QStringList like = _search.likeWords(word);
+
+        found.likes << like;
+        parts << "(" + SearchIndex::anyQuery(like.isEmpty()
+                                             ? QStringList(word) : like) + ")";
+    }
+    if (!found.likes.isEmpty()
+        && addFound(parts.join(" AND "), query, found))
+        return found;
+    if (words.size() > 1 || !found.likes.isEmpty())
+        found.some = addFound(SearchIndex::anyQuery(words + found.likes),
+                              query, found);
+    return found;
 }
 
 

@@ -7,9 +7,11 @@ License: GPL-2
 
 #include <atomic>
 
+#include <QDate>
 #include <QList>
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QThread>
 #include <QTimer>
 
@@ -87,6 +89,49 @@ public:
     bool search(const QString &text, const QString &underDir, int maxHits,
                 QList<Hit> &hits, QString *error = nullptr);
 
+    /** What to look for with searchPages() */
+    struct Query
+    {
+        QStringList words;      //!< the words to look for
+        QString underDir;       //!< as for search()
+        QDate from, to;         //!< the first and last date a file may have,
+                                //!< each invalid for no limit
+        int maxHits = 30;       //!< most stacks to return
+        int maxPages = 8;       //!< most pages to return for each
+    };
+
+    /** What searchPages() finds */
+    struct Found
+    {
+        /** a stack, with the pages which match, best first, and the words
+            around the match on the best */
+        struct Stack
+        {
+            QString path;
+            QList<int> pages;
+            QString snippet;
+        };
+
+        QList<Stack> stacks;    //!< best first
+        bool more = false;      //!< there are more than were asked for
+        bool some = false;      //!< no page has all the words, so these
+                                //!< have some of them
+        QStringList likes;      //!< words looked for in place of ones which
+                                //!< are on no page, as they may be misread
+        QString error;          //!< why nothing could be looked for
+    };
+
+    /**
+     * Search for pages, making the best of words which do not all match
+     *
+     * A page must have all the words. If none has, a word which is on no
+     * page at all is taken to be misread, and ones like it are looked for.
+     * Failing that, pages with some of the words are found.
+     *
+     * This does more than search(), which gives what was typed and no more.
+     */
+    Found searchPages(const Query &query);
+
     Status status() const;
 
 signals:
@@ -95,6 +140,10 @@ signals:
 
 private:
     void syncAll();
+
+    /** make a search and add what it finds, returning true if it found
+        any */
+    bool addFound(const QString &match, const Query &query, Found &found);
 
     QString _repoPath;
     QString _indexPath;

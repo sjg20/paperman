@@ -138,10 +138,37 @@ public:
     * \param query     Search query (can use FTS5 syntax)
     * \param results   Returns list of matching results
     * \param maxResults Maximum number of results to return (default 100)
+    * \param underDir  the directory the stack must be in or below, or empty
+    * \param from      the earliest time of change a file may have, in
+    *                  milliseconds since 1970, or 0
+    * \param to        the time which its time of change must be before, or 0
     * \return          error, or NULL if successful
     */
    err_info *search(const QString &query, QList<SearchResult> &results,
-                    int maxResults = 100, const QString &underDir = QString());
+                    int maxResults = 100, const QString &underDir = QString(),
+                    qint64 from = 0, qint64 to = 0);
+
+   /** Turn words into a query for search() which finds a page with any of
+    * them. The more it has, and the rarer they are, the better it matches
+    *
+    * \param words    the words; nothing in them is taken as query syntax
+    * \return         the query, empty if there are no words
+    */
+   static QString anyQuery(const QStringList &words);
+
+   /** Get the words in the index which a word may have been misread as
+    *
+    * These start with the same two letters and differ in one letter, or two
+    * for a long word. The index has words without their endings, so these may
+    * have another ending than the word has on the page, but they find it
+    *
+    * \param word     the word
+    * \param max      the most words to return
+    * \return         the words, the commonest first. There are none for a
+    *                 short word, as too many are like it, or one which the
+    *                 index has
+    */
+   QStringList likeWords(const QString &word, int max = 5);
 
    /** Turn text typed by the user into a query for search()
     *

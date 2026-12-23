@@ -93,6 +93,9 @@ private slots:
    //! own, kept up to date as stacks change, and searched meanwhile
    void testRepoIndex();
 
+   //! Words which do not all match are made the best of, with dates
+   void testSearchPages();
+
    //! text in a stack's OCR annotation, where OCR used to put it, is
    //! found on the stack's first page
    void testIndexOcrAnnotation();

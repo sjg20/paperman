@@ -5,6 +5,7 @@ License: GPL-2
 */
 
 #include <atomic>
+#include <limits>
 
 #include <QDateTime>
 #include <QRegularExpression>
@@ -15,6 +16,7 @@ License: GPL-2
 #include <QSqlQuery>
 #include <QSqlError>
 #include <QVariant>
+#include <QVector>
 #include <QDebug>
 
 #include "searchindex.h"
@@ -592,8 +594,116 @@ err_info *SearchIndex::sync(const QString &dirPath, const Progress &progress)
    }
 
 
+QString SearchIndex::anyQuery(const QStringList &words)
+   {
+   QStringList parts;
+
+   for (QString word : words)
+      {
+      word.replace('"', "\"\"");
+      if (!word.trimmed().isEmpty())
+         parts << '"' + word + '"';
+      }
+   return parts.join(" OR ");
+   }
+
+
+/* how many letters must be changed, added or left out to make a word into
+   a term of the index, which may be without an ending such as -s or -ing,
+   so up to three letters at the end of the word cost nothing if enough is
+   left without them */
+static int lettersApart(const QString &term, const QString &word)
+   {
+   const int min_left = 4, max_ending = 3;
+   QVector<int> row(word.size() + 1);
+
+   for (int j = 0; j <= word.size(); j++)
+      row[j] = j;
+   for (int i = 1; i <= term.size(); i++)
+      {
+      int diagonal = row[0];
+
+      row[0] = i;
+      for (int j = 1; j <= word.size(); j++)
+         {
+         int above = row[j];
+
+         row[j] = qMin(qMin(above, row[j - 1]) + 1,
+                       diagonal + (term[i - 1] != word[j - 1]));
+         diagonal = above;
+         }
+      }
+
+   int apart = row[word.size()];
+
+   for (int j = qMax(min_left, int(word.size()) - max_ending);
+        j < word.size() && term.size() >= min_left; j++)
+      apart = qMin(apart, row[j]);
+   return apart;
+   }
+
+
+QStringList SearchIndex::likeWords(const QString &word, int max)
+   {
+   const QString want = word.toLower();
+   QStringList like, terms;
+
+   if (!_db.isOpen() || want.size() < 5)
+      return like;
+
+   QSqlQuery query(_db);
+
+   // is it there itself? This way sees to its ending as well
+   query.prepare("SELECT 1 FROM ocr_index WHERE text MATCH ? LIMIT 1");
+   query.addBindValue(anyQuery({want}));
+   if (!query.exec() || query.next())
+      return like;
+
+   // the index's own list of its words, which is kept in order
+   if (!query.exec("CREATE VIRTUAL TABLE IF NOT EXISTS temp.ocr_words "
+                   "USING fts5vocab(main, ocr_index, row)"))
+      return like;
+
+   const QString start = want.left(2);
+   const int apart = want.size() < 8 ? 1 : 2;
+
+   query.setForwardOnly(true);
+   query.prepare("SELECT term FROM temp.ocr_words "
+                 "WHERE term >= ? AND term < ? ORDER BY doc DESC");
+   query.addBindValue(start);
+   query.addBindValue(start.left(1) + QChar(start[1].unicode() + 1));
+   if (!query.exec())
+      return like;
+   while (terms.size() < max && query.next())
+      {
+      QString term = query.value(0).toString();
+
+      if (qAbs(term.size() - want.size()) <= apart + 3
+          && lettersApart(term, want) <= apart)
+         terms << term;
+      }
+
+   /* a term cannot be asked for as it is, since its ending is taken off
+      again: 'galvanis' becomes 'galvani', which is nowhere. Find an ending
+      to put on it which leaves the term when it is taken off */
+   query.prepare("SELECT 1 FROM ocr_index WHERE text MATCH ? LIMIT 1");
+   for (const QString &term : terms)
+      for (const char *ending : {"", "e", "ed", "s", "ing"})
+         {
+         query.addBindValue(anyQuery({term + ending}));
+         if (query.exec() && query.next())
+            {
+            like << term + ending;
+            break;
+            }
+         }
+   return like;
+   }
+
+
 err_info *SearchIndex::search(const QString &searchQuery, QList<SearchResult> &results,
-                               int maxResults, const QString &underDir)
+                               int maxResults, const QString &underDir,
+                               qint64 from, qint64 to)
    {
    if (!_db.isOpen())
       return err_make(ERRFN, ERR_index_not_open);
@@ -610,9 +720,13 @@ err_info *SearchIndex::search(const QString &searchQuery, QList<SearchResult> &r
       "       rank "
       "FROM ocr_index "
       "WHERE text MATCH ? "
-      "  AND substr(filepath, 1, length(?)) = ? "
-      "ORDER BY rank "
-      "LIMIT ?";
+      "  AND substr(filepath, 1, length(?)) = ? ";
+
+   if (from || to)
+      sql += "  AND filepath IN (SELECT filepath FROM files "
+             "WHERE mtime >= ? AND mtime < ?) ";
+   sql += "ORDER BY rank LIMIT ?";
+
    // an empty string, not a null one, which would be NULL to SQLite
    QString dir = underDir.isEmpty() ? QString("")
                  : QDir(underDir).absolutePath() + "/";
@@ -621,6 +735,11 @@ err_info *SearchIndex::search(const QString &searchQuery, QList<SearchResult> &r
    query.addBindValue(searchQuery);
    query.addBindValue(dir);
    query.addBindValue(dir);
+   if (from || to)
+      {
+      query.addBindValue(from);
+      query.addBindValue(to ? to : std::numeric_limits<qint64>::max());
+      }
    query.addBindValue(maxResults);
 
    if (!query.exec())
