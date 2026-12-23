@@ -17,8 +17,10 @@ trash and any hidden folder are left alone.
 
 Each stack is written in one step: the server copies it, puts the words
 into the copy and puts the copy in place of the stack, keeping its mode
-and group. A stack which changes while it is being read is left as it
-is and read again. Pages which already have words are not read again.
+and group, and its date, since the papers in it are as they were. Its
+size changes, so anything which keeps a copy of what a stack says goes by
+the size as well as the date. A stack which changes while it is being
+read is left as it is and read again. Pages which already have words are not read again.
 
 The reader keeps a record of which stacks it has read, so that a
 restart carries on where it left off and a stack with nothing to read
