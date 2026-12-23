@@ -25,9 +25,11 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollBar>
 #include <QTextBrowser>
+#include <QTextCursor>
 #include <QUrl>
 #include <QVBoxLayout>
 
@@ -80,6 +82,14 @@ AskWindow::AskWindow (Asker *asker, const QString &where, QWidget *parent)
                                                  this);
 
    connect (box, &QDialogButtonBox::rejected, this, &QDialog::reject);
+
+   QPushButton *guide = box->addButton (tr ("About my filing..."),
+                                        QDialogButtonBox::ActionRole);
+
+   guide->setObjectName ("askGuide");
+   guide->setToolTip (tr ("Notes on where things are, which the AI model is "
+                          "given with each question"));
+   connect (guide, &QPushButton::clicked, this, &AskWindow::editGuide);
    Help::addButton (box, Help::Ask);
    for (QAbstractButton *button : box->buttons ())
       if (QPushButton *push = qobject_cast<QPushButton *> (button))
@@ -103,6 +113,77 @@ void AskWindow::present ()
    _question->selectAll ();
    if (!_asker->busy ())
       _status->setText (_asker->source ()->warning ());
+   }
+
+
+void AskWindow::editGuide ()
+   {
+   QDialog *dialog = new QDialog (this);
+   QVBoxLayout *layout = new QVBoxLayout (dialog);
+   QLabel *note = new QLabel (tr ("Notes on how your papers are filed, such "
+      "as what goes where and what names stand for. They are sent to the AI "
+      "model with each question, and kept with the papers. Draft writes "
+      "some for you to correct, sending the names of folders and of some of "
+      "the stacks in them."), dialog);
+   QPlainTextEdit *edit = new QPlainTextEdit (dialog);
+   QLabel *status = new QLabel (dialog);
+   QDialogButtonBox *box = new QDialogButtonBox (
+      QDialogButtonBox::Save | QDialogButtonBox::Cancel, dialog);
+   QPushButton *draft = box->addButton (tr ("Draft"),
+                                        QDialogButtonBox::ActionRole);
+
+   dialog->setObjectName ("askGuideEdit");
+   dialog->setWindowTitle (tr ("About my filing"));
+   dialog->setAttribute (Qt::WA_DeleteOnClose);
+   note->setWordWrap (true);
+   status->setWordWrap (true);
+   status->setTextFormat (Qt::PlainText);
+   edit->setObjectName ("guideText");
+   edit->setPlaceholderText (tr ("Power bills are in bills, by year and "
+                                 "month\nNorthwind made the heat pump"));
+   edit->setPlainText (_asker->source ()->guide ());
+   draft->setObjectName ("guideDraft");
+   layout->addWidget (note);
+   layout->addWidget (edit, 1);
+   layout->addWidget (status);
+   layout->addWidget (box);
+
+   connect (box, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+   connect (box, &QDialogButtonBox::accepted, dialog,
+            [this, dialog, edit, status] () {
+      QString error = _asker->source ()->setGuide (edit->toPlainText ());
+
+      if (error.isEmpty ())
+         dialog->accept ();
+      else
+         status->setText (tr ("Cannot save: %1").arg (error));
+   });
+   connect (draft, &QPushButton::clicked, dialog,
+            [this, dialog, edit, status, draft] () {
+      draft->setEnabled (false);
+      status->setText (tr ("Drafting some notes..."));
+      _asker->draftGuide (dialog, [edit, status, draft] (
+                             const QString &guide, const QString &error) {
+         draft->setEnabled (true);
+         status->setText (error.isEmpty ()
+            ? tr ("Correct these, above all where there is a question mark, "
+                  "then save them") : error);
+         if (error.isEmpty ())
+            {
+            /* after what is there already, which is the user's own, and as
+               one step which can be undone */
+            QTextCursor cursor (edit->document ());
+
+            cursor.movePosition (QTextCursor::End);
+            cursor.insertText ((edit->toPlainText ().trimmed ().isEmpty ()
+                                ? QString () : QString ("\n\n")) + guide);
+            edit->setTextCursor (cursor);
+            edit->ensureCursorVisible ();
+            }
+      });
+   });
+   dialog->resize (560, 460);
+   dialog->open ();
    }
 
 

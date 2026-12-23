@@ -53,6 +53,9 @@ private slots:
    //! Names and text are found in a real folder, and pages read
    void testLocalSource();
 
+   //! Notes on the filing go with each question, and can be drafted
+   void testGuide();
+
    //! The window shows the answer, with links to its pages
    void testWindow();
 };

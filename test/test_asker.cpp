@@ -1,6 +1,8 @@
 #include <QtTest/QtTest>
 #include <QJsonArray>
+#include <QDialogButtonBox>
 #include <QLineEdit>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -562,6 +564,73 @@ void TestAsker::testLocalSource()
    QVERIFY(!max.load());
    QVERIFY(!max.getPageOcr(0, ocr));
    QVERIFY(ocr.isEmpty());
+}
+
+
+void TestAsker::testGuide()
+{
+   QTemporaryDir tmp;
+   QVERIFY(tmp.isValid());
+   QString root = tmp.path() + "/papers";
+   QVERIFY(QDir().mkpath(root));
+   QStringList files {"bills/a.max", "bills/b.max", "bills/c.max",
+                      "bills/d.max", "bills/e.max", "bills/f.max",
+                      "medical/x.max", "top.max", ".trash/gone.max"};
+   auto *source = new LocalAskSource(root, [files] { return files; },
+                                     tmp.path() + "/ask.db");
+   auto *backend = new ScriptedBackend;
+   QStringList prompts;
+   auto *asker = new Asker(std::unique_ptr<AssistantBackend>(backend),
+                           std::unique_ptr<AskSource>(source));
+   AskWindow window(asker, "papers");
+
+   backend->_prompts = &prompts;
+   asker->setExcluded({"medical"});
+
+   // something from each folder comes first, and only so much of any
+   QStringList examples = source->examples();
+   QCOMPARE(examples.size(), 7);
+   QVERIFY(examples.mid(0, 3).contains("bills/a.max"));
+   QVERIFY(examples.mid(0, 3).contains("top.max"));
+   QVERIFY(!examples.contains("bills/f.max"));
+
+   // there are none to start with
+   QVERIFY(source->guide().isEmpty());
+   backend->_replies << say("Yes");
+   window.ask("Well?");
+   QVERIFY(!prompts.last().contains("has written about"));
+
+   // ask for some, which leaves out the folder which is never looked in
+   window.findChild<QPushButton *>("askGuide")->click();
+   auto *dialog = window.findChild<QDialog *>("askGuideEdit");
+   QVERIFY(dialog && dialog->isVisible());
+   auto *edit = dialog->findChild<QPlainTextEdit *>("guideText");
+   auto *draft = dialog->findChild<QPushButton *>("guideDraft");
+   QVERIFY(edit && draft);
+   edit->setPlainText("My own");
+   backend->_replies << QJsonObject {{"notes", "Bills are by letter?"}};
+   draft->click();
+   QVERIFY(prompts.last().contains("- bills\n"));
+   QVERIFY(prompts.last().contains("- bills/a.max\n"));
+   QVERIFY(!prompts.last().contains("medical"));
+
+   // it goes after what is there, and is kept only once saved
+   QCOMPARE(edit->toPlainText(), QString("My own\n\nBills are by letter?"));
+   QVERIFY(source->guide().isEmpty());
+   dialog->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Save)
+      ->click();
+   QVERIFY(!dialog->isVisible());
+   QCOMPARE(source->guide(), QString("My own\n\nBills are by letter?"));
+
+   // it goes with each question from then on
+   backend->_replies << say("Yes");
+   window.ask("And now?");
+   QVERIFY(prompts.last().contains("has written about how their papers are "
+                                   "filed:\nMy own\n\nBills are by letter?"));
+
+   // and nothing is left behind once it is cleared
+   QCOMPARE(source->setGuide(" "), QString());
+   QCOMPARE(QDir(root).entryList(QDir::Files | QDir::Hidden), QStringList());
 }
 
 

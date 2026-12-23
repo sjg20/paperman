@@ -24,9 +24,12 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QFutureWatcher>
 #include <QLocale>
+#include <QMap>
+#include <QSaveFile>
 #include <QSet>
 #include <QStandardPaths>
 #include <QtConcurrent>
@@ -39,6 +42,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include "ocrpage.h"
 #include "ocrtess.h"
 #include "repoindex.h"
+#include "utils.h"
 
 //! stacks are only put in order of date when there are no more than this,
 //! since it takes a look at each
@@ -328,4 +332,65 @@ QString LocalAskSource::warning ()
    return QObject::tr ("Still going through the text on the pages (%1 of %2 "
                        "stacks), so some may be missed")
          .arg (locale.toString (status.done), locale.toString (status.total));
+   }
+
+
+QString LocalAskSource::guidePath () const
+   {
+   return _root + "/.paperguide";
+   }
+
+
+QString LocalAskSource::guide ()
+   {
+   QFile file (guidePath ());
+
+   if (!file.open (QIODevice::ReadOnly))
+      return QString ();
+   return QString::fromUtf8 (file.readAll ());
+   }
+
+
+QString LocalAskSource::setGuide (const QString &text)
+   {
+   if (text.trimmed ().isEmpty ())
+      {
+      QFile file (guidePath ());
+
+      return !file.exists () || file.remove () ? QString ()
+                                               : file.errorString ();
+      }
+
+   // in one step, so that what was there is not lost if this fails
+   QSaveFile file (guidePath ());
+
+   if (!file.open (QIODevice::WriteOnly)
+       || file.write (text.toUtf8 ()) < 0 || !file.commit ())
+      return file.errorString ();
+   utilSetGroup (guidePath ());
+   return QString ();
+   }
+
+
+QStringList LocalAskSource::examples ()
+   {
+   /* a few from each folder: with every folder's first stack, then every
+      folder's second and so on, there is something from each however soon
+      the caller stops */
+   const int each = 5;
+   QMap<QString, QStringList> by_folder;
+   QStringList list;
+
+   for (const QString &path : stacks ())
+      {
+      QStringList &there = by_folder [path.section ('/', 0, -2)];
+
+      if (there.size () < each)
+         there << path;
+      }
+   for (int i = 0; i < each; i++)
+      for (const QStringList &there : by_folder)
+         if (i < there.size ())
+            list << there [i];
+   return list;
    }

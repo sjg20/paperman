@@ -113,6 +113,14 @@ has found. It cannot change anything, or see anything else on the computer.
    searched, read or named, and each answer says which were left out. **What was looked for and read**, below each
    answer, lists what the model was told of.
 
+**About my filing...** opens some notes on where things are, such as which
+folder has the power bills and what an abbreviation stands for. The model is
+given these with each question, so it looks in the right place sooner.
+**Draft** has the model write some, from the names of folders and of some of
+the stacks in them, for you to correct. The notes are kept in
+``.paperguide`` at the top of the repository, so they are shared by everyone
+who uses it.
+
 Answers are only as good as what can be found, and the model can make
 mistakes, particularly when adding up. Check an answer against the pages it
 gives, above all where something depends on it.

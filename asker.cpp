@@ -39,6 +39,12 @@ Asker::Asker (std::unique_ptr<AssistantBackend> backend,
    }
 
 
+QString AskSource::setGuide (const QString &)
+   {
+   return QObject::tr ("Notes cannot be kept here");
+   }
+
+
 Asker::~Asker ()
    {
    }
@@ -315,6 +321,12 @@ QString Asker::prompt () const
    if (!folders.isEmpty ())
       text += "Folders the papers are in, though not all of those further "
               "down:\n" + folders.join ('\n') + "\n\n";
+
+   QString guide = _source->guide ().trimmed ().left (max_guide_chars);
+
+   if (!guide.isEmpty ())
+      text += "What the person has written about how their papers are "
+              "filed:\n" + guide + "\n\n";
    for (const auto &before : _history)
       text += QString ("Asked before: %1\nYour answer: %2\n\n")
             .arg (before.first, before.second);
@@ -558,6 +570,52 @@ void Asker::done (int slot, const QString &text)
       _found = _found.left (max_found_chars)
                + "\n(there is more, but no room for it)\n\n";
    nextTurn ();
+   }
+
+
+void Asker::draftGuide (QObject *context,
+                        std::function<void (const QString &guide,
+                                            const QString &error)> done)
+   {
+   static const char *system =
+      "You help to answer questions about a person's own papers, which are "
+      "scanned and kept as named stacks in folders. Write notes on how they "
+      "are filed, to be read before each question so that the answer is "
+      "looked for in the right place. You are given the names of folders "
+      "and of some of the stacks in them. Say, in plain text of at most "
+      "300 words, one thing to a line:\n"
+      "- what goes where, such as which folder has the power bills, and how "
+      "folders are divided, such as by year or month\n"
+      "- how stacks are named, such as how a date is written\n"
+      "- what a name or an abbreviation seems to stand for, where it would "
+      "not be plain, such as a company, a person or a place\n"
+      "Leave out what is plain from a folder's name alone. Go only by the "
+      "names, and where you are guessing, end the line with a question mark "
+      "for the person to settle.";
+   QJsonObject text {{"type", "string"}};
+   QJsonObject schema {{"type", "object"},
+                       {"properties", QJsonObject {{"notes", text}}},
+                       {"required", QJsonArray {"notes"}},
+                       {"additionalProperties", false}};
+   QString prompt = "Folders:\n";
+   int count = 0;
+
+   for (const QString &folder : _source->folders ())
+      if (!isExcluded (folder) && count++ < max_folders)
+         prompt += "- " + folder + "\n";
+   prompt += "\nSome of the stacks:\n";
+   count = 0;
+   for (const QString &stack : _source->examples ())
+      if (!isExcluded (stack) && count++ < max_examples)
+         prompt += "- " + stack + "\n";
+
+   _backend->ask (system, prompt, schema, context,
+                  [done] (const QJsonObject &answer, const QString &error) {
+      QString notes = answer.value ("notes").toString ().trimmed ();
+
+      done (notes, !error.isEmpty () || !notes.isEmpty () ? error
+         : tr ("The assistant gave no notes"));
+   });
    }
 
 

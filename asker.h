@@ -106,6 +106,18 @@ public:
 
    //! what the user should know about how much can be found, if anything
    virtual QString warning () { return QString (); }
+
+   //! what the user has written about how the papers are filed, if anything
+   virtual QString guide () { return QString (); }
+
+   /** keep that with the papers; empty for none
+
+      \returns why it cannot be kept, or empty if ok */
+   virtual QString setGuide (const QString &text);
+
+   /** some of the stacks in the repository, by their paths, chosen to show
+       what is in each folder */
+   virtual QStringList examples () { return QStringList (); }
    };
 
 
@@ -158,6 +170,12 @@ public:
    //! the most text sent of what was found, after which it has to answer
    static constexpr int max_found_chars = 150000;
 
+   //! the most sent of what the user has written about the filing
+   static constexpr int max_guide_chars = 8000;
+
+   //! the most stacks named to draft that from
+   static constexpr int max_examples = 600;
+
    //! the most folders named, and questions before this one
    static constexpr int max_folders = 300;
    static constexpr int max_history = 5;
@@ -180,6 +198,16 @@ public:
    /** ask a question, which may follow on from those before. Nothing
        happens if one is being answered */
    void ask (const QString &question);
+
+   /** ask the model to draft some notes about how the papers are filed,
+       from the names of folders and of some of the stacks in them, for the
+       user to correct
+
+      \param context  @p done is not called once this has gone
+      \param done     called with the notes, or with why there are none */
+   void draftGuide (QObject *context,
+                    std::function<void (const QString &guide,
+                                        const QString &error)> done);
 
    //! give up on the question being answered, if any
    void stop ();
