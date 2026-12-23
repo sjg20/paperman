@@ -84,6 +84,9 @@ for what a browser lacks:
        which can never be started, so that code which runs one takes the
        path it has for a program which is not installed. This covers
        text reading, mail, the assistant's command and ``exiftool``
+   * - Reply to Qt's network code until all of it has come
+     - Reads the server's stream of events, which never ends, with the
+       browser's own ``fetch()``: see ``wasm/eventstream.h``
    * - PDF libraries
      - Reads a PDF as the server draws it (``CONFIG_no_pdf``): each page
        comes as a ``.max`` stack of one page, as a ``.max`` stack's pages
@@ -104,6 +107,7 @@ Tried in Chrome, against a server on the same computer:
 - showing the server's folders, stacks, thumbnails, ``.max`` pages and
   PDF pages
 - renaming a stack
+- seeing a change made by another client
 
 Not yet tried: most other changes to stacks, searching, logging in to a
 server with users, and other browsers.

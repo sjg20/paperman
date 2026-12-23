@@ -29,6 +29,10 @@ License: GPL-2
 
 #include <memory>
 
+#ifdef Q_OS_WASM
+#include "wasm/eventstream.h"
+#endif
+
 
 /* Default transfer timeout, for a request which is a plain round-trip,
  * such as asking a server for its status: five seconds is long enough
@@ -1383,6 +1387,36 @@ void RemoteBackend::startEventStream(const QString &repo)
    if (_stats)
       _stats->setEventStream(repo, false);
 
+#ifdef Q_OS_WASM
+   /* Qt passes on a reply only once all of it is here, in a browser, so
+      nothing would ever come of this one */
+   EventStream::Headers headers = {{"X-Client-Id", _clientId.toUtf8()}};
+   if (!_token.isEmpty())
+      headers << qMakePair(QByteArray("Authorization"),
+                           "Bearer " + _token.toUtf8());
+
+   EventStream *stream = new EventStream(url, headers, this);
+
+   QObject::connect(stream, &EventStream::answered, this,
+       [this, repo](int status) {
+          if (_stats)
+             _stats->setEventStream(repo, status == 200);
+       });
+   QObject::connect(stream, &EventStream::received, this,
+       [this, buf, repo](const QByteArray &data) {
+          if (_stats)
+             _stats->recordReceived(data.size());
+          *buf += data;
+          handleEvents(repo, *buf);
+       });
+   QObject::connect(stream, &EventStream::finished, this,
+       [this, stream, repo]() {
+          stream->deleteLater();
+          if (_stats)
+             _stats->setEventStream(repo, false);
+          eventStreamEnded(repo);
+       });
+#else
    QNetworkRequest req(url);
    /* no transfer timeout: the stream stays open indefinitely */
    req.setRawHeader("X-Client-Id", _clientId.toUtf8());
@@ -1416,6 +1450,7 @@ void RemoteBackend::startEventStream(const QString &repo)
           reply->deleteLater();
           eventStreamEnded(repo);
        });
+#endif
 }
 
 

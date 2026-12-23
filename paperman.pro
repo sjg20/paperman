@@ -94,6 +94,11 @@ win32 {
     # nor can a browser run another program: this stands in for one which
     # can never be started
     HEADERS += wasm/noprocess.h
+
+    # and Qt gives a page there nothing of a reply until it ends, so the
+    # server's stream of events is read with the browser's own fetch()
+    SOURCES += wasm/eventstream.cpp
+    HEADERS += wasm/eventstream.h
     WASM_SYSROOT = $$(WASM_SYSROOT)
     isEmpty(WASM_SYSROOT): error("Set WASM_SYSROOT to where libtiff for the browser is installed")
     INCLUDEPATH += $$WASM_SYSROOT/include
