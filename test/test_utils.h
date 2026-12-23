@@ -40,6 +40,7 @@ private slots:
    void testListDirs();
 
    void testScanDir();
+   void testSyncTree();
    void testAdopt();
    void testFindItem();
    void testImageDepth();

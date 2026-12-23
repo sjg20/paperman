@@ -12,6 +12,7 @@
 #include "test_dirmodel.h"
 #include "../userstore.h"
 
+#include <QRegularExpression>
 #include <QScopeGuard>
 #include <QTreeView>
 #include <QStandardPaths>
@@ -51,8 +52,11 @@ QString TestDirmodel::getPaperTree(QString &path)
     QString lines;
     QTextStream inf(&file);
 
+    // leave out the times of the directories, which are different each time
+    inf.readLine();
     while (!inf.atEnd())
         lines.append(inf.readLine() + "|");
+    lines.replace(QRegularExpression(" \\+\\d+ "), " + ");
 
     return lines;
 }

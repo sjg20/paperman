@@ -78,7 +78,15 @@ public:
     int row() const;
     TreeItem *parentItem();
     void dump(int indent = 0) const;
-    void write(QTextStream& stream, int level) const;
+
+    /**
+     * @brief Write the tree below this item, one item to a line
+     * @param level  Depth of this item; use 0 for the root
+     * @param mtimes true to include the mtime() of each directory
+     */
+    void write(QTextStream& stream, int level, bool mtimes = false) const;
+
+    //! Read what write() wrote, with the mtime() of each directory if there
     static bool read(QTextStream& stream, TreeItem *parent, int level);
     void freeChildren();
     static void freeTree(TreeItem *tree);
@@ -91,6 +99,18 @@ public:
      * parent
      */
     void adopt(TreeItem *old_parent);
+
+    //! Take all the children out of this item, which no longer owns them
+    QVector<TreeItem *> takeChildren();
+
+    /**
+     * @brief Get when the directory was last seen to change
+     *
+     * This is its modification time on disk, in ms since 1970, when its
+     * children were listed, or 0 if that is not known
+     */
+    qint64 mtime() const { return m_mtime; }
+    void setMtime(qint64 mtime) { m_mtime = mtime; }
 
     /**
      * @brief Find a node in the tree
@@ -114,6 +134,7 @@ private:
     QVector<QVariant> m_itemData;
     TreeItem *m_parentItem;
     bool m_isDir;  // true if this is a directory
+    qint64 m_mtime = 0;  // see mtime()
 };
 
 /** retrieves a list of sizes from the Qt settings file.
@@ -402,6 +423,19 @@ bool utilDropSupported(QDropEvent *event, const QStringList& allowedTypes);
  *     @dirPath
  */
 TreeItem *utilScanDir(QString dirPath, Operation *op);
+
+/**
+ * @brief Bring a tree from utilScanDir() up to date with what is on disk
+ * @param dirPath  Path of the directory, without trailing "/"
+ * @param item     Item for the directory; everything below it is updated
+ * @return true if anything in the tree has changed
+ *
+ * Adding, renaming or removing something in a directory changes its
+ * modification time. This looks at that time for each directory in the tree and
+ * lists only those where it is not the same as when they were last listed, so
+ * it is much quicker than utilScanDir()
+ */
+bool utilSyncTree(const QString& dirPath, TreeItem *item);
 
 /**
  * @brief List the subdirectories that utilScanDir() would find in a directory
