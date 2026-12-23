@@ -1,7 +1,12 @@
 #include <QtTest/QtTest>
 #include <QJsonArray>
+#include <QSignalSpy>
+#include <QTemporaryDir>
 
-#include "../asker.h"
+#include "../filemax.h"
+#include "../localasksource.h"
+#include "../ocrpage.h"
+#include "../repoindex.h"
 #include "test_asker.h"
 
 
@@ -341,4 +346,97 @@ void TestAsker::testStop()
    t.asker->disconnect(SIGNAL(step(QString)));
    t.asker->ask("Three?");
    QCOMPARE(t.answers, 1);
+}
+
+
+void TestAsker::testLocalSource()
+{
+   QTemporaryDir tmp;
+   QVERIFY(tmp.isValid());
+   QString root = tmp.path() + "/papers";
+   QVERIFY(QDir().mkpath(root + "/home/old") && QDir().mkpath(root + "/.x"));
+   QStringList files {"home/Boiler Service.max", "home/old/notes.max",
+                      ".x/boiler gone.max"};
+
+   for (const QString &file : files)
+      QVERIFY(QFile::copy(testSrc + "/testfile.max", root + "/" + file));
+
+   // the first has words on its second page
+   {
+      Filemax max(root + "/home/", "Boiler Service.max", nullptr);
+      OcrPage ocr;
+
+      QVERIFY(!max.load());
+      ocr.size = QSize(2000, 3000);
+      ocr.words << OcrWord {QRect(100, 100, 400, 60), "carburettor", 90, 0,
+                            0};
+      QVERIFY(!max.putPageOcr(1, ocr));
+      QVERIFY(!max.flush());
+   }
+
+   LocalAskSource source(root, [files] { return files; },
+                         tmp.path() + "/ask.db");
+   int engine_calls = 0;
+
+   source.setEngine([&engine_calls](QImage &, OcrPage &page) {
+      page.words << OcrWord {QRect(0, 0, 10, 10), "fresh", 90, 0, 0};
+      engine_calls++;
+      return QString();
+   });
+   if (!source.warning().isEmpty())
+      {
+      QSignalSpy synced(source.index(), &RepoIndex::synced);
+
+      QVERIFY(synced.count() || synced.wait());
+      }
+   QCOMPARE(source.warning(), QString());
+   QCOMPARE(source.folders(), QStringList({"home", "home/old"}));
+
+   QList<AskSource::Hit> hits;
+   auto found = [&hits](const QList<AskSource::Hit> &got, int,
+                        const QString &error) {
+      QVERIFY2(error.isEmpty(), qPrintable(error));
+      hits = got;
+   };
+   QObject context;
+
+   // every word is wanted, in the name or its folders; the trash is not
+   source.findNames("home boiler", "", 10, &context, found);
+   QCOMPARE(hits.size(), 1);
+   QCOMPARE(hits[0].stack, files[0]);
+   QVERIFY(hits[0].about.contains("dated"));
+   source.findNames("boiler", "home/old", 10, &context, found);
+   QCOMPARE(hits.size(), 0);
+
+   source.findText("carburettor", "", 10, &context, found);
+   QCOMPARE(hits.size(), 1);
+   QCOMPARE(hits[0].stack, files[0]);
+   QCOMPARE(hits[0].page, 1);
+   QCOMPARE(hits[0].about, QString("carburettor"));
+
+   // a page with words is not read again, and one with none is
+   QHash<int, QString> text;
+   int pagecount = -1;
+   auto read = [&](const QHash<int, QString> &got, int count,
+                   const QString &error) {
+      QVERIFY2(error.isEmpty(), qPrintable(error));
+      text = got;
+      pagecount = count;
+   };
+
+   source.readPages(files[0], {0, 1, 999}, &context, read);
+   QTRY_VERIFY(pagecount >= 0);
+   QVERIFY(pagecount > 1);
+   QCOMPARE(text.size(), 2);
+   QCOMPARE(text[0], QString("fresh"));
+   QCOMPARE(text[1], QString("carburettor"));
+   QCOMPARE(engine_calls, 1);
+
+   // the stack itself is left as it was
+   Filemax max(root + "/home/", "Boiler Service.max", nullptr);
+   OcrPage ocr;
+
+   QVERIFY(!max.load());
+   QVERIFY(!max.getPageOcr(0, ocr));
+   QVERIFY(ocr.isEmpty());
 }

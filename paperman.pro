@@ -212,7 +212,9 @@ HEADERS += desktopwidget.h \
     filejpeg.h \
     qlistwidgetitemiterator.h \
     searchindex.h \
+    repoindex.h \
     asker.h \
+    localasksource.h \
     backend.h \
     blockwatch.h \
     clientconf.h \
@@ -307,7 +309,9 @@ SOURCES += desktopwidget.cpp \
     filejpeg.cpp \
     qlistwidgetitemiterator.cpp \
     searchindex.cpp \
+    repoindex.cpp \
     asker.cpp \
+    localasksource.cpp \
     backend.cpp \
     blockwatch.cpp \
     clientconf.cpp \
@@ -426,7 +430,6 @@ test {
       serverlog.cpp \
       tokenstore.cpp \
       reporeader.cpp \
-      repoindex.cpp \
       userstore.cpp
 
    HEADERS += test/suite.h \
@@ -483,7 +486,6 @@ test {
       serverlog.h \
       tokenstore.h \
       reporeader.h \
-      repoindex.h \
       userstore.h
 
     QMAKE_CXXFLAGS += -DENABLE_TEST
