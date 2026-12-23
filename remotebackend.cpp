@@ -1376,6 +1376,13 @@ void RemoteBackend::startEventStream(const QString &repo)
 {
    QUrl url(_baseUrl);
    url.setPath("/v1/repos/" + repo + "/events");
+   auto buf = std::make_shared<QByteArray>();
+
+   /* the stream is wanted from now on, and connected once the server
+      answers it */
+   if (_stats)
+      _stats->setEventStream(repo, false);
+
    QNetworkRequest req(url);
    /* no transfer timeout: the stream stays open indefinitely */
    req.setRawHeader("X-Client-Id", _clientId.toUtf8());
@@ -1383,16 +1390,12 @@ void RemoteBackend::startEventStream(const QString &repo)
       req.setRawHeader("Authorization", "Bearer " + _token.toUtf8());
 
    QNetworkReply *reply = _nam->get(req);
-   auto buf = std::make_shared<QByteArray>();
 
    logRequest(reply, "GET", url.path());
 
-   /* the stream is wanted from now on, and connected once the server
-      answers it */
    if (_stats) {
       BackendStats *stats = _stats;
 
-      stats->setEventStream(repo, false);
       QObject::connect(reply, &QNetworkReply::metaDataChanged, reply,
           [stats, reply, repo]() {
              int status = reply->attribute(
@@ -1406,53 +1409,65 @@ void RemoteBackend::startEventStream(const QString &repo)
    QObject::connect(reply, &QNetworkReply::readyRead, this,
        [this, reply, buf, repo]() {
           *buf += readReply(reply);
-          int pos;
-          while ((pos = buf->indexOf("\n\n")) >= 0) {
-             QByteArray frame = buf->left(pos);
-             buf->remove(0, pos + 2);
-             int d = frame.indexOf("data: ");
-             if (d < 0)
-                continue;      // comment / keep-alive frame
-             QJsonDocument doc = QJsonDocument::fromJson(frame.mid(d + 6));
-             if (!doc.isObject())
-                continue;
-             QJsonObject o = doc.object();
-
-             /* the server has recorded a change by now, ours or not,
-                which is all that one who shows its record needs */
-             if (!frame.startsWith("event: layoutChanged"))
-                emit recordGrown(o.value("repo").toString(repo));
-             if (o.value("origin").toString() == _clientId)
-                continue;      // our own change, already applied
-             if (frame.startsWith("event: layoutChanged")) {
-                Positions moved;
-
-                for (const QJsonValue &v : o.value("stacks").toArray()) {
-                   QJsonObject s = v.toObject();
-
-                   moved[s.value("name").toString()]
-                      = QPoint(s.value("x").toInt(), s.value("y").toInt());
-                }
-                emit layoutChanged(o.value("repo").toString(repo),
-                                   o.value("dir").toString(), moved);
-                continue;
-             }
-             emit stackEvent(o.value("repo").toString(repo),
-                             o.value("op").toString(),
-                             o.value("path").toString(),
-                             o.value("name").toString());
-          }
+          handleEvents(repo, *buf);
        });
    QObject::connect(reply, &QNetworkReply::finished, this,
        [this, reply, repo]() {
           reply->deleteLater();
-          /* reconnect unless the subscription was dropped */
-          if (_eventRepos.contains(repo))
-             QTimer::singleShot(3000, this, [this, repo]() {
-                if (_eventRepos.contains(repo))
-                   startEventStream(repo);
-             });
+          eventStreamEnded(repo);
        });
+}
+
+
+void RemoteBackend::handleEvents(const QString &repo, QByteArray &buf)
+{
+   int pos;
+   while ((pos = buf.indexOf("\n\n")) >= 0) {
+      QByteArray frame = buf.left(pos);
+      buf.remove(0, pos + 2);
+      int d = frame.indexOf("data: ");
+      if (d < 0)
+         continue;      // comment / keep-alive frame
+      QJsonDocument doc = QJsonDocument::fromJson(frame.mid(d + 6));
+      if (!doc.isObject())
+         continue;
+      QJsonObject o = doc.object();
+
+      /* the server has recorded a change by now, ours or not,
+         which is all that one who shows its record needs */
+      if (!frame.startsWith("event: layoutChanged"))
+         emit recordGrown(o.value("repo").toString(repo));
+      if (o.value("origin").toString() == _clientId)
+         continue;      // our own change, already applied
+      if (frame.startsWith("event: layoutChanged")) {
+         Positions moved;
+
+         for (const QJsonValue &v : o.value("stacks").toArray()) {
+            QJsonObject s = v.toObject();
+
+            moved[s.value("name").toString()]
+               = QPoint(s.value("x").toInt(), s.value("y").toInt());
+         }
+         emit layoutChanged(o.value("repo").toString(repo),
+                            o.value("dir").toString(), moved);
+         continue;
+      }
+      emit stackEvent(o.value("repo").toString(repo),
+                      o.value("op").toString(),
+                      o.value("path").toString(),
+                      o.value("name").toString());
+   }
+}
+
+
+void RemoteBackend::eventStreamEnded(const QString &repo)
+{
+   /* reconnect unless the subscription was dropped */
+   if (_eventRepos.contains(repo))
+      QTimer::singleShot(3000, this, [this, repo]() {
+         if (_eventRepos.contains(repo))
+            startEventStream(repo);
+      });
 }
 
 
