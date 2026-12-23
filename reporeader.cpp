@@ -417,6 +417,7 @@ bool RepoReader::writeWords(const Result &result, bool *changed,
     QString path = fi.absoluteFilePath();
     QString tmpName = "." + fi.fileName() + ".reading";
     QString tmp = dir + tmpName;
+    QDateTime modified = fi.lastModified();
 
     *changed = false;
     QFile::remove(tmp);
@@ -458,6 +459,19 @@ bool RepoReader::writeWords(const Result &result, bool *changed,
         *error = err->errstr;
         QFile::remove(tmp);
         return false;
+    }
+
+    /* the papers are the same as before, so the stack keeps its date,
+       which says when it was scanned or last worked on. Its size tells
+       anything which has a copy of its words that it has changed */
+    {
+        QFile file(tmp);
+
+        if (!file.open(QIODevice::ReadWrite)
+            || !file.setFileTime(modified,
+                                 QFileDevice::FileModificationTime))
+            qWarning() << "RepoReader: cannot keep the date of" << path
+                       << ":" << file.errorString();
     }
 
     // the last moment to notice a change made while the copy was written

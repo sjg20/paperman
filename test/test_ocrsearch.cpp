@@ -2014,6 +2014,15 @@ void TestOcrSearch::testRepoReaderReads()
 #endif
    QFile::Permissions perms = QFile::permissions(repo + "/a.max");
 
+   // one which was scanned long ago
+   const QDateTime scanned(QDate(2009, 5, 17), QTime(10, 20, 30));
+   {
+      QFile file(repo + "/a.max");
+
+      QVERIFY(file.open(QIODevice::ReadWrite));
+      QVERIFY(file.setFileTime(scanned, QFileDevice::FileModificationTime));
+   }
+
    CountingEngine counting;
    RepoReader reader(repo, tmp.path() + "/read.db", 2);
    reader.setEngine(counting.engine());
@@ -2040,11 +2049,12 @@ void TestOcrSearch::testRepoReaderReads()
    QCOMPARE(wordsOf(repo + "/sub/.hidden.max"),
             QStringList(QVector<QString>(pages, "-").toList()));
 
-   // nothing is left behind, and the stack keeps its permissions
+   // nothing is left behind, and the stack keeps its permissions and date
    QDirIterator it(repo, QStringList() << "*.reading",
                    QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
    QVERIFY2(!it.hasNext(), qPrintable(it.hasNext() ? it.next() : ""));
    QCOMPARE(QFile::permissions(repo + "/a.max"), perms);
+   QCOMPARE(QFileInfo(repo + "/a.max").lastModified(), scanned);
 
    RepoReader::Status status = reader.status();
    QCOMPARE(status.stacks, 2);
