@@ -73,6 +73,7 @@
 #include "clientconf.h"
 #include "splitdialog.h"
 #include "test_assistant.h"
+#include "../askwindow.h"
 #include "test_desktopui.h"
 #include "test_fakescan.h"
 #include "fakescan/fakescan.h"
@@ -4840,6 +4841,68 @@ void TestDesktopUi::testNamesDialog()
 /* The assistant suggests a folder for each stack selected, from those
    there are; the suggestions are checked in a window, and the stacks then
    moved as one step, which the record of activity gives to the assistant */
+void TestDesktopUi::testAskAboutPapers()
+{
+   QModelIndex repo_ind;
+   Desktopmodel *model;
+   Mainwindow me;
+
+   setupShown(&me, model, repo_ind);
+
+   Desktopwidget *desktop = me.getDesktop();
+   const QString name = repo_ind.model()->index(0, 0, repo_ind)
+                           .data(Desktopmodel::Role_filename).toString();
+
+   QSettings().remove("assistant");
+
+   // it is off at first, which is said rather than left to be guessed
+   QVERIFY(!desktop->askAboutPapers());
+   bool said = false;
+   QTimer::singleShot(0, this, [&said] {
+      QWidget *box = QApplication::activeModalWidget();
+
+      said = box && box->objectName() == "askOff";
+      if (box)
+         box->close();
+   });
+   me.actionAsk->trigger();
+   QVERIFY(said);
+   QVERIFY(!desktop->findChild<AskWindow *>());
+
+   Assistant::setEnabled(true);
+   Asker::setExcludedSetting({"private"});
+   me.actionAsk->trigger();
+
+   AskWindow *window = desktop->findChild<AskWindow *>();
+
+   QVERIFY(window);
+   QVERIFY(window->isVisible());
+
+   // the papers it can find are those in the repository
+   QList<AskSource::Hit> hits;
+   window->asker()->source()->findNames(QFileInfo(name).completeBaseName(),
+      "", 10, this, [&hits](const QList<AskSource::Hit> &got, int,
+                            const QString &) { hits = got; });
+   QVERIFY(!hits.isEmpty());
+
+   bool listed = false;
+   for (const AskSource::Hit &hit : hits)
+      listed |= hit.stack == name;
+   QVERIFY2(listed, qPrintable(name));
+
+   // a link goes to the stack
+   emit window->openPage(name, 0);
+   QTRY_COMPARE(desktop->getView()->currentIndex()
+                   .data(Desktopmodel::Role_filename).toString(), name);
+
+   // asking again brings the same window back
+   window->close();
+   QCOMPARE(desktop->askAboutPapers(), window);
+   QVERIFY(window->isVisible());
+   QSettings().remove("assistant");
+}
+
+
 void TestDesktopUi::testSuggestFolder()
 {
    QModelIndex repo_ind;

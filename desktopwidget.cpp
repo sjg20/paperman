@@ -81,7 +81,9 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include "foldersel.h"
 #include "op.h"
 #include "assistant.h"
+#include "askwindow.h"
 #include "foldersdialog.h"
+#include "localasksource.h"
 #include "namesdialog.h"
 #include "backgroundwork.h"
 #include "splitdialog.h"
@@ -2672,6 +2674,56 @@ bool Desktopwidget::showStack (const QString &pathname, int page)
       selectDir (_dir_proxy->mapFromSource (src_ind), true);
    return true;
    }
+
+AskWindow *Desktopwidget::askAboutPapers (void)
+   {
+   QModelIndex root_ind = getRootIndex ();
+   QString root = _model->data (root_ind, Dirmodel::FilePathRole).toString ();
+
+   if (!Assistant::enabled () || !root_ind.isValid ())
+      return nullptr;
+   if (Dirmodel::isServerPath (root))
+      {
+      emit newContents (tr ("Asking about papers on a server is not "
+                            "possible yet"));
+      return nullptr;
+      }
+
+   // each repository has its own window, as its questions are its own
+   if (_ask && _ask_root != root)
+      delete _ask;
+   if (!_ask)
+      {
+      QPersistentModelIndex persist (root_ind);
+      auto files = [this, persist, root] () {
+         Operation op (tr ("Looking for files"), 0, this);
+
+         return persist.isValid ()
+            ? _model->findFiles (QString (), root, persist, &op)
+            : QStringList ();
+      };
+      auto source = std::make_unique<LocalAskSource> (root, files,
+            LocalAskSource::indexPathFor (root));
+      auto backend = std::make_unique<ClaudeCommandBackend> (
+            Assistant::command (), Assistant::model ());
+
+      _ask = new AskWindow (new Asker (std::move (backend),
+                                       std::move (source)),
+                            QFileInfo (root).fileName (), this);
+      _ask_root = root;
+      connect (_ask.data (), &AskWindow::openPage, this,
+               [this, root] (const QString &stack, int page) {
+         if (!showStack (root + "/" + stack, page))
+            emit newContents (tr ("%1 is not there any more").arg (stack));
+      });
+      }
+
+   // this may have changed since the window was made
+   _ask->asker ()->setExcluded (Asker::excludedSetting ());
+   _ask->present ();
+   return _ask;
+   }
+
 
 QString Desktopwidget::putBack (const QList<PutBack> &moves)
    {

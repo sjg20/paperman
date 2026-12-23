@@ -506,7 +506,7 @@ file to attach, or with Gmail in your web browser, pasting the file in</string>
        <item>
         <widget class="QLabel" name="assistantNote">
          <property name="text">
-          <string>When you ask for a name, Paperman sends the text of the stack's first pages to the AI model, through the command below. When you ask to split a stack into documents, it sends the start of the text of every page. Either way it also sends the names of other stacks in the folder. When you ask for a folder, it sends the text of the stack's first pages, the stack's name and the names of the folders it could go in. The model is not on this computer. Nothing is sent unless you ask.</string>
+          <string>When you ask for a name, Paperman sends the text of the stack's first pages to the AI model, through the command below. When you ask to split a stack into documents, it sends the start of the text of every page. Either way it also sends the names of other stacks in the folder. When you ask for a folder, it sends the text of the stack's first pages, the stack's name and the names of the folders it could go in. When you ask a question about your papers, it sends the question, the names of folders and of stacks which may help, and the text of pages in them, from anywhere in the repository except the folders below. The model is not on this computer. Nothing is sent unless you ask.</string>
          </property>
          <property name="wordWrap">
           <bool>true</bool>
@@ -534,6 +534,32 @@ file to attach, or with Gmail in your web browser, pasting the file in</string>
          </item>
          <item row="1" column="1">
           <widget class="QLineEdit" name="assistantModel"/>
+         </item>
+         <item row="2" column="0">
+          <widget class="QLabel" name="assistantExcludedLabel">
+           <property name="text">
+            <string>Never look in</string>
+           </property>
+          </widget>
+         </item>
+         <item row="2" column="1">
+          <widget class="QPlainTextEdit" name="assistantExcluded">
+           <property name="toolTip">
+            <string>Folders which questions about your papers leave out, with everything in them: one on each line, as its path below the top of the repository</string>
+           </property>
+           <property name="placeholderText">
+            <string>One folder on each line, such as medical or money/tax</string>
+           </property>
+           <property name="tabChangesFocus">
+            <bool>true</bool>
+           </property>
+           <property name="maximumSize">
+            <size>
+             <width>16777215</width>
+             <height>90</height>
+            </size>
+           </property>
+          </widget>
          </item>
         </layout>
        </item>

@@ -374,7 +374,10 @@ public slots:
    void updatePscan (void);
 
    /** open the options dialogue */
-   void options (void);
+   /** show the options
+
+      \param assistant  start at the tab about the assistant */
+   void options (bool assistant = false);
 
    /** allow the user to select a scanner to use */
    void selectScanner (void);

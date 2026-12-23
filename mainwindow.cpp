@@ -37,6 +37,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include <QLocale>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QPushButton>
 #include <QScreen>
 #include <QSettings>
 #include <QStandardPaths>
@@ -88,6 +89,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include "pagewidget.h"
 #include "qscanner.h"
 #include "crashdialog.h"
+#include "assistant.h"
 #include "updatecheck.h"
 #include "utils.h"
 #include "xmlconfig.h"
@@ -110,6 +112,9 @@ Mainwindow::Mainwindow(QWidget* parent, const char* name, Qt::WindowFlags fl)
 #ifdef Q_OS_WASM
    // a browser has no folders of its own to keep papers in
    actionAddRepository->setVisible (false);
+
+   // nor can it run the assistant's command
+   actionAsk->setVisible (false);
 #endif
    utilSetIcons(this);
 
@@ -857,6 +862,28 @@ void Mainwindow::scanPanelShown(bool shown)
 void Mainwindow::on_actionSearch_triggered(bool)
 {
    getDesktop()->activateSearch();
+}
+
+void Mainwindow::on_actionAsk_triggered(bool)
+{
+   if (Assistant::enabled()) {
+      getDesktop()->askAboutPapers();
+      return;
+   }
+
+   // it is off at first, so say so rather than have no sign of it
+   QMessageBox box(QMessageBox::Information, tr("Paperman"),
+                   tr("Asking about your papers uses an AI model, which is "
+                      "off. It can be turned on in the options, under "
+                      "Assistant, which say what is sent."),
+                   QMessageBox::Cancel, this);
+   QPushButton *open = box.addButton(tr("Options..."),
+                                     QMessageBox::AcceptRole);
+
+   box.setObjectName("askOff");
+   box.exec();
+   if (box.clickedButton() == open)
+      _main->options(true);
 }
 
 QString Mainwindow::defaultRepository (void)

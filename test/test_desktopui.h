@@ -257,6 +257,10 @@ private slots:
    //! Folders are suggested for stacks, checked, and the stacks moved
    void testSuggestFolder();
 
+   //! questions about the papers have a window, once turned on, whose
+   //! links go to the page
+   void testAskAboutPapers();
+
    void testSuggestNames();
 
    //! Names which come after the user has moved on do not get in the way

@@ -130,6 +130,7 @@
     <addaction name="actionUndo"/>
     <addaction name="actionRedo"/>
     <addaction name="actionSearch"/>
+    <addaction name="actionAsk"/>
     <addaction name="actionGotoFolder"/>
     <addaction name="separator"/>
     <addaction name="actionSelectall"/>
@@ -208,6 +209,17 @@
    </property>
    <property name="toolTip">
     <string>Search for stacks by name</string>
+   </property>
+  </action>
+  <action name="actionAsk">
+   <property name="text">
+    <string>Ask about papers...</string>
+   </property>
+   <property name="toolTip">
+    <string>Ask an AI model a question about the papers in this repository</string>
+   </property>
+   <property name="shortcut">
+    <string>Ctrl+K</string>
    </property>
   </action>
   <action name="actionSelectall">

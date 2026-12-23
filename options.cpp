@@ -31,6 +31,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include "ocrreader.h"
 #include "options.h"
 #include "stackname.h"
+#include "asker.h"
 #include "assistant.h"
 #include "crashdialog.h"
 #include "scanformat.h"
@@ -172,6 +173,7 @@ void Options::init()
    assistantEnable->setChecked (Assistant::enabled ());
    assistantCommand->setText (Assistant::command ());
    assistantModel->setText (Assistant::model ());
+   assistantExcluded->setPlainText (Asker::excludedSetting ().join ('\n'));
 
    connect (help, &QPushButton::clicked, this,
             [this] { Help::show (helpTopic ()); });
@@ -200,6 +202,11 @@ Help::Topic Options::helpTopic() const
                : Help::OptionsScan;
 
    return Help::topic (id);
+}
+
+void Options::showAssistant ()
+{
+   tabWidget->setCurrentWidget (assistantTab);
 }
 
 void Options::ok_clicked()
@@ -237,6 +244,8 @@ void Options::ok_clicked()
    Assistant::setEnabled (assistantEnable->isChecked ());
    Assistant::setCommand (assistantCommand->text ());
    Assistant::setModel (assistantModel->text ());
+   Asker::setExcludedSetting (assistantExcluded->toPlainText ()
+                                 .split ('\n', Qt::SkipEmptyParts));
 
    close ();
 }
