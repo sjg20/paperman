@@ -1,8 +1,12 @@
 #include <QtTest/QtTest>
 #include <QJsonArray>
+#include <QLineEdit>
+#include <QPushButton>
 #include <QSignalSpy>
 #include <QTemporaryDir>
+#include <QTextBrowser>
 
+#include "../askwindow.h"
 #include "../filemax.h"
 #include "../localasksource.h"
 #include "../ocrpage.h"
@@ -439,4 +443,71 @@ void TestAsker::testLocalSource()
    QVERIFY(!max.load());
    QVERIFY(!max.getPageOcr(0, ocr));
    QVERIFY(ocr.isEmpty());
+}
+
+
+void TestAsker::testWindow()
+{
+   const QString stack = "home/boiler service.max";
+   Setup s({find("boiler", ""), read(stack, {2}),
+            say("It cost <$200>\nin all", stack, 2, "total $180"),
+            find("boiler", "")});
+   AskWindow window(s.asker, "papers");
+   QSignalSpy open(&window, &AskWindow::openPage);
+   auto *log = window.findChild<QTextBrowser *>("askLog");
+   auto *question = window.findChild<QLineEdit *>("askQuestion");
+   auto *button = window.findChild<QPushButton *>("askButton");
+
+   QVERIFY(log && question && button);
+   question->setText("What did the <boiler> cost?");
+   button->click();
+
+   // what was done is listed only when asked for
+   QVERIFY(!window.transcript().contains("Read 1 page"));
+   emit log->anchorClicked(QUrl("steps:0"));
+
+   // the question, the answer, where it is from and what was done, in order
+   QString text = window.transcript();
+   int at = 0;
+
+   for (const QString &part : {QString("What did the <boiler> cost?"),
+                               QString("It cost <$200>"), QString("in all"),
+                               stack + ", page 2: \"total $180\"",
+                               QString("'boiler': 1 found"),
+                               QString("Read 1 page of ") + stack})
+      {
+      int found = text.indexOf(part, at);
+
+      QVERIFY2(found >= 0, qPrintable(part + " not in: " + text));
+      at = found;
+      }
+   QVERIFY(question->text().isEmpty());
+   emit log->anchorClicked(QUrl("steps:0"));
+   QVERIFY(!window.transcript().contains("Read 1 page"));
+
+   // its page opens from the link
+   emit log->anchorClicked(QUrl("page:0"));
+   QCOMPARE(open.count(), 1);
+   QCOMPARE(open[0][0].toString(), stack);
+   QCOMPARE(open[0][1].toInt(), 1);
+   emit log->anchorClicked(QUrl("page:7"));
+   emit log->anchorClicked(QUrl("steps:7"));
+   emit log->anchorClicked(QUrl("https://example.com/0"));
+   QCOMPARE(open.count(), 1);
+
+   // the user is told of what is left out, though the model is not
+   QVERIFY(!window.transcript().contains("Not looked in"));
+   s.backend->_replies.prepend(say("There is none"));
+   s.asker->setExcluded({"medical"});
+   window.ask("Any blood tests?");
+   QVERIFY(window.transcript().contains("Not looked in: medical"));
+   QVERIFY(!s.prompts.last().contains("medical"));
+
+   // the button gives up on a question being answered
+   s.backend->_later = true;
+   window.ask("And this?");
+   QCOMPARE(button->text(), QString("Stop"));
+   button->click();
+   QCOMPARE(button->text(), QString("Ask"));
+   QVERIFY(window.transcript().contains("Stopped"));
 }

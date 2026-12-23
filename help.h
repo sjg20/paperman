@@ -67,6 +67,7 @@ namespace Help
       Names,            //!< suggested names
       Folders,          //!< suggested folders
       Split,            //!< splitting a pile into documents
+      Ask,              //!< asking a question about the papers
       Background,       //!< work which takes a while
       Activity,         //!< what has been done
       Crash,            //!< when Paperman crashes

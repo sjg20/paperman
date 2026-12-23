@@ -77,6 +77,55 @@ the bar says that some stacks may be missing.
 
 :doc:`text-search` describes how all of this works underneath.
 
+Asking about your papers
+------------------------
+
+**Edit > Ask about papers** (Ctrl+K) answers a question about the papers in
+the repository, or finds papers from a description of them, with an AI
+model. It is part of the assistant, which is off at first: tick **Use an AI
+assistant to help with filing** in the **Assistant** tab of the options.
+
+Type a question, such as *when was the boiler last serviced, and what did
+it cost?* The answer comes with the pages it is taken from. Click one to
+open that stack at that page. A question can follow on from the one before,
+such as *and the time before that?*
+
+An answer takes several steps, which the window shows as they are done:
+
+- Paperman asks the model what to look for, looks for it, and tells the
+  model what it found.
+- The model asks for the text of pages which look likely, and Paperman
+  reads them.
+- This goes on until the model can answer, or has been asked six times.
+  **Stop** gives up.
+
+The model can only ask for a search, or for the pages of a stack which one
+has found. It cannot change anything, or see anything else on the computer.
+
+.. note::
+
+   What is sent to the model is your question and those before it in the
+   window, the names of folders, the names of stacks which the searches
+   find, and the text of the pages read. These can be from anywhere in the
+   repository. To keep some of it out, list the folders under **Never look
+   in** in the **Assistant** tab of the options: nothing in them is
+   searched, read or named, and each answer says which were left out. **What was looked for and read**, below each
+   answer, lists what the model was told of.
+
+Answers are only as good as what can be found, and the model can make
+mistakes, particularly when adding up. Check an answer against the pages it
+gives, above all where something depends on it.
+
+- Pages whose text has been read are found by what they say. Others are
+  found only by the name of the stack and the folders it is in, though a
+  page is then read, if ``tesseract`` is installed, when the model asks for
+  it.
+- The first time, Paperman goes through the text of the whole repository to
+  make an index, which can take an hour or more for a large one. Questions
+  can be asked meanwhile, and the window says how far it has got. The index
+  is kept on the computer, not in the repository.
+- Papers on a server cannot be asked about yet.
+
 Reading the text of pages
 -------------------------
 
