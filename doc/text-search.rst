@@ -449,7 +449,23 @@ The search
 - The second condition keeps results to a directory and what is below
   it.
 - A result is a page. The callers below keep the best page of each
-  stack and drop the rest.
+  stack and drop the rest, except for a question about the papers.
+- The search can be limited to files of certain dates, with a further
+  condition which looks them up in ``files``.
+
+Making the best of it
+~~~~~~~~~~~~~~~~~~~~~
+
+A person who finds nothing tries other words, but the assistant has only so
+many tries, so **Ask about papers** uses ``RepoIndex::searchPages()``, which
+goes on when no page has all the words:
+
+#. A word which is on no page at all may have been misread.
+   ``likeWords()`` looks in the index's own list of words for those which
+   start with the same two letters and are one letter different, or two for
+   a word of eight letters or more, and these are looked for in its place.
+#. Failing that, it finds pages with any of the words, those with the most
+   and the rarest first, and says that this is what they are.
 
 Who searches, and when the index is brought up to date
 ------------------------------------------------------

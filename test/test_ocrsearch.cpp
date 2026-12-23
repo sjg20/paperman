@@ -1727,6 +1727,81 @@ static QStringList hitsOf(RepoIndex &index, const QString &text,
 }
 
 
+void TestOcrSearch::testSearchPages()
+{
+   QTemporaryDir tmp, local;
+   QString repo = tmp.path() + "/";
+   QStringList names {"old.max", "new.max", "other.max"};
+
+   for (const QString &name : names)
+      QVERIFY(QFile::copy(testSrc + "/testfile.max", repo + name));
+   say(repo, "old.max", "invoice for apples");
+   say(repo, "new.max", "invoice for galvanised buckets");
+   say(repo, "other.max", "apples and pears");
+   {
+      QFile old(repo + "old.max");
+
+      QVERIFY(old.open(QIODevice::ReadWrite));
+      QVERIFY(old.setFileTime(QDateTime(QDate(2009, 5, 17), QTime(23, 30)),
+                              QFileDevice::FileModificationTime));
+   }
+
+   RepoIndex index(tmp.path(), local.path() + "/index.db");
+   QSignalSpy synced(&index, &RepoIndex::synced);
+   index.setRescanInterval(0);
+   QVERIFY(index.start());
+   QVERIFY(synced.wait(10000));
+
+   RepoIndex::Query query;
+   RepoIndex::Found found;
+   auto look = [&](const QStringList &words) {
+      QStringList stacks;
+
+      query.words = words;
+      found = index.searchPages(query);
+      for (const RepoIndex::Found::Stack &stack : found.stacks)
+         stacks << stack.path;
+      stacks.sort();
+      return stacks;
+   };
+
+   // every word on a page
+   QCOMPARE(look({"invoice", "apples"}), QStringList("old.max"));
+   QVERIFY(!found.some && !found.more && found.error.isEmpty());
+   QCOMPARE(look({"invoice"}), QStringList({"new.max", "old.max"}));
+
+   // the last day counts in full
+   query.to = QDate(2009, 5, 17);
+   QCOMPARE(look({"invoice"}), QStringList("old.max"));
+   query.from = QDate(2009, 5, 18);
+   query.to = QDate();
+   QCOMPARE(look({"invoice"}), QStringList("new.max"));
+   query.from = QDate();
+
+   // or some of them, if no page has them all
+   QCOMPARE(look({"pears", "buckets"}), QStringList({"new.max", "other.max"}));
+   QVERIFY(found.some);
+
+   // a long word can be two letters out, and a short one only one
+   QCOMPARE(look({"ga1vamzcd"}), QStringList());
+   QCOMPARE(look({"galvamsed"}), QStringList("new.max"));
+   QCOMPARE(found.likes.size(), 1);
+   QVERIFY(!found.some);
+   QCOMPARE(look({"appies"}), QStringList({"old.max", "other.max"}));
+   QCOMPARE(look({"pearz"}), QStringList("other.max"));
+
+   // nothing typed is taken for the index's own way of asking
+   QCOMPARE(look({"\"", "OR", "NOT*"}), QStringList());
+   QVERIFY2(found.error.isEmpty(), qPrintable(found.error));
+   QCOMPARE(look({"", " "}), QStringList());
+
+   // only so many are given, and it says that there are more
+   query.maxHits = 1;
+   QCOMPARE(look({"invoice"}).size(), 1);
+   QVERIFY(found.more);
+}
+
+
 void TestOcrSearch::testRepoIndex()
 {
    QTemporaryDir tmp, local;
