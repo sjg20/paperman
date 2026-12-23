@@ -1443,6 +1443,15 @@ void TreeItem::adopt(TreeItem *old_parent)
         m_childItems.append(old_parent->m_childItems.takeFirst());
 }
 
+QVector<TreeItem *> TreeItem::takeChildren()
+{
+   QVector<TreeItem *> children;
+
+   children.swap(m_childItems);
+
+   return children;
+}
+
 const TreeItem *TreeItem::findItem(QString path) const
 {
     const TreeItem *parent = this;
@@ -1489,19 +1498,21 @@ void TreeItem::dump(int indent) const {
    }
 }
 
-void TreeItem::write(QTextStream& stream, int level) const
+void TreeItem::write(QTextStream& stream, int level, bool mtimes) const
 {
    if (level) {
       for (int i = 0; i < level; i++)
          stream << QString(" ");
-      if (isDir())
+      if (isDir() && mtimes)
+         stream << QString("+%1 ").arg(m_mtime);
+      else if (isDir())
          stream << QString("+ ");
       else
          stream << QString("- ");
       stream << dirName() << '\n';
    }
    foreach (TreeItem *item, m_childItems)
-      item->write(stream, level + 1);
+      item->write(stream, level + 1, mtimes);
 }
 
 bool TreeItem::read(QTextStream& stream, TreeItem *parent, int cur_level)
@@ -1524,7 +1535,16 @@ bool TreeItem::read(QTextStream& stream, TreeItem *parent, int cur_level)
       }
 
       QString type, fname;
-      if (line.mid(level + 1, 1) == " ") {
+      qint64 mtime = 0;
+      bool has_mtime = false;
+      int space = line.indexOf(' ', level);
+
+      if (line.mid(level, 1) == "+" && space > level + 1)
+         mtime = line.mid(level + 1, space - level - 1).toLongLong(&has_mtime);
+      if (has_mtime) {
+         type = "+";
+         fname = line.mid(space + 1);
+      } else if (line.mid(level + 1, 1) == " ") {
          type = line.mid(level, 1);
          fname = line.mid(level + 2);
       } else {
@@ -1534,6 +1554,7 @@ bool TreeItem::read(QTextStream& stream, TreeItem *parent, int cur_level)
       TreeItem *child = new TreeItem({fname}, nullptr);
       if (type == "+")
          child->setDir(true);
+      child->setMtime(mtime);
 
       if (level == cur_level) {
          child->m_parentItem = parent;
@@ -1563,8 +1584,35 @@ bool TreeItem::read(QTextStream& stream, TreeItem *parent, int cur_level)
 }
 
 #ifndef QT_NO_WIDGETS
+/* Leave out what is hidden, such as the trash; only Unix hides a name which
+   starts with a dot itself. A name which starts with a space would be taken
+   for another level when the tree is read back */
+static bool isListed(const QString &name)
+{
+   return !name.startsWith('.') && !name.startsWith(' ');
+}
+
+/* Get the modification time of a directory, to be kept with its listing. Get
+   it before listing the directory, so that a change made meanwhile is seen next
+   time. Some filesystems count in steps of up to two seconds, so another change
+   just after a recent one may not show in the time: return 0 for those, which
+   means that the directory is listed again */
+static qint64 dirMtime(const QString &dirPath)
+{
+   const qint64 SETTLE_MS = 3000;
+   QDateTime mtime = QFileInfo(dirPath).lastModified();
+
+   if (!mtime.isValid()
+       || mtime.msecsTo(QDateTime::currentDateTime()) < SETTLE_MS)
+      return 0;
+
+   return mtime.toMSecsSinceEpoch();
+}
+
 static void scanDir(const QString &dirPath, TreeItem *parent, Operation *op)
 {
+   parent->setMtime(dirMtime(dirPath));
+
    QDir dir(dirPath);
    dir.setFilter(QDir::Dirs | QDir::Files | QDir::NoSymLinks);
    dir.setSorting(QDir::Name);
@@ -1577,14 +1625,7 @@ static void scanDir(const QString &dirPath, TreeItem *parent, Operation *op)
 
       QVector<QVariant> columnData = {fi.fileName()};
 
-      if (fi.fileName()[0] == ' ') {
-         qInfo() << "starts with space" << fi.fileName();
-         continue;
-      }
-
-      /* leave out what is hidden, such as the trash; only Unix hides a
-         name which starts with a dot itself */
-      if (!fi.fileName().startsWith('.')) {
+      if (isListed(fi.fileName())) {
          TreeItem *child = new TreeItem(columnData, parent);
 
          parent->appendChild(child);
@@ -1605,12 +1646,77 @@ QStringList utilListDirs(const QString& dirPath)
 
    dir.setFilter(QDir::Dirs | QDir::NoSymLinks);
    foreach (const QString& name, dir.entryList()) {
-      // as scanDir(): these are not listed
-      if (!name.startsWith(' ') && !name.startsWith('.'))
+      if (isListed(name))
          names << name;
    }
 
    return names;
+}
+
+/* List one directory again, keeping the items for what is still there */
+static bool syncDir(const QString &dirPath, TreeItem *item, qint64 mtime)
+{
+   QHash<QString, TreeItem *> old;
+   bool changed = item->mtime() != mtime;
+   QDir dir(dirPath);
+
+   foreach (TreeItem *child, item->takeChildren()) {
+      if (old.contains(child->dirName())) {
+         changed = true;
+         delete child;
+      } else {
+         old[child->dirName()] = child;
+      }
+   }
+
+   item->setMtime(mtime);
+   dir.setFilter(QDir::Dirs | QDir::Files | QDir::NoSymLinks);
+   dir.setSorting(QDir::Name);
+   foreach (const QFileInfo& fi, dir.entryInfoList()) {
+      const QString name = fi.fileName();
+
+      if (!isListed(name))
+         continue;
+
+      TreeItem *child = old.value(name);
+
+      if (child && child->isDir() == fi.isDir()) {
+         old.remove(name);
+      } else {
+         child = new TreeItem({name}, item);
+         if (fi.isDir()) {
+            child->setDir(true);
+            scanDir(dirPath + "/" + name + "/", child, nullptr);
+         }
+         changed = true;
+      }
+      item->appendChild(child);
+   }
+
+   if (!old.isEmpty())
+      changed = true;
+   qDeleteAll(old);
+
+   return changed;
+}
+
+bool utilSyncTree(const QString& dirPath, TreeItem *item)
+{
+   qint64 mtime = dirMtime(dirPath);
+   bool changed = false;
+
+   if (!mtime || mtime != item->mtime())
+      changed = syncDir(dirPath, item, mtime);
+
+   for (int i = 0; i < item->childCount(); i++) {
+      TreeItem *child = item->child(i);
+
+      if (child->isDir()
+          && utilSyncTree(dirPath + "/" + child->dirName(), child))
+         changed = true;
+   }
+
+   return changed;
 }
 
 TreeItem *utilScanDir(QString dirPath, Operation *op)
@@ -1630,6 +1736,12 @@ TreeItem *utilScanDir(QString dirPath, Operation *op)
 }
 #endif
 
+/* The first line of a tree which has the time of each directory; the time of
+   the top one comes after it. It is not indented, as every other line is, so a
+   version of Paperman which does not know of it takes the file to be damaged
+   and scans the directories again */
+static const char TREE_HEADER[] = "papertree-2 ";
+
 bool utilWriteTree(QString fname, TreeItem *tree)
 {
    QFile file(fname);
@@ -1637,7 +1749,8 @@ bool utilWriteTree(QString fname, TreeItem *tree)
 
    if (!file.open(QIODevice::WriteOnly))
       return false;
-   tree->write(stream, 0);
+   stream << TREE_HEADER << tree->mtime() << '\n';
+   tree->write(stream, 0, true);
    utilSetGroup(fname);
 
    return true;
@@ -1650,8 +1763,16 @@ TreeItem *utilReadTree(QString fname, QString rootName)
 
    if (!file.open(QIODevice::ReadOnly))
       return nullptr;
+
+   // one from before the times were kept has nothing to say how old it is
+   const QString header = stream.readLine();
+
+   if (!header.startsWith(TREE_HEADER))
+      return nullptr;
+
    TreeItem *root = new TreeItem({rootName});
 
+   root->setMtime(header.mid(int(strlen(TREE_HEADER))).toLongLong());
    if (!TreeItem::read(stream, root, 1)) {
       delete root;
       return nullptr;

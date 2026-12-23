@@ -4,6 +4,7 @@
 
 #ifndef Q_OS_WIN
 #include <pwd.h>
+#include <sys/time.h>
 #include <unistd.h>
 #endif
 
@@ -252,6 +253,88 @@ void TestUtils::testScanDir()
    QVERIFY(stream.atEnd());
 
    TreeItem::freeTree(root);
+}
+
+void TestUtils::testSyncTree()
+{
+   QTemporaryDir tmp;
+
+   createDirStructure(tmp);
+
+   const QString path = tmp.path();
+   TreeItem *root = utilScanDir(path, nullptr);
+   auto tree = [&]() {
+      QString str;
+      QTextStream stream(&str);
+
+      root->write(stream, 0);
+      stream.flush();
+
+      return str;
+   };
+   const QString before = tree();
+
+   // with nothing changed the tree stays as it is
+   QVERIFY(!utilSyncTree(path, root));
+   QCOMPARE(tree(), before);
+
+   // something added, something removed and a file which is now a directory
+   touch(path + "/somedir/more-subdir", "late-file");
+   QVERIFY(QFile::remove(path + "/1"));
+   QVERIFY(QFile::remove(path + "/2"));
+   QVERIFY(QDir(path).mkpath("2/deep"));
+   touch(path + "/2/deep", "five");
+   QVERIFY(utilSyncTree(path, root));
+
+   TreeItem *fresh = utilScanDir(path, nullptr);
+
+   compare_trees(root, fresh);
+   compare_trees(fresh, root);
+   TreeItem::freeTree(fresh);
+   QVERIFY(!utilSyncTree(path, root));
+
+#ifndef Q_OS_WIN
+   auto setTime = [&](const QString &dir, time_t secs) {
+      struct timeval times[2] = {{secs, 0}, {secs, 0}};
+
+      return !utimes(qPrintable(path + "/" + dir), times);
+   };
+   const time_t when = 1700000000;
+   const QString later = "dir2/later";
+
+   // the time of a directory is kept once it is not recent
+   QVERIFY(!root->findItem("dir2")->mtime());
+   QVERIFY(setTime("dir2", when));
+   QVERIFY(utilSyncTree(path, root));
+   QCOMPARE(root->findItem("dir2")->mtime(), qint64(when) * 1000);
+
+   // it is still there after writing the tree and reading it back
+   const QString fname = cacheFile(path);
+
+   QVERIFY(utilWriteTree(fname, root));
+   TreeItem::freeTree(root);
+   root = utilReadTree(fname, path);
+   QVERIFY(root);
+   QCOMPARE(root->findItem("dir2")->mtime(), qint64(when) * 1000);
+
+   // a directory is listed again only if its time is not the same
+   touch(path + "/dir2", "later");
+   QVERIFY(setTime("dir2", when));
+   utilSyncTree(path, root);
+   QVERIFY(!root->findItem(later));
+   QVERIFY(setTime("dir2", when + 1));
+   QVERIFY(utilSyncTree(path, root));
+   QVERIFY(root->findItem(later));
+#endif
+   TreeItem::freeTree(root);
+
+   // a tree written before the times were kept is not used
+   QFile old(cacheFile(path));
+
+   QVERIFY(old.open(QIODevice::WriteOnly));
+   old.write(" + dir2\n  - 4\n");
+   old.close();
+   QVERIFY(!utilReadTree(cacheFile(path), path));
 }
 
 void TestUtils::testAdopt()
