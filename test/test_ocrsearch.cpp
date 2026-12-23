@@ -1983,6 +1983,75 @@ struct CountingEngine
    };
 
 
+/* Stand in for tesseract with a script which goes on for ever on any page
+   unless it is told to read it as one block, and perhaps even then */
+void TestOcrSearch::testTesseractStuck()
+{
+#ifdef Q_OS_WIN
+   QSKIP("needs a shell script");
+#endif
+   QCOMPARE(Ocrtess::resolutionFor(QSize(2550, 3300)), 300);
+   QCOMPARE(Ocrtess::resolutionFor(QSize(3300, 2550)), 300);
+   QCOMPARE(Ocrtess::resolutionFor(QSize(100, 200)), 70);
+   QCOMPARE(Ocrtess::resolutionFor(QSize(20000, 100)), 600);
+
+   QTemporaryDir tmp;
+   QVERIFY(tmp.isValid());
+   QFile script(tmp.path() + "/tesseract");
+   QVERIFY(script.open(QIODevice::WriteOnly));
+   script.write("#!/bin/sh\n"
+                "dir=$(dirname \"$0\")\n"
+                "echo \"$@\" >>\"$dir/log\"\n"
+                "case \"$*\" in\n"
+                "*psm*) [ -f \"$dir/worse\" ] && exec sleep 60\n"
+                "  printf 'level\\tpage_num\\tblock_num\\tpar_num\\t"
+                "line_num\\tword_num\\tleft\\ttop\\twidth\\theight\\t"
+                "conf\\ttext\\n5\\t1\\t1\\t1\\t1\\t1\\t10\\t20\\t"
+                "30\\t40\\t95\\tsimple\\n' >\"$2.tsv\";;\n"
+                "*) exec sleep 60;;\n"
+                "esac\n");
+   script.close();
+   QVERIFY(script.setPermissions(QFile::ReadOwner | QFile::WriteOwner
+                                 | QFile::ExeOwner));
+
+   const QByteArray path = qgetenv("PATH");
+   auto restore = qScopeGuard([path] { qputenv("PATH", path); });
+   qputenv("PATH", QFile::encodeName(tmp.path()) + ":" + path);
+
+   QImage image(1700, 2200, QImage::Format_Grayscale8);
+   image.fill(Qt::white);
+
+   Ocrtess tesseract;
+   OcrPage page;
+   QElapsedTimer timer;
+
+   tesseract.setBackground(true);
+   tesseract.setLimit(300);
+   timer.start();
+   err_info *err = tesseract.imageToPage(image, page);
+   QVERIFY2(!err, err ? err->errstr : "");
+   QCOMPARE(page.text(), QString("simple"));
+
+   // it was told the resolution both times
+   QFile log(tmp.path() + "/log");
+   QVERIFY(log.open(QIODevice::ReadOnly));
+   QStringList lines = QString::fromUtf8(log.readAll())
+                          .split('\n', Qt::SkipEmptyParts);
+   QCOMPARE(lines.size(), 2);
+   for (const QString &line : lines)
+      QVERIFY2(line.contains("--dpi 200"), qPrintable(line));
+
+   // one which cannot be read at all is taken as blank, without an error
+   QFile worse(tmp.path() + "/worse");
+   QVERIFY(worse.open(QIODevice::WriteOnly));
+   worse.close();
+   err = tesseract.imageToPage(image, page);
+   QVERIFY2(!err, err ? err->errstr : "");
+   QVERIFY(page.isEmpty());
+   QVERIFY(timer.elapsed() < 30000);
+}
+
+
 static bool runReader(RepoReader &reader)
 {
    QSignalSpy idle(&reader, &RepoReader::idle);

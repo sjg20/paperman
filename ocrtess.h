@@ -47,7 +47,34 @@ public:
        OCR that someone is waiting for should not use this */
    void setBackground (bool background) { _background = background; }
 
+   /** how long tesseract may take over a page. After that the page is read
+       again in a simpler way, with as long for that */
+   void setLimit (int ms) { _limit_ms = ms; }
+
+   /** the resolution to tell tesseract a page has, in dots per inch.
+
+       An image says about 100 unless it is told otherwise, which makes a
+       page scanned at the usual 300 seem to be over two feet wide.
+       tesseract splits words up more often then, and with some pages goes
+       on for ever over how the page is laid out
+
+       \param size  the size of the page, in pixels */
+   static int resolutionFor (const QSize &size);
+
 private:
+   //! what became of running tesseract
+   enum e_run
+      {
+      Run_ok,
+      Run_failed,
+      Run_too_long,
+      };
+
+   //! run tesseract, giving it as long as it may have
+   e_run run (const QString &exe, const QStringList &exe_args,
+              const QSize &size, QString &error);
+
+   int _limit_ms = 2 * 60 * 1000;
    bool _background = false;
    };
 

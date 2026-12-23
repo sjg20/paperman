@@ -68,14 +68,21 @@ Tesseract
 not linked as a library. For each page it:
 
 #. saves the image, unchanged, as a PNG file in the temporary directory
-#. runs ``tesseract <image> <base> tsv``
+#. runs ``tesseract <image> <base> --dpi <n> tsv``
 #. reads the words from ``<base>.tsv`` with ``OcrPage::fromTsv()``
+
+The resolution, ``<n>``, is worked out from the size of the image, taking
+the page to be 11 inches long. Without it tesseract takes a page to be far
+larger than it is, and then splits words up and can go on for ever over how
+some pages are laid out.
 
 No language, page segmentation mode or engine mode is given, so
 tesseract's own defaults apply, and the image is not scaled, straightened
-or made black and white first. There is no time limit: a read which
-takes more than a minute is noted in the ``paperman.ocr`` log category
-each minute, and waited for.
+or made black and white first. A read which takes more than two minutes is
+stopped and the page is read again as one block of text (``--psm 6``),
+which leaves out working out the layout. If that takes as long, the page is
+treated as having no words, so that the rest of the stack is still read.
+The ``paperman.ocr`` log category shows how long each read takes.
 
 A reader working in the background (``setBackground()``) keeps out of
 the way: tesseract is held to one thread with ``OMP_THREAD_LIMIT=1`` and
