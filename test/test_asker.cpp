@@ -1,0 +1,344 @@
+#include <QtTest/QtTest>
+#include <QJsonArray>
+
+#include "../asker.h"
+#include "test_asker.h"
+
+
+void ScriptedBackend::ask(const QString &, const QString &prompt,
+                          const QJsonObject &, QObject *context, Done done)
+{
+   QJsonObject reply = _replies.isEmpty() ? QJsonObject()
+                                          : _replies.takeFirst();
+   QString error = _error;
+
+   if (_prompts)
+      *_prompts << prompt;
+   if (_later)
+      QTimer::singleShot(0, context, [done, reply, error] {
+         done(reply, error);
+      });
+   else
+      done(reply, error);
+}
+
+
+namespace {
+
+//! a few papers, which notes what is asked of it
+class PaperSource : public AskSource
+{
+public:
+   QStringList folders() override { return {"home", "medical", "home/old"}; }
+
+   void findNames(const QString &words, const QString &folder, int max,
+                  QObject *, Found found) override
+   {
+      QList<Hit> hits;
+
+      *_log << "names " + words + "|" + folder;
+      for (const QString &stack : _pages.keys())
+         if (stack.contains(words, Qt::CaseInsensitive))
+            hits << Hit {stack, -1, "file dated 1 Mar 2024"};
+      found(hits.mid(0, max), hits.size(), QString());
+   }
+
+   void findText(const QString &words, const QString &folder, int max,
+                 QObject *, Found found) override
+   {
+      QList<Hit> hits;
+
+      *_log << "text " + words + "|" + folder;
+      for (auto it = _pages.begin(); it != _pages.end(); ++it)
+         for (int i = 0; i < it->size(); i++)
+            if (it->at(i).contains(words, Qt::CaseInsensitive))
+               hits << Hit {it.key(), i, it->at(i)};
+      found(hits.mid(0, max), hits.size(), QString());
+   }
+
+   void readPages(const QString &stack, const QList<int> &pages, QObject *,
+                  Read read) override
+   {
+      QHash<int, QString> text;
+
+      *_log << "read " + stack;
+      for (int page : pages)
+         if (page < _pages[stack].size())
+            text[page] = _pages[stack][page];
+      read(text, _pages[stack].size(), QString());
+   }
+
+   QStringList *_log = nullptr;
+   QMap<QString, QStringList> _pages {
+      {"home/boiler service.max", {"Cover", "Boiler serviced on 3 May 2024. "
+                                            "Total  $180"}},
+      {"medical/blood test.max", {"Results of the boiler room incident"}}};
+};
+
+
+//! an asker with the papers above, and what goes on in it
+struct Setup
+{
+   Setup(const QList<QJsonObject> &replies)
+   {
+      backend = new ScriptedBackend;
+      source = new PaperSource;
+      backend->_replies = replies;
+      backend->_prompts = &prompts;
+      source->_log = &log;
+      asker = new Asker(std::unique_ptr<AssistantBackend>(backend),
+                        std::unique_ptr<AskSource>(source));
+      QObject::connect(asker, &Asker::answered, asker,
+                       [this](const Asker::Answer &a) {
+         answer = a;
+         answers++;
+      });
+      QObject::connect(asker, &Asker::failed, asker,
+                       [this](const QString &e) { error = e; });
+   }
+   ~Setup() { delete asker; }
+
+   ScriptedBackend *backend;
+   PaperSource *source;
+   QPointer<Asker> asker;
+   QStringList prompts, log;
+   Asker::Answer answer;
+   QString error;
+   int answers = 0;
+};
+
+QJsonObject find(const QString &names, const QString &text,
+                 const QString &folder = QString())
+{
+   QJsonObject obj;
+
+   if (!names.isEmpty())
+      obj["find_names"] = QJsonArray {
+         QJsonObject {{"words", names}, {"folder", folder}}};
+   if (!text.isEmpty())
+      obj["find_text"] = QJsonArray {
+         QJsonObject {{"words", text}, {"folder", folder}}};
+   return obj;
+}
+
+QJsonObject read(const QString &stack, const QJsonArray &pages)
+{
+   return {{"read", QJsonArray {QJsonObject {{"stack", stack},
+                                             {"pages", pages}}}}};
+}
+
+QJsonObject say(const QString &answer, const QString &stack = QString(),
+                int page = 1, const QString &quote = QString())
+{
+   QJsonObject obj {{"answer", answer}};
+
+   if (!stack.isEmpty())
+      obj["sources"] = QJsonArray {QJsonObject {{"stack", stack},
+                                   {"page", page}, {"quote", quote}}};
+   return obj;
+}
+
+} // namespace
+
+
+void TestAsker::testRounds()
+{
+   const QString stack = "home/boiler service.max";
+   Setup s({find("boiler", "serviced"), read(stack, {2, 9}),
+            say("On 3 May 2024, for $180", stack, 2, "Total $180")});
+
+   s.asker->ask("When was the boiler serviced?");
+   QCOMPARE(s.answers, 1);
+   QVERIFY(!s.asker->busy());
+   QCOMPARE(s.log, QStringList({"names boiler|", "text serviced|",
+                                "read " + stack}));
+
+   // it starts with the question and the folders, and nothing found
+   QCOMPARE(s.prompts.size(), 3);
+   QVERIFY(s.prompts[0].contains("Question: When was the boiler serviced?"));
+   QVERIFY(s.prompts[0].contains("- home/old\n"));
+   QVERIFY(!s.prompts[0].contains("boiler service.max"));
+
+   // then it is told what was found, by name and on a page, from page 1
+   QVERIFY(s.prompts[1].contains("- " + stack + ": file dated 1 Mar 2024"));
+   QVERIFY(s.prompts[1].contains("- " + stack + ", page 2: Boiler"));
+
+   // and then what the page says, with those found before; it has no page 9
+   QVERIFY(s.prompts[2].contains("file dated 1 Mar 2024"));
+   QVERIFY(s.prompts[2].contains("--- page 2 ---\nBoiler serviced"));
+   QVERIFY(!s.prompts[2].contains("--- page 9"));
+
+   // a quote is found whatever the spaces in it
+   QCOMPARE(s.answer.text, QString("On 3 May 2024, for $180"));
+   QCOMPARE(s.answer.sources.size(), 1);
+   QCOMPARE(s.answer.sources[0].stack, stack);
+   QCOMPARE(s.answer.sources[0].page, 1);
+   QCOMPARE(s.answer.sources[0].quote, QString("Total $180"));
+   QCOMPARE(s.answer.read, QStringList(stack));
+}
+
+
+void TestAsker::testOnlyFound()
+{
+   Setup s({read("home/boiler service.max", {1}),
+            read("../../etc/passwd", {1}), say("I cannot tell")});
+
+   // it exists, but no search has found it, and nor is any other path read
+   s.asker->ask("What is there?");
+   QCOMPARE(s.answers, 1);
+   QCOMPARE(s.log, QStringList());
+   QVERIFY(s.prompts[1].contains("no search has found"));
+   QVERIFY(s.answer.read.isEmpty());
+}
+
+
+void TestAsker::testExcluded()
+{
+   Setup s({find("", "boiler"), find("blood", "results", "medical"),
+            read("medical/blood test.max", {1}),
+            say("Nothing", "medical/blood test.max")});
+
+   s.asker->setExcluded({" /Medical/ ", ""});
+   s.asker->ask("What about the boiler?");
+   QCOMPARE(s.answers, 1);
+
+   // the search of everything is made, but not the ones in that folder
+   QCOMPARE(s.log, QStringList({"text boiler|"}));
+   for (const QString &prompt : s.prompts)
+      {
+      QVERIFY2(!prompt.contains("- medical"), qPrintable(prompt));
+      QVERIFY2(!prompt.contains("incident"), qPrintable(prompt));
+      }
+   QVERIFY(s.prompts[1].contains("home/boiler service.max"));
+   QVERIFY(s.answer.sources.isEmpty());
+
+   // a folder whose name only starts the same is not left out
+   Setup other({find("", "boiler"), say("Yes")});
+
+   other.asker->setExcluded({"med"});
+   other.asker->ask("What about the boiler?");
+   QVERIFY(other.prompts[1].contains("medical/blood test.max"));
+}
+
+
+void TestAsker::testLimits()
+{
+   // a model which only ever searches is asked so many times and no more
+   QList<QJsonObject> replies;
+
+   for (int i = 0; i < 20; i++)
+      replies << find("boiler", "");
+
+   Setup s(replies);
+
+   s.asker->ask("Where is it?");
+   QCOMPARE(s.answers, 0);
+   QVERIFY(!s.error.isEmpty());
+   QVERIFY(!s.asker->busy());
+   QCOMPARE(s.prompts.size(), int(Asker::max_turns));
+   QVERIFY(!s.prompts[Asker::max_turns - 2].contains("last time"));
+   QVERIFY(s.prompts.last().contains("last time"));
+
+   // nor does it get any number of searches at once
+   QJsonArray many;
+
+   for (int i = 0; i < 50; i++)
+      many << QJsonObject {{"words", "boiler"}, {"folder", ""}};
+
+   Setup t({QJsonObject {{"find_names", many}, {"find_text", many}},
+            say("Here")});
+
+   t.asker->ask("Where is it?");
+   QCOMPARE(t.answers, 1);
+   QCOMPARE(t.log.size(), int(Asker::max_searches));
+
+   // and only so much of a page is sent, and so much in all
+   Setup u({find("long", ""), read("home/long.max", {1, 2}), say("Long")});
+
+   u.source->_pages["home/long.max"] = QStringList {
+      QString(Asker::max_page_chars, 'a') + "ZZZ", "second"};
+   u.asker->ask("What is long?");
+   QVERIFY(!u.prompts[2].contains("ZZZ"));
+   QVERIFY(u.prompts[2].contains("second"));
+
+   // a reply which asks for nothing and says nothing is no answer
+   Setup v({QJsonObject()});
+
+   v.asker->ask("Well?");
+   QVERIFY(!v.error.isEmpty());
+   QVERIFY(!v.asker->busy());
+}
+
+
+void TestAsker::testSources()
+{
+   const QString stack = "home/boiler service.max";
+   QJsonObject answer = say("It cost $180");
+
+   answer["sources"] = QJsonArray {
+      QJsonObject {{"stack", stack}, {"page", 2}, {"quote", "only $20"}},
+      QJsonObject {{"stack", stack}, {"page", 2}, {"quote", "$180"}},
+      QJsonObject {{"stack", "made/up.max"}, {"page", 1}, {"quote", ""}}};
+
+   Setup s({find("boiler", ""), read(stack, {2}), answer});
+
+   s.asker->ask("What did it cost?");
+   QCOMPARE(s.answer.sources.size(), 1);
+   QCOMPARE(s.answer.sources[0].stack, stack);
+   QCOMPARE(s.answer.sources[0].quote, QString());
+}
+
+
+void TestAsker::testFollowOn()
+{
+   Setup s({say("In May 2024"), find("boiler", ""), say("In 2022")});
+
+   s.asker->ask("When was it serviced?");
+   s.asker->ask("  And before that? ");
+   QCOMPARE(s.answers, 2);
+   QVERIFY(s.prompts[1].contains("Asked before: When was it serviced?\n"
+                                 "Your answer: In May 2024"));
+   QVERIFY(s.prompts[1].contains("Question: And before that?\n"));
+   QCOMPARE(s.answer.text, QString("In 2022"));
+
+   // a blank question is not asked
+   s.asker->ask("  ");
+   QCOMPARE(s.prompts.size(), 3);
+   QVERIFY(!s.asker->busy());
+
+   // the reason for having no answer is given
+   s.backend->_error = "not logged in";
+   s.asker->ask("And now?");
+   QCOMPARE(s.error, QString("not logged in"));
+   QVERIFY(!s.asker->busy());
+}
+
+
+void TestAsker::testStop()
+{
+   Setup s({find("boiler", ""), say("The first"), say("The second")});
+
+   // given up on while waiting for the model, whose reply is not used
+   s.backend->_later = true;
+   s.asker->ask("One?");
+   QVERIFY(s.asker->busy());
+   s.asker->stop();
+   QVERIFY(!s.asker->busy());
+   QTest::qWait(20);
+   QCOMPARE(s.prompts.size(), 1);
+   QCOMPARE(s.log, QStringList());
+
+   // given up on by something which hears of a step
+   Setup t({find("boiler", "boiler"), say("No")});
+
+   connect(t.asker.data(), &Asker::step, t.asker.data(), &Asker::stop);
+   t.asker->ask("Two?");
+   QCOMPARE(t.answers, 0);
+   QCOMPARE(t.log.size(), 1);
+   QVERIFY(!t.asker->busy());
+
+   // another can be asked at once
+   t.asker->disconnect(SIGNAL(step(QString)));
+   t.asker->ask("Three?");
+   QCOMPARE(t.answers, 1);
+}

@@ -1,0 +1,51 @@
+#ifndef __test_asker_h
+#define __test_asker_h
+
+#include <functional>
+
+#include "../asker.h"
+#include "suite.h"
+
+/** Stands in for the model, with a reply lined up for each time it is
+    asked, so that nothing leaves the computer */
+class ScriptedBackend : public AssistantBackend
+{
+public:
+   void ask(const QString &, const QString &prompt, const QJsonObject &,
+            QObject *context, Done done) override;
+
+   QStringList *_prompts = nullptr;   //!< each question asked
+   QList<QJsonObject> _replies;       //!< what to reply to each
+   QString _error;                    //!< fail with this instead
+   bool _later = false;               //!< reply once the caller has returned
+};
+
+/** Tests for asking questions about papers, with a stand-in for the model */
+class TestAsker : public Suite
+{
+   Q_OBJECT
+public:
+   using Suite::Suite;
+
+private slots:
+   //! The model searches, reads and answers, and is told what was found
+   void testRounds();
+
+   //! It cannot read a stack which no search has found
+   void testOnlyFound();
+
+   //! Folders left out are not searched, read, named or listed
+   void testExcluded();
+
+   //! It has only so many turns, and is told when it is the last
+   void testLimits();
+
+   //! Quotes which are not on the page, and unknown stacks, are dropped
+   void testSources();
+
+   //! A question can follow on, be given up on, or fail
+   void testFollowOn();
+   void testStop();
+};
+
+#endif

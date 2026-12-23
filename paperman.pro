@@ -217,6 +217,7 @@ HEADERS += desktopwidget.h \
     filejpeg.h \
     qlistwidgetitemiterator.h \
     searchindex.h \
+    asker.h \
     backend.h \
     blockwatch.h \
     clientconf.h \
@@ -311,6 +312,7 @@ SOURCES += desktopwidget.cpp \
     filejpeg.cpp \
     qlistwidgetitemiterator.cpp \
     searchindex.cpp \
+    asker.cpp \
     backend.cpp \
     blockwatch.cpp \
     clientconf.cpp \
@@ -406,6 +408,7 @@ test {
       test/test_crashreport.cpp \
       test/test_help.cpp \
       test/test_assistant.cpp \
+      test/test_asker.cpp \
       test/test_sliderbox.cpp \
       test/test_scanstatus.cpp \
       test/test_xmlconfig.cpp \
@@ -460,6 +463,7 @@ test {
       test/test_crashreport.h \
       test/test_help.h \
       test/test_assistant.h \
+      test/test_asker.h \
       test/test_sliderbox.h \
       test/test_scanstatus.h \
       test/test_xmlconfig.h \
