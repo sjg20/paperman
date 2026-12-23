@@ -59,6 +59,12 @@ which turn it to its first page.
   to the folder the stack is in, with the stack selected.
 - **Return to folder** goes back to the folder as it was.
 
+Searching for names uses a list of them kept at the top of the
+repository, so that a large one need not be looked through each time.
+Each search first brings the list up to date, by looking in the folders
+which have changed. The first search after an upgrade may take a while,
+as the list is made afresh.
+
 Searching for words uses an index of them, kept in ``.paperindex`` at
 the top of the repository and brought up to date each time you search.
 After an upgrade which finds text an older Paperman did not, the index

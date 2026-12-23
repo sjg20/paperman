@@ -128,6 +128,9 @@ private slots:
    //! the trash is not offered as a folder, nor its stacks found
    void testFindHidesTrash();
 
+   //! Test finding stacks which have been added, renamed, moved or deleted
+   void testFindChangedFiles();
+
    //! Test that the print options count pages correctly
    void testPrintCountPages();
 

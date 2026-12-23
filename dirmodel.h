@@ -134,6 +134,17 @@ public:
    bool addFileToCache(const QString &dirPath, const QString &filename);
 
    /**
+    * @brief Bring the cache up to date with what is on disk
+    * @param dirPath  Full path of the folder to look in
+    *
+    * This finds what has been added, renamed, moved or deleted since the cache
+    * was written, whether by this program or not, by listing the folders which
+    * have changed; see utilSyncTree(). A repository on a server is left alone,
+    * as is one which cannot be reached
+    */
+   void syncCache(const QString &dirPath);
+
+   /**
     * @brief Bring folders in the cache up to date with what is on disk
     * @param paths  Folders to look in, relative to this directory
     * @return true if the cache has changed
@@ -512,7 +523,9 @@ public:
     * @param dirPath  Full path to search, without trailing /
     * @param root     Index of the repository
     * @param op       Operation to updates
-    * @return List of matches, as paths relative to the root directory
+    * @return List of matches, as paths relative to dirPath
+    *
+    * The names come from the cache, which is brought up to date first
     */
    QStringList findFiles(const QString& text, const QString& dirPath,
                          const QModelIndex& root, Operation *op);

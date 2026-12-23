@@ -669,6 +669,82 @@ void TestOps::testFindHidesTrash()
    QVERIFY(dirmodel->findFiles("gone", path, root, nullptr).isEmpty());
 }
 
+void TestOps::testFindChangedFiles()
+{
+   Mainwindow me;
+   auto path = setupRepo();
+   QDir dir(path);
+   auto add = [&](const QString &name) {
+      return QFile::copy(testSrc + "/testfile.max", path + "/" + name);
+   };
+
+   QVERIFY(dir.mkpath("cakes/old"));
+   QVERIFY(dir.mkpath("cakes/new"));
+   QVERIFY(add("cakes/fruit cake.max"));
+   QVERIFY(add("cakes/old/plain cake.max"));
+   QVERIFY(add("cakes/new/tea cake.max"));
+
+   Desktopwidget *desktop = me.getDesktop();
+   QVERIFY(!desktop->addDir(path));
+
+   Dirmodel *dirmodel = desktop->getDirmodel();
+   QModelIndex root = dirmodel->index(path);
+   QVERIFY(root.isValid());
+
+   auto find = [&](const QString &text, const QString &in = QString()) {
+      QStringList found = dirmodel->findFiles(text, path + in, root, nullptr);
+
+      found.sort();
+      return found;
+   };
+
+   QCOMPARE(find("cake"), QStringList({"cakes/fruit cake.max",
+            "cakes/new/tea cake.max", "cakes/old/plain cake.max"}));
+
+   // one which is renamed is found by its new name only
+   QVERIFY(dir.rename("cakes/fruit cake.max", "cakes/fruit cake recipe.max"));
+   QCOMPARE(find("cake"), QStringList({"cakes/fruit cake recipe.max",
+            "cakes/new/tea cake.max", "cakes/old/plain cake.max"}));
+   QCOMPARE(find("recipe"), QStringList({"cakes/fruit cake recipe.max"}));
+
+   // the same when searching in a folder
+   QVERIFY(dir.rename("cakes/new/tea cake.max", "cakes/new/iced cake.max"));
+   QCOMPARE(find("cake", "/cakes/new"), QStringList({"iced cake.max"}));
+
+   // with the folder renamed, what is in it is found where it is now
+   QVERIFY(dir.rename("cakes/old", "cakes/older"));
+   QCOMPARE(find("plain"), QStringList({"cakes/older/plain cake.max"}));
+
+   // one which is deleted is not found
+   QVERIFY(dir.remove("cakes/new/iced cake.max"));
+   QCOMPARE(find("cake"), QStringList({"cakes/fruit cake recipe.max",
+            "cakes/older/plain cake.max"}));
+
+   // one which is added is found, in a new folder too
+   QVERIFY(dir.mkpath("cakes/newest/small"));
+   QVERIFY(add("cakes/newest/small/cup cake.max"));
+   QVERIFY(add("cheese cake.max"));
+   QCOMPARE(find("cup"), QStringList({"cakes/newest/small/cup cake.max"}));
+   QCOMPARE(find("cake", "/cakes/newest"),
+            QStringList({"small/cup cake.max"}));
+   QCOMPARE(find("cheese"), QStringList({"cheese cake.max"}));
+
+   // the same goes for the next session, which starts from the cache
+   QVERIFY(dir.rename("cheese cake.max", "cakes/carrot cake.max"));
+
+   Dirmodel next;
+   QString next_path = path;
+
+   QVERIFY(next.addDir(next_path));
+
+   QStringList found = next.findFiles("cake", path, next.index(path), nullptr);
+
+   found.sort();
+   QCOMPARE(found, QStringList({"cakes/carrot cake.max",
+            "cakes/fruit cake recipe.max", "cakes/newest/small/cup cake.max",
+            "cakes/older/plain cake.max"}));
+}
+
 void TestOps::testFindFoldersOtherYear()
 {
    Mainwindow me;

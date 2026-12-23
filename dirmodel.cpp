@@ -181,6 +181,28 @@ bool Diritem::readYearFolders(const QStringList &paths, Operation *op)
    return changed;
 }
 
+void Diritem::syncCache(const QString &dirPath)
+{
+   // with the repository out of reach, everything in it seems to have gone
+   if (!_dir_cache || dynamic_cast<RemoteBackend *>(backend())
+       || !QFileInfo::exists(_dir))
+      return;
+
+   QString path = dirPath;
+   TreeItem *item = _dir_cache->findItemW(dirPath.mid(_dir.size() + 1));
+
+   // a new folder is not there yet, and turns up in the one it is in
+   if (!item) {
+      path = _dir;
+      item = _dir_cache;
+   }
+
+   // it is right for this session even if it cannot be kept for the next
+   if (utilSyncTree(path, item)
+       && !utilWriteTree(dirCacheFilename(), _dir_cache))
+      qInfo() << "Failed to write cache";
+}
+
 bool Diritem::fetchFolders(QObject *context,
                            std::function<void(const QString &error)> done)
 {
@@ -254,6 +276,7 @@ bool Diritem::refreshCache(const QString dirPath, Operation *op)
 
     top->freeChildren();
     top->adopt(updated);
+    top->setMtime(updated->mtime());
     delete updated;
 
     if (!utilWriteTree(dirCacheFilename(), _dir_cache)) {
@@ -1805,6 +1828,7 @@ QStringList Dirmodel::findFiles(const QString& text, const QString& dirPath,
    // Remove the root-path prefix
    QString rel = dirPath.mid(root_path.size() + 1);
 
+   _item[findIndex(root)]->syncCache(dirPath);
    node = findDir(tree, rel);
    QStringList matches;
    if (node)
