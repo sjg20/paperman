@@ -57,14 +57,16 @@ void PageRenderer::render (int itemnum, const QPersistentModelIndex &stack,
    }
 
 
-void PageRenderer::flush (void)
+bool PageRenderer::flush (void)
    {
    QMutexLocker locker (&_mutex);
+   bool dropped = _have;
 
    /* drop a not-yet-started request and wait for any in-progress one */
    _have = false;
    while (_busy)
       _cond.wait (&_mutex);
+   return dropped;
    }
 
 
@@ -142,6 +144,7 @@ Pagemodel::Pagemodel (QObject *parent)
    connect (_updateTimer, SIGNAL (timeout()), this, SLOT (nextUpdate ()));
 
    _generation = 0;
+   _render_row = -1;
    _renderer = new PageRenderer (this);
    connect (_renderer, SIGNAL (rendered (int, QImage, quint64)),
             this, SLOT (slotRendered (int, QImage, quint64)));
@@ -178,7 +181,7 @@ void Pagemodel::clear (void)
 void Pagemodel::reset (const Desktopmodel *model, const QModelIndex &index,
       int start, int count)
    {
-   _renderer->flush ();
+   flushRender ();
    _generation++;
    _renderer->setContents (model);
     QAbstractItemModel::beginResetModel ();
@@ -276,7 +279,7 @@ bool Pagemodel::readCover (int item) const
 void Pagemodel::movePages (const QVector<int> &order)
    {
    // anything being drawn would land on the page which was at that row
-   _renderer->flush ();
+   flushRender ();
    _generation++;
    emit layoutAboutToBeChanged ();
 
@@ -505,7 +508,7 @@ void Pagemodel::setPagesize (QSize size)
    {
    if (_pagesize != size)
       {
-      _renderer->flush ();
+      flushRender ();
       _generation++;
       }
    _pagesize = size;
@@ -517,7 +520,7 @@ void Pagemodel::setScale (int scale_down)
    if (_scale_down != scale_down)
       {
       _scale_down = scale_down;
-      _renderer->flush ();
+      flushRender ();
       _generation++;
 
       // stop scaling all pages, since no point in any previous rescaling continuing
@@ -588,8 +591,30 @@ void Pagemodel::ensureRescale (void)
    }
 
 
+void Pagemodel::flushRender (void)
+   {
+   if (!_renderer->flush ())
+      return;
+
+   /* the page was never started on, so nothing will come back for it: ask
+      for it again, and carry on, since that is what does so as a rule */
+   int row = _render_row;
+
+   _render_row = -1;
+   if (row >= 0 && row < _pages.size ())
+      _pages [row].wantRescale ();
+   if (_rescaling && !_updateTimer->isActive ())
+      _updateTimer->start (0);
+   }
+
+
 void Pagemodel::nextUpdate (void)
    {
+   /* the render thread has room for one page, so to give it another now
+      could lose the one it has. This is called again when that is done */
+   if (_render_row >= 0)
+      return;
+
    int start = _update_upto;
    Pageinfo *pi;
 
@@ -643,6 +668,7 @@ void Pagemodel::nextUpdate (void)
              && _contents->imageNeedsDecode (_stackindex, pagenum, _pagesize))
             {
             pi->markRendering ();
+            _render_row = row;
             _renderer->render (row, _stackindex, pagenum, _pagesize,
                                pi->isBlank (), _generation);
             return;
@@ -703,6 +729,8 @@ void Pagemodel::slotPagePreview (const QModelIndex &stack, int pagenum,
 
 void Pagemodel::slotRendered (int itemnum, QImage image, quint64 gen)
    {
+   _render_row = -1;
+
    /* drop results from before the last reset/scale change, and empty
       images from a failed decode */
    if (gen == _generation && itemnum >= 0 && itemnum < _count
@@ -714,6 +742,11 @@ void Pagemodel::slotRendered (int itemnum, QImage image, quint64 gen)
       QModelIndex ind = index (itemnum, 0, QModelIndex ());
       emit dataChanged (ind, ind);
       }
+
+   // if the page has nothing to show, it is still to be done
+   else if (gen != _generation && itemnum >= 0 && itemnum < _count
+            && _pages [itemnum].isWaiting ())
+      _pages [itemnum].wantRescale ();
    if (_rescaling)
       _updateTimer->start (0);   // on to the next page
    }
@@ -724,7 +757,7 @@ void Pagemodel::slotRendered (int itemnum, QImage image, quint64 gen)
 void Pagemodel::beginningScan (void)
    {
    // we 'own' the scanning now, so will display previews as pages are scanning
-   _renderer->flush ();     // no render thread reads while the scan writes
+   flushRender ();          // no render thread reads while the scan writes
    _own_scan = true;
    _lost_scan = false;
    _scan_pages.clear ();

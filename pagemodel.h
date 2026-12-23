@@ -70,13 +70,16 @@ public:
    //! the stack model to decode from (set when the displayed stack changes)
    void setContents (const Desktopmodel *contents) { _contents = contents; }
 
-   /** ask for a page to be rendered; replaces any request not yet started
-       (the newest wins) */
+   /** ask for a page to be rendered. This replaces any request not yet
+       started, so wait for rendered() before asking for another */
    void render (int itemnum, const QPersistentModelIndex &stack, int pagenum,
                 const QSize &size, bool blank, quint64 gen);
 
-   //! wait for any in-progress render to finish (before the model changes)
-   void flush (void);
+   /** wait for any in-progress render to finish (before the model
+       changes), dropping a request not yet started
+
+      \returns true if one was dropped, for which rendered() never comes */
+   bool flush (void);
 
    //! stop the thread and wait for it to exit
    void shutdown (void);
@@ -166,6 +169,12 @@ public:
 
    //! true if this page is waiting for its pixmap to be regenerated
    bool wantsRescale (void) const { return _rescale; }
+
+   //! ask for its pixmap to be made, when its turn comes
+   void wantRescale (void) { _rescale = true; }
+
+   //! true if this page is set up but has no pixmap to show yet
+   bool isWaiting (void) const { return _valid && _pixmap.isNull (); }
 
    //! mark that a background render has been dispatched for this page
    void markRendering (void) { _rescale = false; }
@@ -520,6 +529,10 @@ protected slots:
                          const QImage &image);
 
 private:
+   /** stop the render thread working on a page, before something changes.
+       A page which it has not started on is asked for again */
+   void flushRender (void);
+
    const Desktopmodel *_contents;    //!< stack model
    QPersistentModelIndex _stackindex;  //!< index of stack in _model that we are displaying
    int _column_count;      //!< number of columns
@@ -539,6 +552,7 @@ private:
    IoMeasure _ioStrip;
    bool _ioStripLogged = false;  //!< _ioStrip has been logged
    PageRenderer *_renderer;   //!< background image decoder
+   int _render_row;           //!< the row it has been given, or -1 if none
    quint64 _generation;       //!< bumped when the page set changes, to
                               //!< drop render results that are now stale
    /* (per-page _scan_image lives in Pageinfo now to support progressive
