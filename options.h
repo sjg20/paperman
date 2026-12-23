@@ -47,6 +47,9 @@ public:
     /** the part of the user guide which describes the tab shown */
     Help::Topic helpTopic() const;
 
+   //! go to the tab about the assistant
+   void showAssistant ();
+
 public slots:
     virtual void ok_clicked();
     virtual void cancel_clicked();

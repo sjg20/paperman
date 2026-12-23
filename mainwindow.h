@@ -170,6 +170,7 @@ public slots:
     virtual void on_actionOptions_triggered(bool);
     virtual void on_actionOptionsm_triggered(bool);
     virtual void on_actionSearch_triggered(bool);
+    void on_actionAsk_triggered(bool);
     virtual void on_actionGotoFolder_triggered(bool);
 
     /** Let the scan panel have Ctrl+F and F4 while it is shown

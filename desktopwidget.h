@@ -23,6 +23,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 
 #include "docfacts.h"
 
+class AskWindow;
 class Assistant;
 class OcrPage;
 class QCheckBox;
@@ -324,6 +325,13 @@ public:
       \param page      the page to turn it to, from 0; -1 to leave it
       \returns true if its folder is one which can be shown */
    bool showStack (const QString &pathname, int page = -1);
+
+   /** show the window which answers questions about the papers in the
+       repository shown, with an AI model
+
+      \returns the window, or nullptr if there is none for this
+               repository */
+   AskWindow *askAboutPapers (void);
 
    /** put stacks back where they were: each is given the name it had and
        moved to the folder it was in, and one which was deleted is brought
@@ -931,6 +939,9 @@ private:
       \param folders  the folder for each, empty for one which stays */
    void fileStacks (std::shared_ptr<FoldersJob> job,
                     const QStringList &folders);
+
+   QPointer<AskWindow> _ask;     //!< answers questions about papers
+   QString _ask_root;            //!< the repository which it is about
 
    //! the assistant to ask, or nullptr for one made from the settings
    Assistant *_assistant;

@@ -1684,13 +1684,15 @@ int Mainwidget::cameraPages (void) const
    }
 
 
-void Mainwidget::options (void)
+void Mainwidget::options (bool assistant)
    {
    if (!_options)
       {
       _options = new Options (0, 0);
       _options->setMainwidget (this);
       }
+   if (assistant)
+      _options->showAssistant ();
    _options->exec ();
 
    // the scan panel shows the type of file new scans are kept as
