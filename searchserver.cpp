@@ -4916,12 +4916,14 @@ QString SearchServer::convertToPdf(const QString &fullPath,
     if (!fileInfo.exists())
         return QString();
 
-    // Build cache key from path + mtime
+    // Build cache key from path + mtime + size: reading a stack's text
+    // may keep its date
     QString cacheDir = cacheDirPath("converted");
     QDir().mkpath(cacheDir);
 
     QString cacheKeyData = fullPath + "_"
-        + QString::number(fileInfo.lastModified().toMSecsSinceEpoch());
+        + QString::number(fileInfo.lastModified().toMSecsSinceEpoch())
+        + "_" + QString::number(fileInfo.size());
     QString cacheKeyHash = QString(QCryptographicHash::hash(
         cacheKeyData.toUtf8(), QCryptographicHash::Md5).toHex());
     QString cachedPdf = cacheDir + "/" + cacheKeyHash + ".pdf";
@@ -5165,12 +5167,13 @@ int SearchServer::getFilePageCount(const QString &fullPath)
 QString SearchServer::convertPageWithFile(const QString &fullPath, int page,
                                           const QFileInfo &fileInfo)
 {
-    // Build cache key from path + page + mtime
+    // Build cache key from path + page + mtime + size
     QString cacheDir = cacheDirPath("pages");
     QDir().mkpath(cacheDir);
 
     QString cacheKeyData = fullPath + "_page" + QString::number(page)
-        + "_" + QString::number(fileInfo.lastModified().toMSecsSinceEpoch());
+        + "_" + QString::number(fileInfo.lastModified().toMSecsSinceEpoch())
+        + "_" + QString::number(fileInfo.size());
     QString cacheKeyHash = QString(QCryptographicHash::hash(
         cacheKeyData.toUtf8(), QCryptographicHash::Md5).toHex());
     QString cachedPdf = cacheDir + "/" + cacheKeyHash + ".pdf";

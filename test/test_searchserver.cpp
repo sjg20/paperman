@@ -3541,6 +3541,28 @@ void TestSearchServer::testPdfTextLayer()
     QVERIFY(page.open(QIODevice::ReadOnly));
     QCOMPARE(pdfPageText(page.readAll(), 0), QString("beta"));
 
+    /* a page's words can arrive without the stack's date changing, and
+       the PDFs made before then are not given out again */
+    QString path = dir + "testfile.max";
+    QDateTime when = QFileInfo(path).lastModified();
+    {
+        Filemax max(dir, "testfile.max", nullptr);
+        QVERIFY(!max.load());
+        OcrPage ocr;
+        ocr.size = QSize(2000, 3000);
+        ocr.words << OcrWord{QRect(100, 100, 400, 60), "gamma", 90, 0, 0};
+        QVERIFY(!max.putPageOcr(2, ocr));
+    }
+    {
+        QFile stack(path);
+        QVERIFY(stack.open(QIODevice::ReadWrite));
+        QVERIFY(stack.setFileTime(when, QFileDevice::FileModificationTime));
+    }
+    QCOMPARE(QFileInfo(path).lastModified(), when);
+    QFile again(server.convertToPdf(path, nullptr));
+    QVERIFY(again.open(QIODevice::ReadOnly));
+    QCOMPARE(pdfPageText(again.readAll(), 2), QString("gamma"));
+
     server.stop();
 }
 
