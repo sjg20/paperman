@@ -92,8 +92,9 @@ such as *and the time before that?*
 
 An answer takes several steps, which the window shows as they are done:
 
-- Paperman asks the model what to look for, looks for it, and tells the
-  model what it found.
+- Paperman looks for the words of the question, tells the model what it
+  found, and asks what else to look for. The model can ask for papers of
+  certain dates, which go by the date of the file.
 - The model asks for the text of pages which look likely, and Paperman
   reads them.
 - This goes on until the model can answer, or has been asked six times.

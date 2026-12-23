@@ -72,10 +72,10 @@ public:
    RepoIndex *index () const { return _index.get (); }
 
    QStringList folders () override;
-   void findNames (const QString &words, const QString &folder, int max,
-                   QObject *context, Found found) override;
-   void findText (const QString &words, const QString &folder, int max,
-                  QObject *context, Found found) override;
+   void findNames (const Search &search, QObject *context,
+                   Found found) override;
+   void findText (const Search &search, QObject *context,
+                  Found found) override;
    void readPages (const QString &stack, const QList<int> &pages,
                    QObject *context, Read read) override;
    QString warning () override;

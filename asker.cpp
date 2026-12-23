@@ -24,6 +24,8 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include <QDate>
 #include <QJsonArray>
 #include <QLocale>
+#include <QRegularExpression>
+#include <QSet>
 #include <QSettings>
 
 #include "asker.h"
@@ -94,8 +96,100 @@ void Asker::ask (const QString &question)
    _found.clear ();
    _known.clear ();
    _sent.clear ();
+   _turn = 0;
    _context = new QObject (this);
-   nextTurn ();
+   lookFirst ();
+   }
+
+
+QStringList Asker::wordsToFind (const QString &question)
+   {
+   static const QSet<QString> common {
+      "about", "add", "after", "again", "all", "amount", "and", "any", "are",
+      "before", "been", "but", "can", "come", "cost", "could", "date", "did",
+      "does", "document", "documents", "each", "ever", "find", "first",
+      "for", "from", "get", "give", "got", "had", "has", "have", "her",
+      "him", "his", "how", "into", "its", "last", "latest", "list", "long",
+      "look", "make", "many", "may", "month", "most", "much", "need", "not",
+      "now", "off", "old", "one", "our", "out", "over", "page", "pages",
+      "paid", "paper", "papers", "pay", "please", "recent", "say", "says",
+      "see", "she", "should", "show", "since", "some", "spend", "spent",
+      "stack", "stacks", "tell", "than", "that", "the", "their", "them",
+      "then", "there", "these", "they", "this", "those", "time", "total",
+      "two", "until", "was", "were", "what", "when", "where", "which", "who",
+      "whose", "why", "will", "with", "would", "year", "years", "you",
+      "your"};
+   QStringList words;
+
+   for (QString word : question.split (QRegularExpression ("[^\\w'-]+"),
+                                       Qt::SkipEmptyParts))
+      {
+      word.remove (QRegularExpression ("^['-]+|('s|['-]+)$"));
+
+      bool is_number = !word.contains (QRegularExpression ("\\D"));
+      bool capitals = word.size () > 1 && word == word.toUpper ();
+
+      if (word.isEmpty () || common.contains (word.toLower ())
+          || (word.size () < 3 && !is_number && !capitals)
+          || words.contains (word, Qt::CaseInsensitive))
+         continue;
+      words << word;
+      }
+   return words;
+   }
+
+
+void Asker::readDates (const QString &text, QDate &first, QDate &last)
+   {
+   static const QRegularExpression form (
+      "^\\s*(\\d{4})(?:-(\\d{1,2})(?:-(\\d{1,2}))?)?\\s*$");
+   QRegularExpressionMatch match = form.match (text);
+
+   first = last = QDate ();
+   if (!match.hasMatch ())
+      return;
+
+   int year = match.captured (1).toInt ();
+   int month = match.captured (2).toInt ();
+   int day = match.captured (3).toInt ();
+
+   first = QDate (year, month ? month : 1, day ? day : 1);
+   if (!first.isValid () || day)
+      last = first;
+   else
+      last = first.addMonths (month ? 1 : 12).addDays (-1);
+   }
+
+
+void Asker::lookFirst ()
+   {
+   QString words = wordsToFind (_question).join (' ');
+   QObject *context = _context;
+
+   if (words.isEmpty ())
+      {
+      nextTurn ();
+      return;
+      }
+
+   QJsonObject request {{"words", words}};
+
+   expect (2);
+   search (request, true, 0);
+   if (wanted (context))
+      search (request, false, 1);
+   if (wanted (context))
+      done (2, QString ());
+   }
+
+
+void Asker::expect (int count)
+   {
+   /* everything asked for goes on at once, and an answer can come before
+      the next is asked for, so count them all first. The extra one is for
+      the caller, so that the last is not thought done until it is */
+   _results = QStringList (QVector<QString> (count + 1).toList ());
+   _waiting = count + 1;
    }
 
 
@@ -127,7 +221,8 @@ QJsonObject Asker::schema ()
       return QJsonObject {{"type", "array"}, {"items", items}};
    };
    QJsonObject text {{"type", "string"}}, number {{"type", "integer"}};
-   QJsonObject search = object ({{"words", text}, {"folder", text}});
+   QJsonObject search = object ({{"words", text}, {"folder", text},
+                                 {"from", text}, {"to", text}});
 
    return object ({
       {"find_names", list (search)},
@@ -155,10 +250,11 @@ void Asker::nextTurn ()
       "\n"
       "Each reply has all of these, empty where there is nothing to give:\n"
       "- find_names: searches of the names of stacks and the folders they "
-      "are in. Every word must be in the name or its folders, in any case, "
-      "and a part of a word will do.\n"
-      "- find_text: searches of the text on the pages. Every word must be "
-      "on the same page. The last may be the start of a word.\n"
+      "are in. Every word should be in the name or its folders, in any "
+      "case, and a part of a word will do.\n"
+      "- find_text: searches of the text on the pages. Every word should "
+      "be on the same page. The last may be the start of a word. If none "
+      "has them all, you are given those with some of them.\n"
       "- read: stacks to read, by their paths exactly as given to you, "
       "with the pages wanted, from 1.\n"
       "- answer: the answer, once you can give it. Leave it empty to be "
@@ -172,7 +268,10 @@ void Asker::nextTurn ()
       "their text read, so search names as well as text, and read the "
       "pages of stacks which look likely. The text is read from pictures of "
       "the pages and may have mistakes. The folder of a search narrows it, "
-      "and may be empty.\n"
+      "as do its dates, from and to, each a year, a month or a day such as "
+      "2025, 2025-03 or 2025-03-14. These are of the file, so usually of "
+      "when a paper was scanned, which may be long after it was written. "
+      "Any of the three may be empty.\n"
       "\n"
       "Go only by what the papers say, and say so plainly if they do not "
       "give the answer, with what you did find. Be brief, and use plain "
@@ -252,11 +351,7 @@ void Asker::act (const QJsonObject &reply)
       return;
       }
 
-   /* everything asked for goes on at once, and an answer can come before
-      the next is asked for, so count them all first. The extra one is for
-      this function, so that the last is not thought done until it is */
-   _results = QStringList (QVector<QString> (things + 1).toList ());
-   _waiting = things + 1;
+   expect (things);
 
    QObject *context = _context;
    int slot = 0;
@@ -282,17 +377,40 @@ void Asker::act (const QJsonObject &reply)
 
 void Asker::search (const QJsonObject &request, bool names, int slot)
    {
-   QString words = request.value ("words").toString ().simplified ();
-   QString folder = tidyPath (request.value ("folder").toString ());
-   QString what = names ? tr ("Looked for stacks named '%1'").arg (words)
-                        : tr ("Looked for pages with '%1'").arg (words);
-   QString title = QString ("=== %1: %2%3 ===\n")
-         .arg (names ? "find_names" : "find_text", words,
-               folder.isEmpty () ? QString () : " in " + folder);
+   AskSource::Search search;
+   QString from = request.value ("from").toString ().trimmed ();
+   QString to = request.value ("to").toString ().trimmed ();
+   QDate unused;
 
-   if (!folder.isEmpty ())
-      what += tr (" in %1").arg (folder);
-   if (words.isEmpty () || isExcluded (folder))
+   search.words = request.value ("words").toString ().simplified ();
+   search.folder = tidyPath (request.value ("folder").toString ());
+   readDates (from, search.from, unused);
+   readDates (to, unused, search.to);
+
+   QString what = names
+      ? tr ("Looked for stacks named '%1'").arg (search.words)
+      : tr ("Looked for pages with '%1'").arg (search.words);
+   QString title = QString ("=== %1: %2").arg (names ? "find_names"
+                                                     : "find_text",
+                                               search.words);
+
+   if (!search.folder.isEmpty ())
+      {
+      what += tr (" in %1").arg (search.folder);
+      title += " in " + search.folder;
+      }
+   if (search.from.isValid ())
+      {
+      what += tr (" from %1").arg (from);
+      title += " from " + from;
+      }
+   if (search.to.isValid ())
+      {
+      what += tr (" to %1").arg (to);
+      title += " to " + to;
+      }
+   title += " ===\n";
+   if (search.words.isEmpty () || isExcluded (search.folder))
       {
       done (slot, title + "(nothing found)\n\n");
       return;
@@ -300,14 +418,18 @@ void Asker::search (const QJsonObject &request, bool names, int slot)
 
    QObject *context = _context;
    auto found = [this, context, what, title, slot] (
-                   const QList<AskSource::Hit> &hits, int total,
-                   const QString &error) {
+                   const AskSource::Results &results) {
       QString text = title;
       int count = 0, hidden = 0;
 
       if (!wanted (context))
          return;
-      for (const AskSource::Hit &hit : hits)
+      if (!results.likes.isEmpty ())
+         text += "(looking for words which may be misread: "
+                 + results.likes.join (", ") + ")\n";
+      if (results.some && !results.hits.isEmpty ())
+         text += "(none has all the words; these have some of them)\n";
+      for (const AskSource::Hit &hit : results.hits)
          {
          if (isExcluded (hit.stack))
             {
@@ -319,34 +441,49 @@ void Asker::search (const QJsonObject &request, bool names, int slot)
          _known << hit.stack;
          count++;
          text += "- " + hit.stack;
-         if (hit.page >= 0)
-            text += QString (", page %1").arg (hit.page + 1);
+
+         QStringList pages;
+
+         for (int page : hit.pages)
+            pages << QString::number (page + 1);
+         if (!pages.isEmpty ())
+            text += (pages.size () == 1 ? ", page " : ", pages ")
+                    + pages.join (", ");
          if (!hit.about.isEmpty ())
             text += ": " + hit.about.simplified ();
          text += "\n";
          }
-      total = qMax (total - hidden, count);
-      if (!error.isEmpty ())
+
+      bool more = results.more || count + hidden < results.hits.size ();
+      QString says;
+
+      if (!results.error.isEmpty ())
          text += "(this search failed)\n";
       else if (!count)
          text += "(nothing found)\n";
-      else if (total > count)
-         text += QString ("(these are %1 of %2)\n").arg (count).arg (total);
-      emit step (error.isEmpty ()
-                 ? tr ("%1: %2 found").arg (what).arg (total)
-                 : tr ("%1: %2").arg (what, error));
+      else if (more)
+         text += QString ("(these are the first %1; there are more)\n")
+               .arg (count);
+      if (!results.error.isEmpty ())
+         says = results.error;
+      else if (results.some && count)
+         says = more ? tr ("over %1 found with some of the words").arg (count)
+                     : tr ("%1 found with some of the words").arg (count);
+      else
+         says = more ? tr ("over %1 found").arg (count)
+                     : tr ("%1 found").arg (count);
+      emit step (tr ("%1: %2").arg (what, says));
       if (wanted (context))
          done (slot, text + "\n");
    };
 
    /* the ones left out are asked for too, since only this knows of them,
       so ask for more than are wanted */
-   int max = _excluded.isEmpty () ? max_hits : max_hits * 4;
-
+   search.max = _excluded.isEmpty () ? max_hits : max_hits * 4;
    if (names)
-      _source->findNames (words, folder, max, context, found);
+      _source->findNames (search, context, found);
    else
-      _source->findText (words, folder, max, context, found);
+      _source->findText (search, context, found);
    }
 
 

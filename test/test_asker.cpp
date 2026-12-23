@@ -40,29 +40,46 @@ class PaperSource : public AskSource
 public:
    QStringList folders() override { return {"home", "medical", "home/old"}; }
 
-   void findNames(const QString &words, const QString &folder, int max,
-                  QObject *, Found found) override
+   void findNames(const Search &search, QObject *, Found found) override
    {
-      QList<Hit> hits;
+      Results results;
 
-      *_log << "names " + words + "|" + folder;
+      note("names", search);
       for (const QString &stack : _pages.keys())
-         if (stack.contains(words, Qt::CaseInsensitive))
-            hits << Hit {stack, -1, "file dated 1 Mar 2024"};
-      found(hits.mid(0, max), hits.size(), QString());
+         if (stack.contains(search.words, Qt::CaseInsensitive))
+            results.hits << Hit {stack, {}, "file dated 1 Mar 2024"};
+      results.hits = results.hits.mid(0, search.max);
+      found(results);
    }
 
-   void findText(const QString &words, const QString &folder, int max,
-                 QObject *, Found found) override
+   void findText(const Search &search, QObject *, Found found) override
    {
-      QList<Hit> hits;
+      Results results;
 
-      *_log << "text " + words + "|" + folder;
-      for (auto it = _pages.begin(); it != _pages.end(); ++it)
+      note("text", search);
+      for (auto it = _pages.begin(); it != _pages.end(); ++it) {
+         Hit hit {it.key(), {}, ""};
+
          for (int i = 0; i < it->size(); i++)
-            if (it->at(i).contains(words, Qt::CaseInsensitive))
-               hits << Hit {it.key(), i, it->at(i)};
-      found(hits.mid(0, max), hits.size(), QString());
+            if (it->at(i).contains(search.words, Qt::CaseInsensitive)) {
+               hit.pages << i;
+               hit.about = it->at(i);
+            }
+         if (!hit.pages.isEmpty())
+            results.hits << hit;
+      }
+      found(results);
+   }
+
+   //! note what is looked for: the words, the folder and the dates, if any
+   void note(const QString &what, const Search &search)
+   {
+      QString line = what + " " + search.words + "|" + search.folder;
+
+      if (search.from.isValid() || search.to.isValid())
+         line += "|" + search.from.toString(Qt::ISODate) + "|"
+                 + search.to.toString(Qt::ISODate);
+      *_log << line;
    }
 
    void readPages(const QString &stack, const QList<int> &pages, QObject *,
@@ -155,18 +172,22 @@ void TestAsker::testRounds()
    const QString stack = "home/boiler service.max";
    Setup s({find("boiler", "serviced"), read(stack, {2, 9}),
             say("On 3 May 2024, for $180", stack, 2, "Total $180")});
+   const QStringList first {"names boiler serviced|", "text boiler serviced|"};
 
    s.asker->ask("When was the boiler serviced?");
    QCOMPARE(s.answers, 1);
    QVERIFY(!s.asker->busy());
-   QCOMPARE(s.log, QStringList({"names boiler|", "text serviced|",
-                                "read " + stack}));
+   QCOMPARE(s.log, first + QStringList({"names boiler|", "text serviced|",
+                                        "read " + stack}));
 
-   // it starts with the question and the folders, and nothing found
+   /* it starts with the question and the folders, and what its own words
+      find, which is one page and nothing by name */
    QCOMPARE(s.prompts.size(), 3);
    QVERIFY(s.prompts[0].contains("Question: When was the boiler serviced?"));
    QVERIFY(s.prompts[0].contains("- home/old\n"));
-   QVERIFY(!s.prompts[0].contains("boiler service.max"));
+   QVERIFY(s.prompts[0].contains("=== find_names: boiler serviced ===\n"
+                                 "(nothing found)"));
+   QVERIFY(s.prompts[0].contains("- " + stack + ", page 2: Boiler"));
 
    // then it is told what was found, by name and on a page, from page 1
    QVERIFY(s.prompts[1].contains("- " + stack + ": file dated 1 Mar 2024"));
@@ -184,6 +205,46 @@ void TestAsker::testRounds()
    QCOMPARE(s.answer.sources[0].page, 1);
    QCOMPARE(s.answer.sources[0].quote, QString("Total $180"));
    QCOMPARE(s.answer.read, QStringList(stack));
+}
+
+
+void TestAsker::testWords()
+{
+   // what any question may have is left out, and what is left is kept as is
+   QCOMPARE(Asker::wordsToFind("When was the boiler last serviced, and what "
+                               "did it cost?"),
+            QStringList({"boiler", "serviced"}));
+   QCOMPARE(Asker::wordsToFind("Laura's NHS statement for 2024-25"),
+            QStringList({"Laura", "NHS", "statement", "2024-25"}));
+   QCOMPARE(Asker::wordsToFind("Where is my GP's letter about flat 7?"),
+            QStringList({"GP", "letter", "flat", "7"}));
+   QCOMPARE(Asker::wordsToFind("And before that?"), QStringList());
+
+   QDate first, last;
+
+   Asker::readDates("2025", first, last);
+   QCOMPARE(first, QDate(2025, 1, 1));
+   QCOMPARE(last, QDate(2025, 12, 31));
+   Asker::readDates("2024-02", first, last);
+   QCOMPARE(first, QDate(2024, 2, 1));
+   QCOMPARE(last, QDate(2024, 2, 29));
+   Asker::readDates("2025-03-14", first, last);
+   QCOMPARE(first, QDate(2025, 3, 14));
+   QCOMPARE(last, first);
+   for (const char *text : {"", "last year", "2025-13", "2025-02-30"}) {
+      Asker::readDates(text, first, last);
+      QVERIFY2(!first.isValid() && !last.isValid(), text);
+   }
+
+   // a search has the dates and folder which the model gives
+   QJsonObject search {{"words", "boiler"}, {"folder", "/home/"},
+                       {"from", "2023"}, {"to", "2024-06"}};
+   Setup s({QJsonObject {{"find_text", QJsonArray {search}}}, say("Yes")});
+
+   s.asker->ask("Is it there?");
+   QCOMPARE(s.log, QStringList("text boiler|home|2023-01-01|2024-06-30"));
+   QVERIFY(s.prompts[1].contains("find_text: boiler in home from 2023 to "
+                                 "2024-06"));
 }
 
 
@@ -211,8 +272,10 @@ void TestAsker::testExcluded()
    s.asker->ask("What about the boiler?");
    QCOMPARE(s.answers, 1);
 
-   // the search of everything is made, but not the ones in that folder
-   QCOMPARE(s.log, QStringList({"text boiler|"}));
+   /* the searches of everything are made, with the question's own word and
+      then the model's, but not the ones in that folder */
+   QCOMPARE(s.log, QStringList({"names boiler|", "text boiler|",
+                                "text boiler|"}));
    for (const QString &prompt : s.prompts)
       {
       QVERIFY2(!prompt.contains("- medical"), qPrintable(prompt));
@@ -365,17 +428,26 @@ void TestAsker::testLocalSource()
    for (const QString &file : files)
       QVERIFY(QFile::copy(testSrc + "/testfile.max", root + "/" + file));
 
-   // the first has words on its second page
-   {
-      Filemax max(root + "/home/", "Boiler Service.max", nullptr);
+   // the first has a word on two pages, and the second, which is old, another
+   auto write = [&](const QString &dir, const QString &name, int page,
+                    const QString &word) {
+      Filemax max(root + dir, name, nullptr);
       OcrPage ocr;
 
-      QVERIFY(!max.load());
       ocr.size = QSize(2000, 3000);
-      ocr.words << OcrWord {QRect(100, 100, 400, 60), "carburettor", 90, 0,
-                            0};
-      QVERIFY(!max.putPageOcr(1, ocr));
-      QVERIFY(!max.flush());
+      ocr.words << OcrWord {QRect(100, 100, 400, 60), word, 90, 0, 0};
+      return !max.load() && !max.putPageOcr(page, ocr) && !max.flush();
+   };
+
+   QVERIFY(write("/home/", "Boiler Service.max", 1, "carburettor"));
+   QVERIFY(write("/home/", "Boiler Service.max", 2, "carburettor"));
+   QVERIFY(write("/home/old/", "notes.max", 0, "invoice"));
+   {
+      QFile old(root + "/" + files[1]);
+
+      QVERIFY(old.open(QIODevice::ReadWrite));
+      QVERIFY(old.setFileTime(QDateTime(QDate(2009, 5, 17), QTime(9, 0)),
+                              QFileDevice::FileModificationTime));
    }
 
    LocalAskSource source(root, [files] { return files; },
@@ -396,44 +468,91 @@ void TestAsker::testLocalSource()
    QCOMPARE(source.warning(), QString());
    QCOMPARE(source.folders(), QStringList({"home", "home/old"}));
 
-   QList<AskSource::Hit> hits;
-   auto found = [&hits](const QList<AskSource::Hit> &got, int,
-                        const QString &error) {
-      QVERIFY2(error.isEmpty(), qPrintable(error));
-      hits = got;
+   AskSource::Results results;
+   auto found = [&results](const AskSource::Results &got) {
+      QVERIFY2(got.error.isEmpty(), qPrintable(got.error));
+      results = got;
    };
    QObject context;
+   AskSource::Search search;
 
    // every word is wanted, in the name or its folders; the trash is not
-   source.findNames("home boiler", "", 10, &context, found);
-   QCOMPARE(hits.size(), 1);
-   QCOMPARE(hits[0].stack, files[0]);
-   QVERIFY(hits[0].about.contains("dated"));
-   source.findNames("boiler", "home/old", 10, &context, found);
-   QCOMPARE(hits.size(), 0);
+   search.words = "home boiler";
+   source.findNames(search, &context, found);
+   QCOMPARE(results.hits.size(), 1);
+   QCOMPARE(results.hits[0].stack, files[0]);
+   QVERIFY(results.hits[0].about.contains("dated"));
+   QVERIFY(!results.some);
 
-   source.findText("carburettor", "", 10, &context, found);
-   QCOMPARE(hits.size(), 1);
-   QCOMPARE(hits[0].stack, files[0]);
-   QCOMPARE(hits[0].page, 1);
-   QCOMPARE(hits[0].about, QString("carburettor"));
+   // failing that, those with the most words
+   search.words = "home boiler nowhere";
+   source.findNames(search, &context, found);
+   QCOMPARE(results.hits.size(), 1);
+   QCOMPARE(results.hits[0].stack, files[0]);
+   QVERIFY(results.some);
+   search.words = "boiler";
+   search.folder = "home/old";
+   source.findNames(search, &context, found);
+   QCOMPARE(results.hits.size(), 0);
+   search.folder.clear();
+
+   // only files of the dates wanted
+   search.words = "home";
+   search.to = QDate(2020, 12, 31);
+   source.findNames(search, &context, found);
+   QCOMPARE(results.hits.size(), 1);
+   QCOMPARE(results.hits[0].stack, files[1]);
+   search.from = QDate(2021, 1, 1);
+   search.to = QDate();
+   source.findNames(search, &context, found);
+   QCOMPARE(results.hits.size(), 1);
+   QCOMPARE(results.hits[0].stack, files[0]);
+   search.from = QDate();
+
+   // the text on the pages, which may be on several
+   auto text = [&](const QString &words) {
+      search.words = words;
+      source.findText(search, &context, found);
+      return results.hits.size();
+   };
+
+   QCOMPARE(text("carburettor"), 1);
+   QCOMPARE(results.hits[0].stack, files[0]);
+   QCOMPARE(results.hits[0].pages.size(), 2);
+   QVERIFY(results.hits[0].pages.contains(1));
+   QVERIFY(results.hits[0].pages.contains(2));
+   QVERIFY(!results.some && results.likes.isEmpty() && !results.more);
+   search.to = QDate(2020, 12, 31);
+   QCOMPARE(text("carburettor"), 0);
+   search.to = QDate();
+
+   // no page has both words, so each with one will do
+   QCOMPARE(text("carburettor invoice"), 2);
+   QVERIFY(results.some);
+
+   // a word which is on no page may have been misread
+   QCOMPARE(text("carbnrettor"), 1);
+   QVERIFY(!results.some);
+   QCOMPARE(results.likes.size(), 1);
+   QCOMPARE(text("zeppelin"), 0);
+   QVERIFY(results.likes.isEmpty());
 
    // a page with words is not read again, and one with none is
-   QHash<int, QString> text;
+   QHash<int, QString> pages;
    int pagecount = -1;
    auto read = [&](const QHash<int, QString> &got, int count,
                    const QString &error) {
       QVERIFY2(error.isEmpty(), qPrintable(error));
-      text = got;
+      pages = got;
       pagecount = count;
    };
 
    source.readPages(files[0], {0, 1, 999}, &context, read);
    QTRY_VERIFY(pagecount >= 0);
    QVERIFY(pagecount > 1);
-   QCOMPARE(text.size(), 2);
-   QCOMPARE(text[0], QString("fresh"));
-   QCOMPARE(text[1], QString("carburettor"));
+   QCOMPARE(pages.size(), 2);
+   QCOMPARE(pages[0], QString("fresh"));
+   QCOMPARE(pages[1], QString("carburettor"));
    QCOMPARE(engine_calls, 1);
 
    // the stack itself is left as it was
