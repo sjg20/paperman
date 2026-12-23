@@ -46,6 +46,9 @@ private slots:
    //! A question can follow on, be given up on, or fail
    void testFollowOn();
    void testStop();
+
+   //! Names and text are found in a real folder, and pages read
+   void testLocalSource();
 };
 
 #endif
