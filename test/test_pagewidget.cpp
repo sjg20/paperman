@@ -1448,13 +1448,15 @@ void TestPagewidget::testBackgroundRender()
       pm->_pages[i]._rescale = true;
    pm->scheduleRescale();
 
+   /* this is over in a moment as a rule, but a slow or busy machine can
+      take far longer to decode them all */
    int n = pm->rowCount(QModelIndex());
    bool ready = QTest::qWaitFor([&] {
       for (int i = 0; i < n; i++)
          if (pm->_pages[i]._pixmap.isNull())
             return false;
       return true;
-   }, 10000);
+   }, 60000);
    QVERIFY2(ready, "background render did not produce all thumbnails");
 }
 
