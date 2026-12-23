@@ -119,28 +119,50 @@ QStringList LocalAskSource::folders ()
    }
 
 
-void LocalAskSource::findNames (const QString &words, const QString &folder,
-                                int max, QObject *, Found found)
+void LocalAskSource::findNames (const Search &search, QObject *,
+                                Found found)
    {
-   QString prefix = folder.isEmpty () ? QString () : folder + "/";
-   QStringList wanted = words.split (' ', Qt::SkipEmptyParts);
+   QString prefix = search.folder.isEmpty () ? QString ()
+                                             : search.folder + "/";
+   const QStringList wanted = search.words.split (' ', Qt::SkipEmptyParts);
+   const bool dated = search.from.isValid () || search.to.isValid ();
    QList<QPair<QDateTime, QString> > match;
+   int most = 0;
 
+   // those with the most words, which is all of them if any stack has
    for (const QString &path : stacks ())
       {
-      bool all = path.startsWith (prefix) && !wanted.isEmpty ();
+      int count = 0;
 
+      if (!path.startsWith (prefix))
+         continue;
       for (const QString &word : wanted)
-         all = all && path.contains (word, Qt::CaseInsensitive);
-      if (all)
-         match << qMakePair (QDateTime (), path);
+         count += path.contains (word, Qt::CaseInsensitive);
+      if (!count || count < most)
+         continue;
+
+      QDateTime date;
+
+      if (dated)
+         {
+         date = QFileInfo (_root + "/" + path).lastModified ();
+         if ((search.from.isValid () && date.date () < search.from)
+             || (search.to.isValid () && date.date () > search.to))
+            continue;
+         }
+      if (count > most)
+         match.clear ();
+      most = count;
+      match << qMakePair (date, path);
       }
 
    // the newest first, as those are the likeliest to be wanted
-   if (match.size () <= max_by_date)
+   if (dated || match.size () <= max_by_date)
       {
       for (auto &item : match)
-         item.first = QFileInfo (_root + "/" + item.second).lastModified ();
+         if (!item.first.isValid ())
+            item.first = QFileInfo (_root + "/" + item.second)
+                            .lastModified ();
       std::stable_sort (match.begin (), match.end (),
                         [] (const QPair<QDateTime, QString> &a,
                             const QPair<QDateTime, QString> &b) {
@@ -148,9 +170,9 @@ void LocalAskSource::findNames (const QString &words, const QString &folder,
       });
       }
 
-   QList<Hit> hits;
+   Results results;
 
-   for (const auto &item : match.mid (0, max))
+   for (const auto &item : match.mid (0, search.max))
       {
       Hit hit;
 
@@ -158,33 +180,50 @@ void LocalAskSource::findNames (const QString &words, const QString &folder,
       if (item.first.isValid ())
          hit.about = "file dated " + QLocale::c ().toString (
                                         item.first.date (), "d MMM yyyy");
-      hits << hit;
+      results.hits << hit;
       }
-   found (hits, match.size (), QString ());
+   results.more = match.size () > search.max;
+   results.some = most < wanted.size ();
+   found (results);
    }
 
 
-void LocalAskSource::findText (const QString &words, const QString &folder,
-                               int max, QObject *, Found found)
+void LocalAskSource::findText (const Search &search, QObject *, Found found)
    {
-   QList<RepoIndex::Hit> results;
-   QList<Hit> hits;
-   QString error = _index_error;
+   Results results;
 
-   // one more than is wanted shows that there are more
-   if (_index)
-      _index->search (words, folder, max + 1, results, &error);
-   for (const RepoIndex::Hit &result : results.mid (0, max))
+   if (!_index)
+      {
+      results.error = _index_error;
+      found (results);
+      return;
+      }
+
+   RepoIndex::Query query;
+
+   query.words = search.words.split (' ', Qt::SkipEmptyParts);
+   query.underDir = search.folder;
+   query.from = search.from;
+   query.to = search.to;
+   query.maxHits = search.max;
+
+   RepoIndex::Found pages = _index->searchPages (query);
+
+   for (const RepoIndex::Found::Stack &stack : pages.stacks)
       {
       Hit hit;
 
-      hit.stack = result.path;
-      hit.page = result.page;
-      hit.about = result.snippet;
+      hit.stack = stack.path;
+      hit.pages = stack.pages;
+      hit.about = stack.snippet;
       hit.about.remove ("<b>").remove ("</b>");
-      hits << hit;
+      results.hits << hit;
       }
-   found (hits, results.size (), error);
+   results.more = pages.more;
+   results.some = pages.some;
+   results.likes = pages.likes;
+   results.error = pages.error;
+   found (results);
    }
 
 

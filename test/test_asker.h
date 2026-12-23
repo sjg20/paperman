@@ -31,6 +31,9 @@ private slots:
    //! The model searches, reads and answers, and is told what was found
    void testRounds();
 
+   //! The words of a question are looked for first, and dates understood
+   void testWords();
+
    //! It cannot read a stack which no search has found
    void testOnlyFound();
 

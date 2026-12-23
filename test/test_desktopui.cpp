@@ -4880,9 +4880,11 @@ void TestDesktopUi::testAskAboutPapers()
 
    // the papers it can find are those in the repository
    QList<AskSource::Hit> hits;
-   window->asker()->source()->findNames(QFileInfo(name).completeBaseName(),
-      "", 10, this, [&hits](const QList<AskSource::Hit> &got, int,
-                            const QString &) { hits = got; });
+   AskSource::Search search;
+
+   search.words = QFileInfo(name).completeBaseName();
+   window->asker()->source()->findNames(search, this,
+      [&hits](const AskSource::Results &results) { hits = results.hits; });
    QVERIFY(!hits.isEmpty());
 
    bool listed = false;

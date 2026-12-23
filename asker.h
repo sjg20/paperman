@@ -23,6 +23,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 
 #pragma once
 
+#include <QDate>
 #include <QHash>
 #include <QJsonObject>
 #include <QObject>
@@ -44,17 +45,37 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 class AskSource
    {
 public:
+   //! what to look for
+   struct Search
+      {
+      QString words;       //!< words, whatever their case
+      QString folder;      //!< the folder to look in and below, empty for all
+      QDate from, to;      //!< the first and last date the file may have,
+                           //!< each invalid for no limit
+      int max = 30;        //!< the most stacks to give
+      };
+
    //! a stack found by a search
    struct Hit
       {
       QString stack;
-      int page = -1;    //!< the page found, from 0, or -1 for the stack
-      QString about;    //!< its date, or the words around those found
+      QList<int> pages;    //!< the pages found, from 0, best first; empty
+                           //!< if it was found by name
+      QString about;       //!< its date, or the words around those found
       };
 
-   //! \p total is how many there are, which may be more than are given
-   typedef std::function<void (const QList<Hit> &hits, int total,
-                               const QString &error)> Found;
+   //! what a search found
+   struct Results
+      {
+      QList<Hit> hits;
+      bool more = false;   //!< there are more than are given
+      bool some = false;   //!< none has all the words, so these have some
+      QStringList likes;   //!< words looked for in place of ones which are
+                           //!< nowhere, as they may be misread
+      QString error;       //!< why it could not be done, if so
+      };
+
+   typedef std::function<void (const Results &results)> Found;
 
    /** \p text has what each page asked for says, by page number from 0,
        and @p pagecount how many pages the stack has */
@@ -66,22 +87,15 @@ public:
    //! the folders in the repository, the ones nearest the top first
    virtual QStringList folders () = 0;
 
-   /** find stacks by name
+   /** find stacks by name: those with every word in their paths, or if
+       there are none, those with the most */
+   virtual void findNames (const Search &search, QObject *context,
+                           Found found) = 0;
 
-      \param words   words which must each be in the stack's path, whatever
-                     their case
-      \param folder  the folder to look in and below; empty for all
-      \param max     the most to give */
-   virtual void findNames (const QString &words, const QString &folder,
-                           int max, QObject *context, Found found) = 0;
-
-   /** find stacks by the text on their pages
-
-      \param words   words which must each be on a page
-      \param folder  the folder to look in and below; empty for all
-      \param max     the most to give */
-   virtual void findText (const QString &words, const QString &folder,
-                          int max, QObject *context, Found found) = 0;
+   /** find stacks by the text on their pages: those with every word on a
+       page, or if there are none, those with some */
+   virtual void findText (const Search &search, QObject *context,
+                          Found found) = 0;
 
    /** get the text of some of a stack's pages
 
@@ -170,7 +184,20 @@ public:
    //! give up on the question being answered, if any
    void stop ();
 
-   bool busy () const { return _turn > 0; }
+   bool busy () const { return _context != nullptr; }
+
+   /** the words of a question which are worth looking for: not those which
+       any question might have, nor any under three letters unless they are
+       numbers or in capitals */
+   static QStringList wordsToFind (const QString &question);
+
+   /** the days which a year, a month or a day stand for, such as "2025",
+       "2025-03" or "2025-03-14"
+
+      \param text   what to read
+      \param first  returns the first day, invalid if it is none of these
+      \param last   returns the last */
+   static void readDates (const QString &text, QDate &first, QDate &last);
 
    AskSource *source () const { return _source.get (); }
 
@@ -191,6 +218,13 @@ private:
    /** whether something done for @p context is still of use: it may have
        been given up on, or be for an earlier question */
    bool wanted (const QObject *context) const;
+
+   /** look for the words of the question before the model is asked, so
+       that it has something to go on the first time */
+   void lookFirst ();
+
+   //! get ready for \p count things to be done, each with a slot
+   void expect (int count);
 
    //! ask the model what to do next, or for its answer
    void nextTurn ();
@@ -215,7 +249,7 @@ private:
    QList<QPair<QString, QString> > _history;   //!< questions and answers
 
    QString _question;
-   int _turn = 0;                //!< which turn this is, or 0 if none
+   int _turn = 0;                //!< how many times the model has been asked
    QString _found;               //!< what has been found so far
    QStringList _results;         //!< what this turn finds, in order
    int _waiting = 0;             //!< how many of those are still to come
