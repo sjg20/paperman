@@ -98,6 +98,7 @@ AskWindow::AskWindow (Asker *asker, const QString &where, QWidget *parent)
 
    connect (asker, &Asker::step, this, &AskWindow::showStep);
    connect (asker, &Asker::answered, this, &AskWindow::showAnswer);
+   connect (asker, &Asker::factsKept, this, &AskWindow::showKept);
    connect (asker, &Asker::failed, this, &AskWindow::showError);
    setBusy (false);
    resize (640, 560);
@@ -237,6 +238,14 @@ void AskWindow::showEntries (bool scroll)
 
       html += QString ("<p><a name=\"question%1\"></a><b>%2</b></p>%3")
             .arg (i).arg (entry.question.toHtmlEscaped (), entry.answer);
+      if (!entry.kept.isEmpty ())
+         {
+         html += "<p>" + tr ("Kept with the papers, to find them by later:")
+                            .toHtmlEscaped ();
+         for (const QString &line : entry.kept)
+            html += "<br>" + line.toHtmlEscaped ();
+         html += "</p>";
+         }
       if (entry.answer.isEmpty () || entry.steps.isEmpty ())
          continue;
       html += QString ("<p><a href=\"steps:%1\">%2</a>").arg (i)
@@ -297,7 +306,25 @@ void AskWindow::showAnswer (const Asker::Answer &answer)
       html += "<p><i>" + tr ("Not looked in: %1")
             .arg (_asker->excluded ().join (", ")).toHtmlEscaped ()
             + "</i></p>";
+   _entries.last ().number = answer.number;
    finished (html);
+   }
+
+
+void AskWindow::showKept (int number, const QString &stack,
+                          const Docfacts &facts, const QString &error)
+   {
+   for (Entry &entry : _entries)
+      {
+      if (entry.number != number)
+         continue;
+      if (error.isEmpty ())
+         entry.kept << tr ("%1: %2").arg (stack, facts.toLine ());
+      else
+         entry.steps << tr ("Cannot keep facts with %1: %2").arg (stack,
+                                                                  error);
+      showEntries (false);
+      }
    }
 
 

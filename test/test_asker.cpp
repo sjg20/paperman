@@ -13,6 +13,7 @@
 #include "../localasksource.h"
 #include "../ocrpage.h"
 #include "../repoindex.h"
+#include "../searchindex.h"
 #include "test_asker.h"
 
 
@@ -49,7 +50,7 @@ public:
       note("names", search);
       for (const QString &stack : _pages.keys())
          if (stack.contains(search.words, Qt::CaseInsensitive))
-            results.hits << Hit {stack, {}, "file dated 1 Mar 2024"};
+            results.hits << Hit {stack, {}, "file dated 1 Mar 2024", ""};
       results.hits = results.hits.mid(0, search.max);
       found(results);
    }
@@ -60,7 +61,7 @@ public:
 
       note("text", search);
       for (auto it = _pages.begin(); it != _pages.end(); ++it) {
-         Hit hit {it.key(), {}, ""};
+         Hit hit {it.key(), {}, "", ""};
 
          for (int i = 0; i < it->size(); i++)
             if (it->at(i).contains(search.words, Qt::CaseInsensitive)) {
@@ -96,7 +97,29 @@ public:
       read(text, _pages[stack].size(), QString());
    }
 
+   void findFacts(const FactsQuery &query, int, QObject *,
+                  Found found) override
+   {
+      Results results;
+
+      *_log << "facts " + QStringList {query.type, query.from, query.text,
+                  query.underDir, query.dateFrom, query.dateTo,
+                  query.minAmount, query.maxAmount}.join('|');
+      for (const QString &stack : _pages.keys())
+         results.hits << Hit {stack, {}, "", "bill, Warm Homes"};
+      found(results);
+   }
+
+   void keepFacts(const QString &stack, const Docfacts &facts, QObject *,
+                  Kept kept) override
+   {
+      *_log << "keep " + stack + "|" + facts.toLine();
+      kept(_keep, _keep_error);
+   }
+
    QStringList *_log = nullptr;
+   bool _keep = true;
+   QString _keep_error;
    QMap<QString, QStringList> _pages {
       {"home/boiler service.max", {"Cover", "Boiler serviced on 3 May 2024. "
                                             "Total  $180"}},
@@ -564,6 +587,128 @@ void TestAsker::testLocalSource()
    QVERIFY(!max.load());
    QVERIFY(!max.getPageOcr(0, ocr));
    QVERIFY(ocr.isEmpty());
+}
+
+
+void TestAsker::testFacts()
+{
+   const QString stack = "home/boiler service.max";
+   const QString secret = "medical/blood test.max";
+   auto facts = [](const QString &which, const QString &amount) {
+      return QJsonObject {{"stack", which}, {"type", "bill"},
+                          {"from", "Warm Homes"}, {"date", "2024-05-03"},
+                          {"period", ""}, {"amount", amount},
+                          {"currency", "NZD"}, {"summary", "Yearly service"}};
+   };
+   QJsonObject look {{"find_facts", QJsonArray {
+      QJsonObject {{"type", "bill"}, {"from", " Warm  Homes"},
+                   {"words", ""}, {"folder", "/home/"},
+                   {"date_from", "2024"}, {"date_to", "2024-5"},
+                   {"min_amount", "100"}, {"max_amount", "lots"}},
+      QJsonObject {{"folder", "home"}},
+      QJsonObject {{"type", "bill"}, {"folder", "medical/old"}}}}};
+   QJsonObject answer = say("It cost $180", stack, 2);
+
+   answer["facts"] = QJsonArray {facts(stack, "180"), facts(stack, "180"),
+                                 facts(secret, "1")};
+
+   Setup s({look, look, read(stack, {1, 2}), answer});
+   QStringList steps, kept;
+
+   s.asker->setExcluded({"medical"});
+   connect(s.asker.data(), &Asker::step, this,
+           [&steps](const QString &what) { steps << what; });
+   connect(s.asker.data(), &Asker::factsKept, this,
+           [&](int number, const QString &which, const Docfacts &what,
+               const QString &error) {
+      QCOMPARE(number, s.answer.number);
+      kept << which + "|" + what.toLine() + "|" + error;
+   });
+   s.asker->ask("How much?");
+   QCOMPARE(s.error, QString());
+   QCOMPARE(s.answers, 1);
+
+   /* what makes no sense is dropped, and nothing is looked for if nothing is
+      left, nor in a folder which is left out */
+   QStringList looked = s.log.filter("facts ");
+   QCOMPARE(looked.size(), 2);
+   QCOMPARE(looked[0], QString("facts bill|Warm Homes||home|2024||100|"));
+   QCOMPARE(steps[0], QString("Looked for papers of type 'bill', from 'Warm "
+                              "Homes', dated 2024 or later, for 100 or more, "
+                              "in home: 1 found"));
+   QVERIFY(s.prompts[1].contains("- " + stack + " [bill, Warm Homes]\n"));
+   QCOMPARE(s.prompts.last().count("[bill, Warm Homes]"), 1);
+   QVERIFY(!s.prompts.join("").contains(secret));
+
+   // facts are kept once, and only about a stack it was sent
+   const QString line = "bill, Warm Homes, 2024-05-03, 180 NZD: Yearly "
+                        "service";
+   QCOMPARE(s.log.filter("keep "), QStringList("keep " + stack + "|" + line));
+   QCOMPARE(kept, QStringList(stack + "|" + line + "|"));
+
+   // an amount which is not on its pages is dropped, however it is written
+   auto amount = [&](const QString &page, const QString &given) {
+      Setup t({find("boiler", ""), read(stack, {1})});
+      QJsonObject reply = say("Yes");
+
+      reply["facts"] = QJsonArray {facts(stack, given)};
+      t.backend->_replies << reply;
+      t.source->_pages[stack] = QStringList(page);
+      t.asker->ask("Boiler?");
+      return t.log.last().contains(given + " NZD");
+   };
+
+   QVERIFY(amount("Total $1,184.20 due", "1184.20"));
+   QVERIFY(amount("Total 1.184,20 due", "1184.2"));
+   QVERIFY(amount("Total 1 184.20 due", "1184.20"));
+   QVERIFY(amount("4 May 20 184.20 due", "184.20"));
+   QVERIFY(amount("Total $184.00 due", "184"));
+   QVERIFY(amount("Total $184 due", "184.00"));
+   QVERIFY(amount("Refund -$184.20", "-184.20"));
+   QVERIFY(!amount("Total $1,184.20 due", "184.20"));
+   QVERIFY(!amount("Total $184.20 due", "184.26"));
+
+   // nor are any kept about a stack whose first page was not read
+   Setup u({find("boiler", ""), read(stack, {2}), answer});
+   u.asker->ask("Boiler?");
+   QCOMPARE(u.answers, 1);
+   QCOMPARE(u.log.filter("keep "), QStringList());
+
+   // or if the user does not want them, when it is not asked for them
+   Setup v({find("boiler", ""), read(stack, {1}), answer});
+   v.asker->setKeepFacts(false);
+   v.asker->ask("Boiler?");
+   QCOMPARE(v.answers, 1);
+   QCOMPARE(v.log.filter("keep "), QStringList());
+
+   // the window lists what was kept, and why something could not be
+   QJsonObject whole = read(stack, {1, 2});
+   Setup w({whole, answer, whole, answer, whole, answer});
+   AskWindow window(w.asker, "papers");
+
+   window.ask("What about the boiler?");
+   QVERIFY(window.transcript().contains("Kept with the papers"));
+   QVERIFY(window.transcript().contains(stack + ": " + line));
+
+   int before = window.transcript().count("Kept with the papers");
+   w.source->_keep = false;
+   window.ask("And the boiler?");
+   QCOMPARE(window.transcript().count("Kept with the papers"), before);
+   QCOMPARE(w.log.filter("keep ").size(), 2);
+   w.source->_keep_error = "disk full";
+   window.ask("Is that the boiler?");
+   QCOMPARE(window.transcript().count("Kept with the papers"), before);
+   emit window.findChild<QTextBrowser *>("askLog")
+      ->anchorClicked(QUrl("steps:2"));
+   QVERIFY(window.transcript().contains("Cannot keep facts with " + stack
+                                        + ": disk full"));
+
+   // it is on until turned off in the settings
+   QSettings().remove("assistant");
+   QVERIFY(Asker::keepFactsSetting());
+   Asker::setKeepFactsSetting(false);
+   QVERIFY(!Asker::keepFactsSetting());
+   QSettings().remove("assistant");
 }
 
 

@@ -25,6 +25,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 
 #include <QDate>
 #include <QHash>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QObject>
 #include <QSet>
@@ -35,9 +36,13 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include <memory>
 
 #include "assistant.h"
+#include "docfacts.h"
+
+struct FactsQuery;
 
 /** Where Asker looks for the answer to a question: a repository, which it
-    can search and read but not change.
+    can search and read. The only thing it can add to a stack is the facts
+    about it, and only where it has none.
 
     Stacks and folders are named by their paths below the top of the
     repository. Each call gives its answer by calling a function, which may
@@ -62,6 +67,7 @@ public:
       QList<int> pages;    //!< the pages found, from 0, best first; empty
                            //!< if it was found by name
       QString about;       //!< its date, or the words around those found
+      QString facts;       //!< what is kept about its document, if anything
       };
 
    //! what a search found
@@ -81,6 +87,10 @@ public:
        and @p pagecount how many pages the stack has */
    typedef std::function<void (const QHash<int, QString> &text,
                                int pagecount, const QString &error)> Read;
+
+   /** \p kept is true if facts were kept, and false with no error if the
+       stack was left alone, as it has some already or cannot keep them */
+   typedef std::function<void (bool kept, const QString &error)> Kept;
 
    virtual ~AskSource () {}
 
@@ -103,6 +113,20 @@ public:
       \param pages  the pages wanted, from 0; those it lacks are ignored */
    virtual void readPages (const QString &stack, const QList<int> &pages,
                            QObject *context, Read read) = 0;
+
+   /** find stacks by the facts kept about their documents, the latest
+       documents first
+
+      \param query  what to look for, with the folder in place of the full
+                    path of a directory
+      \param max    the most stacks to give */
+   virtual void findFacts (const FactsQuery &query, int max, QObject *context,
+                           Found found);
+
+   /** keep facts about a stack's document with the stack, unless it has
+       some, leaving its date as it is */
+   virtual void keepFacts (const QString &stack, const Docfacts &facts,
+                           QObject *context, Kept kept);
 
    //! what the user should know about how much can be found, if anything
    virtual QString warning () { return QString (); }
@@ -129,6 +153,10 @@ public:
     search or for the text of pages of a stack which a search has found, so
     nothing written on a page can make it do more than that.
 
+    With its answer the model also says what each paper it read is: who it
+    is from, its date and so on. These facts are kept with those stacks which
+    have none, so that a later question can find them by it.
+
     What is sent is the question and those before it, the names of folders,
     the names of the stacks found, and the text of the pages read. Folders
     can be left out, and then nothing in them is searched for, read or
@@ -151,6 +179,7 @@ public:
       QString text;
       QList<Source> sources;
       QStringList read;    //!< each stack whose pages were sent
+      int number = 0;      //!< which answer this is, counting from 1
       };
 
    //! the most times the model is asked for each question
@@ -176,6 +205,9 @@ public:
    //! the most stacks named to draft that from
    static constexpr int max_examples = 600;
 
+   //! the most stacks which facts are kept about after each question
+   static constexpr int max_kept = 20;
+
    //! the most folders named, and questions before this one
    static constexpr int max_folders = 300;
    static constexpr int max_history = 5;
@@ -194,6 +226,13 @@ public:
    //! folders to leave out, from the settings
    static QStringList excludedSetting ();
    static void setExcludedSetting (const QStringList &folders);
+
+   //! whether to keep facts about the papers read, which it does at first
+   void setKeepFacts (bool keep) { _keep_facts = keep; }
+
+   //! the same, from the settings
+   static bool keepFactsSetting ();
+   static void setKeepFactsSetting (bool keep);
 
    /** ask a question, which may follow on from those before. Nothing
        happens if one is being answered */
@@ -236,6 +275,16 @@ signals:
    //! here is the answer
    void answered (const Asker::Answer &answer);
 
+   /** facts about a paper read for an answer were kept with it, or could
+       not be. This comes after the answer, perhaps after another question
+
+      \param number  the number of the answer
+      \param stack   the stack
+      \param facts   what was kept
+      \param error   why it could not be kept, or empty if it was */
+   void factsKept (int number, const QString &stack, const Docfacts &facts,
+                   const QString &error);
+
    //! there is no answer, and why
    void failed (const QString &error);
 
@@ -257,13 +306,31 @@ private:
    //! ask the model what to do next, or for its answer
    void nextTurn ();
    QString prompt () const;
-   static QJsonObject schema ();
+   QJsonObject schema () const;
 
    /** do what the model asked for, then ask it again. Each thing asked for
        has a slot, which keeps what was found in the order it was asked */
    void act (const QJsonObject &reply);
    void search (const QJsonObject &request, bool names, int slot);
+   void searchFacts (const QJsonObject &request, int slot);
    void read (const QJsonObject &request, int slot);
+
+   /** make a search, giving what it found to the function it is passed, and
+       tell the model and the user
+
+      \param slot   the slot it has
+      \param title  what was looked for, for the model
+      \param what   the same, for the user */
+   AskSource::Found gotFound (int slot, const QString &title,
+                              const QString &what);
+
+   /** keep the facts which the model gives with its answer
+
+      \param given   what it gave
+      \param number  the number of the answer
+      \param sent    the pages it was sent of each stack */
+   void keepFacts (const QJsonArray &given, int number,
+                   const QHash<QString, QHash<int, QString> > &sent);
 
    //! what was asked for in @p slot is done, and @p text says what it found
    void done (int slot, const QString &text);
@@ -277,11 +344,14 @@ private:
    QList<QPair<QString, QString> > _history;   //!< questions and answers
 
    QString _question;
+   bool _keep_facts = true;
+   int _answers = 0;             //!< how many answers there have been
    int _turn = 0;                //!< how many times the model has been asked
    QString _found;               //!< what has been found so far
    QStringList _results;         //!< what this turn finds, in order
    int _waiting = 0;             //!< how many of those are still to come
    QSet<QString> _known;         //!< the stacks the model has been told of
+   QSet<QString> _facts_given;   //!< those whose facts it has been given
    QHash<QString, QHash<int, QString> > _sent;    //!< pages sent, by stack
 
    /* what a request is made on behalf of: deleted to give up on it, so

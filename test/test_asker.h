@@ -53,6 +53,9 @@ private slots:
    //! Names and text are found in a real folder, and pages read
    void testLocalSource();
 
+   //! Papers are found by facts about them, which each answer adds to
+   void testFacts();
+
    //! Notes on the filing go with each question, and can be drafted
    void testGuide();
 
