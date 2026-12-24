@@ -44,6 +44,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 
 class QCoreApplication;
 class QDate;
+class QDateTime;
 class QDropEvent;
 class Operation;
 
@@ -531,6 +532,16 @@ bool utilRenameFile(const QString &from, const QString &to, QString *error);
     \param error  returns the error string on failure
     \returns true on success */
 bool utilReplaceFile(const QString &from, const QString &to, QString *error);
+
+/** set a file's date, such as to put back what it was before a change which
+    is not to its contents as the user sees them
+
+    \param path   the file
+    \param when   its new date of modification
+    \param error  returns the error string on failure
+    \returns true on success */
+bool utilSetFileDate(const QString &path, const QDateTime &when,
+                     QString *error);
 
 /**
  * @brief Set up the utils file

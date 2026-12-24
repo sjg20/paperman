@@ -51,6 +51,7 @@ HEADERS += builddate.h \
     serverlog.h \
     tokenstore.h \
     reporeader.h \
+    stackedit.h \
     repoindex.h \
     searchindex.h \
     userstore.h \
@@ -88,6 +89,7 @@ SOURCES += searchserver.cpp \
     serverlog.cpp \
     tokenstore.cpp \
     reporeader.cpp \
+    stackedit.cpp \
     repoindex.cpp \
     searchindex.cpp \
     userstore.cpp \

@@ -220,6 +220,7 @@ HEADERS += desktopwidget.h \
     repoindex.h \
     asker.h \
     localasksource.h \
+    stackedit.h \
     askwindow.h \
     backend.h \
     blockwatch.h \
@@ -318,6 +319,7 @@ SOURCES += desktopwidget.cpp \
     repoindex.cpp \
     asker.cpp \
     localasksource.cpp \
+    stackedit.cpp \
     askwindow.cpp \
     backend.cpp \
     blockwatch.cpp \

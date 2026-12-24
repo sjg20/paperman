@@ -20,6 +20,7 @@ License: GPL-2
 
 #include "ocrpage.h"
 #include "ocrtess.h"
+#include "stackedit.h"
 
 template <typename T> class QFutureWatcher;
 
@@ -102,16 +103,7 @@ signals:
     void idle();
 
 private:
-    /** a stack's size and time of change, which tell when it changes */
-    struct Stamp
-    {
-        qint64 mtime = 0;
-        qint64 size = -1;
-
-        bool operator==(const Stamp &o) const
-            { return mtime == o.mtime && size == o.size; }
-        bool operator!=(const Stamp &o) const { return !(*this == o); }
-    };
+    typedef StackEdit::Stamp Stamp;
 
     struct Found
     {
@@ -129,7 +121,6 @@ private:
         bool cancelled = false;
     };
 
-    static Stamp stampOf(const QString &path);
     static QList<Found> scan(const QString &repoPath,
                              const std::atomic<bool> *stop);
     static Result readStack(const QString &repoPath, const QString &relPath,
