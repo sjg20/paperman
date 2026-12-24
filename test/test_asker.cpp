@@ -8,12 +8,18 @@
 #include <QTemporaryDir>
 #include <QTextBrowser>
 
+#ifndef _WIN32
+#include <sys/stat.h>
+#endif
+
 #include "../askwindow.h"
 #include "../filemax.h"
 #include "../localasksource.h"
 #include "../ocrpage.h"
 #include "../repoindex.h"
 #include "../searchindex.h"
+#include "../stackedit.h"
+#include "../utils.h"
 #include "test_asker.h"
 
 
@@ -709,6 +715,221 @@ void TestAsker::testFacts()
    Asker::setKeepFactsSetting(false);
    QVERIFY(!Asker::keepFactsSetting());
    QSettings().remove("assistant");
+}
+
+
+void TestAsker::testKeepFacts()
+{
+   QTemporaryDir tmp;
+   QVERIFY(tmp.isValid());
+   QString root = tmp.path() + "/papers";
+   QVERIFY(QDir().mkpath(root + "/home"));
+   QStringList files {"home/a.max", "home/b.max", "home/c.pdf"};
+
+   // what is in the PDF does not matter, as it is not to be opened
+   for (const QString &file : files)
+      QVERIFY(QFile::copy(testSrc + "/testfile.max", root + "/" + file));
+
+   const QDateTime old(QDate(2009, 5, 17), QTime(9, 0));
+   QString error;
+
+   for (const QString &file : files)
+      {
+      QVERIFY(QFile::setPermissions(root + "/" + file,
+         QFile::ReadOwner | QFile::WriteOwner | QFile::ReadGroup));
+      QVERIFY(utilSetFileDate(root + "/" + file, old, &error));
+      }
+
+   auto read = [&root](const QString &file) {
+      QFileInfo fi(root + "/" + file);
+      Filemax max(fi.path() + "/", fi.fileName(), nullptr);
+      Docfacts facts;
+
+      if (max.load() || Docfacts::read(&max, facts))
+         facts.summary = "cannot be read";
+      return facts;
+   };
+   auto contents = [&root](const QString &file) {
+      QFile f(root + "/" + file);
+
+      return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+   };
+
+   LocalAskSource source(root, [files] { return files; },
+                         tmp.path() + "/ask.db");
+   if (!source.warning().isEmpty())
+      {
+      QSignalSpy synced(source.index(), &RepoIndex::synced);
+
+      QVERIFY(synced.count() || synced.wait());
+      }
+
+   QStringList told, results;
+   QObject context;
+   Docfacts facts;
+
+   facts.type = "bill";
+   facts.from = "Warm Homes";
+   facts.date = "2024-05-03";
+   facts.amount = "180.00";
+   source.setOnKept([&told](const QString &stack, const Docfacts &) {
+      told << stack;
+   });
+
+   auto keep = [&](const QString &stack, const Docfacts &what) {
+      int before = results.size();
+
+      source.keepFacts(stack, what, &context,
+                       [&](bool kept, const QString &error) {
+         results << (kept ? "kept" : "left") + error;
+      });
+      return QTest::qWaitFor([&] { return results.size() > before; })
+             ? results.last() : QString("no reply");
+   };
+
+   // the facts go in the file, which keeps its date and permissions
+   QFileInfo was(root + "/" + files[0]);
+   qint64 size = was.size();
+   QFile::Permissions perms = was.permissions();
+
+   QCOMPARE(keep(files[0], facts), QString("kept"));
+   QCOMPARE(told, QStringList(files[0]));
+   QCOMPARE(read(files[0]).toLine(), facts.toLine());
+
+   QFileInfo now(root + "/" + files[0]);
+   QCOMPARE(now.lastModified(), old);
+   QCOMPARE(now.permissions(), perms);
+   QVERIFY(now.size() != size);
+
+   // and is found by them
+   AskSource::Results found;
+   FactsQuery query;
+
+   query.from = "warm";
+   query.dateTo = "2024";
+   query.underDir = "home";
+   auto look = [&] {
+      source.findFacts(query, 5, &context,
+                       [&found](const AskSource::Results &got) {
+         found = got;
+      });
+      return found.hits.size();
+   };
+   QTRY_COMPARE(look(), 1);
+   QCOMPARE(found.hits[0].stack, files[0]);
+   QCOMPARE(found.hits[0].facts, facts.toLine());
+   QVERIFY(!found.more && found.error.isEmpty());
+   query.underDir = "elsewhere";
+   QCOMPARE(look(), 0);
+
+   // they are given with it however it is found
+   AskSource::Search search;
+
+   search.words = "home";
+   source.findNames(search, &context,
+                    [&found](const AskSource::Results &got) { found = got; });
+   QCOMPARE(found.hits.size(), 3);
+   for (const AskSource::Hit &hit : found.hits)
+      QCOMPARE(hit.facts, hit.stack == files[0] ? facts.toLine() : QString());
+
+   // facts which are there are not replaced
+   QByteArray data = contents(files[0]);
+   Docfacts other = facts;
+
+   other.from = "Someone Else";
+   QCOMPARE(keep(files[0], other), QString("left"));
+   QCOMPARE(contents(files[0]), data);
+
+   // a PDF is left alone, as is one which has gone
+   data = contents(files[2]);
+   QCOMPARE(keep(files[2], facts), QString("left"));
+   QCOMPARE(contents(files[2]), data);
+   QCOMPARE(keep("home/gone.max", facts), QString("left"));
+
+   // one which is damaged is not touched, and there is a reason
+   QFile bad(root + "/home/bad.max");
+
+   QVERIFY(bad.open(QIODevice::WriteOnly) && bad.write("nonsense") == 8);
+   bad.close();
+   QVERIFY(keep("home/bad.max", facts).size() > 4);
+   QCOMPARE(contents("home/bad.max"), QByteArray("nonsense"));
+
+   /* where the copy cannot have the stack's group, the stack itself is
+      changed, so that it is still the same file */
+   auto inode = [&root](const QString &file) {
+#ifdef _WIN32
+      return QFileInfo::exists(root + "/" + file);
+#else
+      struct stat st;
+
+      return ::stat(QFile::encodeName(root + "/" + file).constData(), &st)
+             ? 0 : st.st_ino;
+#endif
+   };
+   const QString shared = "home/shared.max";
+
+   QVERIFY(QFile::copy(testSrc + "/testfile.max", root + "/" + shared));
+   QVERIFY(utilSetFileDate(root + "/" + shared, old, &error));
+
+   auto node = inode(shared);
+
+   StackEdit::setGroupFails(true);
+
+   QString shared_result = keep(shared, facts);
+
+   StackEdit::setGroupFails(false);
+   QCOMPARE(shared_result, QString("kept"));
+   QCOMPARE(inode(shared), node);
+   QCOMPARE(read(shared).toLine(), facts.toLine());
+   QCOMPARE(QFileInfo(root + "/" + shared).lastModified(), old);
+
+   // nothing is left behind
+   QCOMPARE(QDir(root + "/home").entryList(QDir::Files | QDir::Hidden,
+                                           QDir::Name),
+            QStringList({"a.max", "b.max", "bad.max", "c.pdf",
+                         "shared.max"}));
+
+   // one which is open here is only changed by what has it open
+   bool open = false;
+   QStringList asked;
+
+   source.setKeeper([&](const QString &path, const Docfacts &, bool &kept,
+                        QString &) {
+      asked << path;
+      kept = open;
+      return open;
+   });
+   data = contents(files[1]);
+   open = true;
+   QCOMPARE(keep(files[1], facts), QString("kept"));
+   QCOMPARE(asked, QStringList(root + "/" + files[1]));
+   QCOMPARE(contents(files[1]), data);
+
+   // even if it is opened while the change is made ready
+   int before = results.size();
+
+   open = false;
+   source.keepFacts(files[1], facts, &context,
+                    [&](bool kept, const QString &) {
+      results << (kept ? "kept" : "left");
+   });
+   open = true;
+   QTRY_COMPARE(results.size(), before + 1);
+   QCOMPARE(results.last(), QString("kept"));
+   QCOMPARE(contents(files[1]), data);
+
+   // a stack which changes meanwhile is left as it now is
+   StackEdit edit(root + "/" + files[1], "test",
+                  StackEdit::stampOf(root + "/" + files[1]));
+   bool changed = false;
+
+   QVERIFY2(edit.prepare([&facts](Filemax &max) {
+               return Docfacts::write(&max, facts);
+            }, &error), qPrintable(error));
+   QVERIFY(utilSetFileDate(root + "/" + files[1], old.addDays(1), &error));
+   QVERIFY(!edit.commit(&changed, &error));
+   QVERIFY(changed);
+   QCOMPARE(contents(files[1]), data);
 }
 
 

@@ -56,6 +56,9 @@ private slots:
    //! Papers are found by facts about them, which each answer adds to
    void testFacts();
 
+   //! Facts are kept in a real stack's file, which is otherwise as it was
+   void testKeepFacts();
+
    //! Notes on the filing go with each question, and can be drafted
    void testGuide();
 

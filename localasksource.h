@@ -44,7 +44,11 @@ class RepoIndex;
 
     A page whose text has not been read has it read when the page is asked
     for, so that a stack found by its name is of use too. What is read then
-    is not kept */
+    is not kept.
+
+    Facts are only kept with Paperman's own stacks which belong to the user.
+    To change a PDF writes the whole of it again, which would spoil a
+    signature, and to replace a stack makes it the user's */
 class LocalAskSource : public AskSource
    {
 public:
@@ -54,6 +58,17 @@ public:
    /** reads an image, on another thread; returns an error message, or an
        empty string if ok */
    typedef std::function<QString (QImage &image, OcrPage &page)> Engine;
+
+   /** keeps facts about a stack which this program has open, given by its
+       full path. Returns false if it does not have it open. Otherwise it
+       keeps them unless the stack has some, and returns in @p kept whether
+       it did, and in @p error why it could not */
+   typedef std::function<bool (const QString &path, const Docfacts &facts,
+                               bool &kept, QString &error)> Keeper;
+
+   //! called when a stack has had facts kept, by its path below the top
+   typedef std::function<void (const QString &stack, const Docfacts &facts)>
+      OnKept;
 
    /** \param root       the repository's top directory
        \param files      gives the files in it, on this thread
@@ -68,6 +83,11 @@ public:
    //! use this to read pages rather than tesseract, such as for testing
    void setEngine (const Engine &engine) { _engine = engine; }
 
+   //! what keeps facts about a stack which this program has open, if any
+   void setKeeper (const Keeper &keeper) { _keeper = keeper; }
+
+   void setOnKept (const OnKept &on_kept) { _on_kept = on_kept; }
+
    //! the index of what is on the pages
    RepoIndex *index () const { return _index.get (); }
 
@@ -78,6 +98,10 @@ public:
                   Found found) override;
    void readPages (const QString &stack, const QList<int> &pages,
                    QObject *context, Read read) override;
+   void findFacts (const FactsQuery &query, int max, QObject *context,
+                   Found found) override;
+   void keepFacts (const QString &stack, const Docfacts &facts,
+                   QObject *context, Kept kept) override;
    QString warning () override;
    QString guide () override;
    QString setGuide (const QString &text) override;
@@ -87,12 +111,18 @@ private:
    //! where the user's notes about the filing are kept
    QString guidePath () const;
 
+   //! facts have been kept with a stack, or not: say so
+   void keptFacts (const QString &stack, const Docfacts &facts, bool kept,
+                   const QString &error, const Kept &done);
+
    //! the files, leaving out those in hidden folders, such as the trash
    QStringList stacks () const;
 
    QString _root;
    Files _files;
    Engine _engine;
+   Keeper _keeper;
+   OnKept _on_kept;
    std::unique_ptr<RepoIndex> _index;
    QString _index_error;      //!< why there is no index, if there is none
    QThreadPool _pool;         //!< reads pages
