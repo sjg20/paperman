@@ -37,8 +37,9 @@ class QUrl;
 
     The questions and answers run down the window, with the box for the next
     question below. Under each answer are the pages it comes from, each a
-    link which opens that page, and another which lists what was looked for
-    and read to find it, so that the user can see what the model was told.
+    link which opens that page, then any facts which were kept with the papers
+    read for it, and a link which lists what was looked for and read to find
+    it, so that the user can see what the model was told.
 
     The window stays open while the rest of Paperman is used */
 class AskWindow : public QDialog
@@ -77,6 +78,8 @@ private slots:
    void showStep (const QString &what);
    void showAnswer (const Asker::Answer &answer);
    void showError (const QString &error);
+   void showKept (int number, const QString &stack, const Docfacts &facts,
+                  const QString &error);
    void followLink (const QUrl &url);
 
 private:
@@ -87,6 +90,8 @@ private:
       QString answer;          //!< the answer or why there is none, as HTML
       QStringList steps;       //!< what was looked for and read
       bool show_steps = false; //!< they are listed, not only counted
+      int number = 0;          //!< the answer's number, 0 if there is none
+      QStringList kept;        //!< facts kept with the papers read for it
       };
 
    /** show all the entries
