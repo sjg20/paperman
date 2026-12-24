@@ -327,6 +327,10 @@ private slots:
    //! an uncompressed tile at the corner of an image stays within it
    void testTileAtCorner();
 
+   /** a stack need not have an OCR annotation, whatever is in its place,
+       but one with any other annotation out of place is refused */
+   void testAnnotSize();
+
    //! an error left on a stack does not stop it being read
    void testLoadAfterError();
 

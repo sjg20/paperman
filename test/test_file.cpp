@@ -6,6 +6,7 @@
 #include <QTextStream>
 #include <QThread>
 #include <QTemporaryDir>
+#include <QtEndian>
 #include <QtTest/QtTest>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -6160,6 +6161,97 @@ void TestFile::testTileAtCorner()
 
    // and nothing is written past the end
    QCOMPARE(image.right(guard), QByteArray(guard, char(0xaa)));
+}
+
+
+void TestFile::testAnnotSize()
+{
+   QTemporaryDir tmp;
+   QString dir = tmp.path() + "/";
+   QHash<int, QString> updates;
+   QString text;
+
+   QVERIFY(tmp.isValid());
+   QVERIFY(!copyFixture("testfile.max", tmp.path()).isEmpty());
+   updates[File::Annot_author] = "an author";
+   updates[File::Annot_notes] = "a note";
+   updates[File::Annot_ocr] = "some words";
+
+   // put a size below zero in place of that of an annotation
+   auto spoil = [&dir](File::e_annot type) {
+      const int header = 0xac, first = 0x22, each = 8, size = 4;
+      QFile file(dir + "testfile.max");
+      uchar word[4];
+
+      // the header says where the annotations are
+      if (!file.open(QIODevice::ReadWrite) || !file.seek(header)
+          || file.read(reinterpret_cast<char *>(word), 4) != 4)
+         return false;
+
+      const int annot = qFromLittleEndian<qint32>(word);
+
+      qToLittleEndian<qint32>(-200, word);
+      return annot > 0 && file.seek(annot + first + type * each + size)
+         && file.write(reinterpret_cast<char *>(word), 4) == 4;
+   };
+
+   {
+      Filemax max(dir, "testfile.max", nullptr);
+
+      QVERIFY(!max.load());
+      QVERIFY(!max.putAnnot(updates));
+      QVERIFY(!max.flush());
+   }
+
+   // with no OCR annotation the others are there, and can be changed
+   QVERIFY(spoil(File::Annot_ocr));
+   {
+      Filemax max(dir, "testfile.max", nullptr);
+
+      QVERIFY(!max.load());
+      QVERIFY(!max.getAnnot(File::Annot_ocr, text));
+      QCOMPARE(text, QString());
+      QVERIFY(!max.getAnnot(File::Annot_author, text));
+      QCOMPARE(text, QString("an author"));
+
+      QHash<int, QString> change;
+
+      change[File::Annot_notes] = "another note";
+      QVERIFY(!max.putAnnot(change));
+      QVERIFY(!max.flush());
+   }
+   {
+      Filemax max(dir, "testfile.max", nullptr);
+
+      QVERIFY(!max.load());
+      QVERIFY(!max.getAnnot(File::Annot_author, text));
+      QCOMPARE(text, QString("an author"));
+      QVERIFY(!max.getAnnot(File::Annot_notes, text));
+      QCOMPARE(text, QString("another note"));
+      QVERIFY(!max.getAnnot(File::Annot_ocr, text));
+      QCOMPARE(text, QString());
+   }
+
+   // with another out of place they are refused, however often they are read
+   QVERIFY(spoil(File::Annot_author));
+
+   Filemax max(dir, "testfile.max", nullptr);
+
+   QVERIFY(!max.load());
+   for (int i = 0; i < 2; i++) {
+      QVERIFY(max.getAnnot(File::Annot_author, text));
+      QVERIFY(max.getAnnot(File::Annot_notes, text));
+      QVERIFY(max.putAnnot(updates));
+   }
+
+   // the pages are still there to see
+   QImage image;
+   QSize image_size, true_size;
+   int bpp;
+
+   QVERIFY(max.pagecount() > 0);
+   QVERIFY(!max.getImage(0, false, image, image_size, true_size, bpp, false));
+   QVERIFY(!image.isNull());
 }
 
 

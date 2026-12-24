@@ -889,6 +889,10 @@ err_info *Filemax::max_read_data (int pos, byte *buf, int size)
    if (!_fin)
       return merr_make (ERRFN, ERR_failed_to_read_bytes1, size);
 
+   // a size taken from a damaged file can be anything
+   if (size < 0)
+      return merr_make (ERRFN, ERR_failed_to_read_bytes1, size);
+
    // read the data
    fseek (_fin, pos, SEEK_SET);
    count = fread (buf, 1, size, _fin);
@@ -2861,9 +2865,6 @@ err_info *Filemax::load_annot (void)
    QByteArray ba;
    int pos, apos, size, type;
 
-   // clear out the annotation info
-   _annot_loaded = true;
-
    // find the chunk, supporting temporary loading (note there may be no annotations)
    if (_annot)
       CALL (chunk_find (_annot, chunk, &temp));
@@ -2874,14 +2875,25 @@ err_info *Filemax::load_annot (void)
          {
          CALL (getworde (pos + POS_annot_size, &size));
          CALL (getworde (pos + POS_annot_pos, &apos));
-         if (apos < POS_annot_start || apos + size > chunk->size)
-            return err_make (ERRFN, ERR_invalid_annot_block_data);
+         if (apos < POS_annot_start || apos > chunk->size
+             || size < 0 || size > chunk->size - apos)
+            {
+            /* a stack which Paperman has not written has no OCR
+               annotation, and what is in its place can be anything */
+            if (type != Annot_ocr)
+               return err_make (ERRFN, ERR_invalid_annot_block_data);
+            _annot_data << "";
+            continue;
+            }
          ba.resize (size);
          CALL (max_read_data (chunk->start + 0x20 + apos, (unsigned char *)ba.data (), size));
          _annot_data << ba.data ();
          }
       else
          _annot_data << "";
+
+   // not before this, as there must be one of each to change
+   _annot_loaded = true;
    return NULL;
    }
 
@@ -6233,11 +6245,13 @@ err_info *Filemax::getAnnot (e_annot type, QString &text)
    if (!_valid)
       return err_make (ERRFN, ERR_file_not_loaded_yet1,
                        qPrintable (_filename));
-   if (!_annot_loaded) {
-      CALL(ensure_open());
+   if (!_annot_loaded)
+      {
+      Open open (this);
+
+      CALL (open.err ());
       CALL (load_annot ());
-      ensure_closed();
-   }
+      }
    Q_ASSERT (type >= 0 && type < Annot_count);
    if (type < _annot_data.size ())
       text = _annot_data [type];
