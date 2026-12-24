@@ -80,6 +80,10 @@ public:
    //! true if nothing is known
    bool isEmpty () const;
 
+   /** what is known, in a line: "bill, Northwind Power, 2026-03-14, Feb
+       2026, 184.20 NZD: Electricity bill" */
+   QString toLine () const;
+
    /** make each fact fit to keep: on one line, of no great length, with a
        date, amount or currency which is not in the form above dropped */
    void clean ();

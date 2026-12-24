@@ -61,6 +61,23 @@ bool Docfacts::operator== (const Docfacts &other) const
    }
 
 
+QString Docfacts::toLine () const
+   {
+   QStringList parts;
+
+   for (const QString &part : {type, from, date, period,
+                               QString (amount + " " + currency).trimmed ()})
+      if (!part.isEmpty ())
+         parts << part;
+
+   QString line = parts.join (", ");
+
+   if (!line.isEmpty () && !summary.isEmpty ())
+      line += ": ";
+   return line + summary;
+   }
+
+
 void Docfacts::clean ()
    {
    static const QRegularExpression date_form (
