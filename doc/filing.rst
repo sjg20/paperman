@@ -281,6 +281,9 @@ the year), the amount as a number and the currency as three letters; one
 which is not in that form is dropped when you save. **Undo** takes the
 change back.
 
+Papers which are read to answer a question are given facts too, if they have
+none: see :doc:`finding`.
+
 Facts are kept for ``.max`` and PDF stacks on this computer. A JPEG stack
 has nowhere to hold them, and a stack on a server does not keep them yet.
 

@@ -173,6 +173,7 @@ void Options::init()
    assistantEnable->setChecked (Assistant::enabled ());
    assistantCommand->setText (Assistant::command ());
    assistantModel->setText (Assistant::model ());
+   assistantKeepFacts->setChecked (Asker::keepFactsSetting ());
    assistantExcluded->setPlainText (Asker::excludedSetting ().join ('\n'));
 
    connect (help, &QPushButton::clicked, this,
@@ -244,6 +245,7 @@ void Options::ok_clicked()
    Assistant::setEnabled (assistantEnable->isChecked ());
    Assistant::setCommand (assistantCommand->text ());
    Assistant::setModel (assistantModel->text ());
+   Asker::setKeepFactsSetting (assistantKeepFacts->isChecked ());
    Asker::setExcludedSetting (assistantExcluded->toPlainText ()
                                  .split ('\n', Qt::SkipEmptyParts));
 

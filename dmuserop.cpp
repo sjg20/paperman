@@ -39,6 +39,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include "desktopundo.h"
 #include "file.h"
 #include "pagecover.h"
+#include "utils.h"
 
 
 err_info *Desktopmodel::stackItems (QModelIndex dest, QModelIndexList &list,
@@ -508,6 +509,58 @@ bool Desktopmodel::setFacts (const QModelIndex &index, const Docfacts &facts)
       return false;
    _undo->push (new UCStackFacts (this, index, clean));
    return true;
+   }
+
+
+bool Desktopmodel::keepFacts (const QString &path, const Docfacts &facts,
+                              bool &kept, QString &error)
+   {
+   File *f = fileForPath (path);
+   Docfacts old, clean = facts;
+
+   kept = false;
+   if (!f)
+      return false;
+   if (!keepsFacts (f))
+      return true;
+
+   err_info *err = f->valid () ? nullptr : f->load ();
+
+   if (!err)
+      err = Docfacts::read (f, old);
+   clean.clean ();
+   if (!err && old.isEmpty () && !clean.isEmpty ())
+      {
+      QDateTime modified = QFileInfo (path).lastModified ();
+
+      err = Docfacts::write (f, clean);
+      if (!err)
+         {
+         QString why;
+
+         kept = true;
+         if (!utilSetFileDate (path, modified, &why))
+            qWarning () << "cannot keep the date of" << path << ":" << why;
+
+         QModelIndex ind = index (f->filename (),
+                  deskFromDirname (QFileInfo (path).path () + "/"));
+
+         if (ind.isValid ())
+            emit dataChanged (ind, ind);
+         }
+      }
+   if (err)
+      error = err->errstr;
+   return true;
+   }
+
+
+void Desktopmodel::recordActivity (const QString &root, Activity act)
+   {
+   ActivityLog log (root);
+
+   if (!log.add (act))
+      emit activityRecorded (root);
    }
 
 
