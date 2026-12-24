@@ -150,6 +150,13 @@ int test_run(int, char **in_argv, QApplication *,
     * look inside; those about keeping scans as PDFs ask for that */
    ScanFormat::setPdf(false);
 
+   /* QtTest stops a run when a test takes over five minutes, but when
+    * tests follow each other quickly it can miss that a new one has
+    * started and so time the whole suite, which for the client-server
+    * ones takes that long. Allow for that unless told otherwise */
+   if (!qEnvironmentVariableIsSet("QTEST_FUNCTION_TIMEOUT"))
+      qputenv("QTEST_FUNCTION_TIMEOUT", "1200000");
+
    // Split "Class::function" into class filter and function filter
    static char filterBuf[256];
    if (filter) {
