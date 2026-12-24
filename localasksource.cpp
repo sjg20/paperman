@@ -36,12 +36,18 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 
 #include <algorithm>
 
+#ifndef _WIN32
+#include <unistd.h>
+#endif
+
 #include "err.h"
 #include "file.h"
+#include "filemax.h"
 #include "localasksource.h"
 #include "ocrpage.h"
 #include "ocrtess.h"
 #include "repoindex.h"
+#include "stackedit.h"
 #include "utils.h"
 
 //! stacks are only put in order of date when there are no more than this,
@@ -184,6 +190,8 @@ void LocalAskSource::findNames (const Search &search, QObject *,
       if (item.first.isValid ())
          hit.about = "file dated " + QLocale::c ().toString (
                                         item.first.date (), "d MMM yyyy");
+      if (_index)
+         hit.facts = _index->facts (item.second).toLine ();
       results.hits << hit;
       }
    results.more = match.size () > search.max;
@@ -221,6 +229,7 @@ void LocalAskSource::findText (const Search &search, QObject *, Found found)
       hit.pages = stack.pages;
       hit.about = stack.snippet;
       hit.about.remove ("<b>").remove ("</b>");
+      hit.facts = _index->facts (stack.path).toLine ();
       results.hits << hit;
       }
    results.more = pages.more;
@@ -310,6 +319,140 @@ void LocalAskSource::readPages (const QString &stack,
    });
    watcher->setFuture (QtConcurrent::run (&_pool, [path, pages, engine] () {
       return readStack (path, pages, engine);
+   }));
+   }
+
+
+void LocalAskSource::findFacts (const FactsQuery &query, int max, QObject *,
+                                Found found)
+   {
+   Results results;
+   QList<FactsResult> list;
+
+   if (!_index)
+      results.error = _index_error;
+
+   // one more than is wanted, to tell whether there are more
+   else if (_index->findFacts (query, max + 1, list, &results.error))
+      {
+      results.more = list.size () > max;
+      for (const FactsResult &item : list.mid (0, max))
+         {
+         Hit hit;
+
+         hit.stack = item.filepath;
+         hit.facts = item.facts.toLine ();
+         results.hits << hit;
+         }
+      }
+   found (results);
+   }
+
+
+namespace {
+
+//! a stack which is ready to have facts kept with it, or why it is not
+struct FactsReady
+   {
+   std::shared_ptr<StackEdit> edit;    //!< none if it is to be left alone
+   QString error;
+   };
+
+}
+
+
+static FactsReady readyFacts (const QString &path, const Docfacts &facts)
+   {
+   FactsReady ready;
+   QFileInfo fi (path);
+   StackEdit::Stamp stamp = StackEdit::stampOf (path);
+   Docfacts old;
+
+   if (!fi.exists ())
+      return ready;
+#ifndef _WIN32
+   if (fi.ownerId () != geteuid ())
+      return ready;
+#endif
+
+   err_info *err;
+      {
+      Filemax max (fi.absolutePath () + "/", fi.fileName (), nullptr);
+
+      err = max.load ();
+      if (!err)
+         err = Docfacts::read (&max, old);
+      }
+   if (err)
+      ready.error = err->errstr;
+   if (err || !old.isEmpty ())
+      return ready;
+
+   auto edit = std::make_shared<StackEdit> (path, "facts", stamp);
+
+   edit->setKeepGroup (true);
+   // this may be done again when it is committed, so needs its own copy
+   if (edit->prepare ([facts] (Filemax &max) {
+                         return Docfacts::write (&max, facts);
+                      }, &ready.error))
+      ready.edit = edit;
+   return ready;
+   }
+
+
+void LocalAskSource::keptFacts (const QString &stack, const Docfacts &facts,
+                                bool kept, const QString &error,
+                                const Kept &done)
+   {
+   if (kept)
+      {
+      if (_index)
+         _index->stackChanged (stack);
+      if (_on_kept)
+         _on_kept (stack, facts);
+      }
+   done (kept, error);
+   }
+
+
+void LocalAskSource::keepFacts (const QString &stack, const Docfacts &facts,
+                                QObject *context, Kept done)
+   {
+   QString path = _root + "/" + stack;
+   QString error;
+   bool kept = false;
+
+   if (!stack.endsWith (".max", Qt::CaseInsensitive))
+      {
+      done (false, QString ());
+      return;
+      }
+   if (_keeper && _keeper (path, facts, kept, error))
+      {
+      keptFacts (stack, facts, kept, error, done);
+      return;
+      }
+
+   auto *watcher = new QFutureWatcher<FactsReady> (context);
+
+   QObject::connect (watcher, &QFutureWatcher<FactsReady>::finished, context,
+                     [this, watcher, path, stack, facts, done] () {
+      FactsReady ready = watcher->result ();
+      QString error = ready.error;
+      bool kept = false, changed = false;
+
+      watcher->deleteLater ();
+
+      /* the program may have opened it since, and is then the one to change
+         it. As this is the thread it does that on, it cannot do so between
+         this and the commit. One which has changed is left for another
+         time */
+      if (ready.edit && !(_keeper && _keeper (path, facts, kept, error)))
+         kept = ready.edit->commit (&changed, &error);
+      keptFacts (stack, facts, kept, error, done);
+   });
+   watcher->setFuture (QtConcurrent::run (&_pool, [path, facts] () {
+      return readyFacts (path, facts);
    }));
    }
 
