@@ -52,7 +52,8 @@ An entry
      - When it was done, in UTC
    * - ``who``
      - ``user``; ``assistant``, for what the AI assistant suggested and
-       the user accepted; or ``reader``, for Paperman reading text in the
+       the user accepted, and the facts it keeps with papers it reads to
+       answer a question; or ``reader``, for Paperman reading text in the
        background
    * - ``do``
      - What was done: see below

@@ -745,6 +745,25 @@ public:
                has */
    bool setFacts (const QModelIndex &index, const Docfacts &facts);
 
+   /** keep facts with a stack which has none, given where the stack is. It
+       keeps its date, and this is not a step which can be undone
+
+      \param path   the stack's full path
+      \param facts  the facts
+      \param kept   returns whether they were kept
+      \param error  returns why they could not be, if so
+      \returns true if the model has a File for the stack; if not, nothing
+               is done */
+   bool keepFacts (const QString &path, const Docfacts &facts, bool &kept,
+                   QString &error);
+
+   /** put an entry in the record of what has been done to the papers in a
+       repository
+
+      \param root  the top of the repository
+      \param act   the entry */
+   void recordActivity (const QString &root, Activity act);
+
    /** offer facts to go with the next name a stack is given, as when a
        name suggested with them is put in the name box. Renaming that
        stack then keeps them too, as one step, even if the name it is given

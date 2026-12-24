@@ -4897,6 +4897,72 @@ void TestDesktopUi::testAskAboutPapers()
    QTRY_COMPARE(desktop->getView()->currentIndex()
                    .data(Desktopmodel::Role_filename).toString(), name);
 
+   /* facts about a stack which the desktop has are kept through it, once,
+      and are the assistant's doing in the record */
+   QModelIndex max_ind;
+
+   for (int i = 0; i < model->rowCount(repo_ind); i++)
+      if (model->index(i, 0, repo_ind).data(Desktopmodel::Role_filename)
+             .toString().endsWith(".max"))
+         max_ind = model->index(i, 0, repo_ind);
+   QVERIFY(max_ind.isValid());
+
+   const QString stack = max_ind.data(Desktopmodel::Role_filename).toString();
+   const QString path = model->getFile(max_ind)->pathname();
+   const QDateTime old(QDate(2009, 5, 17), QTime(9, 0));
+   Docfacts facts, other;
+   QStringList results;
+   QObject context;     // so that no reply comes once this is over
+   QString error;
+
+   facts.type = "bill";
+   other.type = "letter";
+   QVERIFY(utilSetFileDate(path, old, &error));
+   for (const Docfacts &what : {facts, other})
+      window->asker()->source()->keepFacts(stack, what, &context,
+         [&results](bool kept, const QString &why) {
+         results << (kept ? "kept" : "left") + why;
+      });
+   QCOMPARE(results, QStringList({"kept", "left"}));
+   QCOMPARE(model->facts(max_ind), facts);
+   QCOMPARE(QFileInfo(path).lastModified(), old);
+
+   QList<Activity> acts;
+   QString root = model->activityRoot(QFileInfo(path).path());
+
+   QVERIFY(!ActivityLog(root).read(acts));
+   if (ActivityLog::enabled())
+      {
+      QVERIFY(!acts.isEmpty());
+      QCOMPARE(acts.last().action, Activity::A_facts);
+      QCOMPARE(acts.last().who, Activity::W_assistant);
+      QCOMPARE(acts.last().path, stack);
+      }
+
+   // one it has not opened is left alone while its text is being read
+   const QString unseen = "main/one/unseen.max";
+   OcrReader *reader = Mainwidget::singleton()->ocrReader();
+   auto keepUnseen = [&]() {
+      window->asker()->source()->keepFacts(unseen, facts, &context,
+         [&results](bool kept, const QString &why) {
+         results << (kept ? "kept" : "left") + why;
+      });
+   };
+
+   QVERIFY(QFile::copy(testSrc + "/testfile.max", root + "/" + unseen));
+   results.clear();
+
+   // without an engine it would give up on the stack at once
+   reader->setEngine([](QImage &, OcrPage &) { return QString(); });
+   reader->setPaused(true);
+   reader->addPath(root + "/" + unseen);
+   keepUnseen();
+   QCOMPARE(results, QStringList("left"));
+   reader->remove(root + "/" + unseen);
+   reader->setPaused(false);
+   keepUnseen();
+   QTRY_COMPARE(results, QStringList({"left", "kept"}));
+
    // asking again brings the same window back
    window->close();
    QCOMPARE(desktop->askAboutPapers(), window);

@@ -564,6 +564,16 @@ file to attach, or with Gmail in your web browser, pasting the file in</string>
         </layout>
        </item>
        <item>
+        <widget class="QCheckBox" name="assistantKeepFacts">
+         <property name="toolTip">
+          <string>When a question is answered, keep what kind of document each paper read for it is, who it is from, its date and its amount, in the paper's own file</string>
+         </property>
+         <property name="text">
+          <string>Keep facts about the papers read to answer a question</string>
+         </property>
+        </widget>
+       </item>
+       <item>
         <spacer name="verticalSpacer_assistant">
          <property name="orientation">
           <enum>Qt::Vertical</enum>

@@ -2707,6 +2707,26 @@ AskWindow *Desktopwidget::askAboutPapers (void)
       auto backend = std::make_unique<ClaudeCommandBackend> (
             Assistant::command (), Assistant::model ());
 
+      /* only one File may write to a stack, which is the model's if it has
+         one. The reader of text may have its own, so leave alone a stack
+         which it is still to finish */
+      source->setKeeper ([this] (const QString &path, const Docfacts &facts,
+                                 bool &kept, QString &error) {
+         return _contents->keepFacts (path, facts, kept, error)
+            || Mainwidget::singleton ()->ocrReader ()->pending ()
+                  .contains (path);
+      });
+      source->setOnKept ([this, root] (const QString &stack,
+                                       const Docfacts &facts) {
+         Activity act;
+
+         act.action = Activity::A_facts;
+         act.who = Activity::W_assistant;
+         act.path = stack;
+         act.more ["now"] = facts.toJson ();
+         _contents->recordActivity (root, act);
+      });
+
       _ask = new AskWindow (new Asker (std::move (backend),
                                        std::move (source)),
                             QFileInfo (root).fileName (), this);
@@ -2720,6 +2740,7 @@ AskWindow *Desktopwidget::askAboutPapers (void)
 
    // this may have changed since the window was made
    _ask->asker ()->setExcluded (Asker::excludedSetting ());
+   _ask->asker ()->setKeepFacts (Asker::keepFactsSetting ());
    _ask->present ();
    return _ask;
    }

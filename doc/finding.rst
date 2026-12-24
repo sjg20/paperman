@@ -95,22 +95,41 @@ An answer takes several steps, which the window shows as they are done:
 - Paperman looks for the words of the question, tells the model what it
   found, and asks what else to look for. The model can ask for papers of
   certain dates, which go by the date of the file.
+- It can also look by the facts kept about papers, such as bills from one
+  company over a certain amount, for those which have them. It is given
+  these with each paper found, so it need not always read them again.
 - The model asks for the text of pages which look likely, and Paperman
   reads them.
 - This goes on until the model can answer, or has been asked six times.
   **Stop** gives up.
 
 The model can only ask for a search, or for the pages of a stack which one
-has found. It cannot change anything, or see anything else on the computer.
+has found. It cannot change what is on a page, or a stack's name or place,
+or see anything else on the computer.
+
+With the answer, the model says what each paper it read is: what kind of
+document, who it is from, its date, its main amount and so on. Paperman
+keeps these facts in the paper's own file, so that the next question finds
+it sooner, and lists them under the answer:
+
+- Only a stack with no facts is given any, so those you have put right are
+  never replaced. The stack keeps its date.
+- An amount which is not on the pages read is dropped.
+- PDFs, and stacks which belong to another user, are left alone.
+- **View > Activity** lists each as the assistant's. To correct or remove
+  facts, see :doc:`filing`.
+- To keep none, clear **Keep facts about the papers read to answer a
+  question** in the **Assistant** tab of the options.
 
 .. note::
 
    What is sent to the model is your question and those before it in the
    window, the names of folders, the names of stacks which the searches
-   find, and the text of the pages read. These can be from anywhere in the
-   repository. To keep some of it out, list the folders under **Never look
-   in** in the **Assistant** tab of the options: nothing in them is
-   searched, read or named, and each answer says which were left out. **What was looked for and read**, below each
+   find with any facts kept about them, and the text of the pages read.
+   These can be from anywhere in the repository. To keep some of it out,
+   list the folders under **Never look in** in the **Assistant** tab of the
+   options: nothing in them is searched, read or named, and each answer
+   says which were left out. **What was looked for and read**, below each
    answer, lists what the model was told of.
 
 **About my filing...** opens some notes on where things are, such as which
