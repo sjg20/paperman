@@ -16,11 +16,6 @@ License: GPL-2
 #include <QSqlQuery>
 #include <QtConcurrent>
 
-#ifndef _WIN32
-#include <sys/stat.h>
-#include <unistd.h>
-#endif
-
 #include "err.h"
 #include "file.h"
 #include "filemax.h"
@@ -53,19 +48,6 @@ RepoReader::~RepoReader()
         _db.close();
     _db = QSqlDatabase();
     QSqlDatabase::removeDatabase(_connection);
-}
-
-
-RepoReader::Stamp RepoReader::stampOf(const QString &path)
-{
-    QFileInfo fi(path);
-    Stamp stamp;
-
-    if (fi.exists()) {
-        stamp.mtime = fi.lastModified().toMSecsSinceEpoch();
-        stamp.size = fi.size();
-    }
-    return stamp;
 }
 
 
@@ -124,7 +106,7 @@ RepoReader::Result RepoReader::readStack(const QString &repoPath,
     QFileInfo fi(repoPath + "/" + relPath);
 
     result.relPath = relPath;
-    result.stamp = stampOf(fi.filePath());
+    result.stamp = StackEdit::stampOf(fi.filePath());
 
     File *file = File::createFile(fi.absolutePath() + "/", fi.fileName(),
                                   nullptr, File::Type_max);
@@ -329,7 +311,7 @@ void RepoReader::dispatch()
         if (_inFlight.contains(rel))
             continue;   // it is read again if it changed meanwhile
 
-        Stamp stamp = stampOf(_repoPath + "/" + rel);
+        Stamp stamp = StackEdit::stampOf(_repoPath + "/" + rel);
         if (stamp.size < 0 || isRecorded(rel, stamp))
             continue;   // gone, or read since it was queued
 
@@ -366,7 +348,7 @@ void RepoReader::readDone(QFutureWatcher<Result> *watcher)
         return;
 
     QString path = _repoPath + "/" + result.relPath;
-    Stamp now = stampOf(path);
+    Stamp now = StackEdit::stampOf(path);
 
     _status.stacks++;
     _status.pages += result.pagesRead;
@@ -384,7 +366,7 @@ void RepoReader::readDone(QFutureWatcher<Result> *watcher)
         QString error;
 
         if (writeWords(result, &changed, &error)) {
-            record(result.relPath, stampOf(path));
+            record(result.relPath, StackEdit::stampOf(path));
             _status.written++;
             emit stackRead(result.relPath, result.pages.size());
         } else if (changed) {
@@ -412,79 +394,18 @@ void RepoReader::readDone(QFutureWatcher<Result> *watcher)
 bool RepoReader::writeWords(const Result &result, bool *changed,
                             QString *error)
 {
-    QFileInfo fi(_repoPath + "/" + result.relPath);
-    QString dir = fi.absolutePath() + "/";
-    QString path = fi.absoluteFilePath();
-    QString tmpName = "." + fi.fileName() + ".reading";
-    QString tmp = dir + tmpName;
-    QDateTime modified = fi.lastModified();
+    StackEdit edit(_repoPath + "/" + result.relPath, "reading", result.stamp);
 
     *changed = false;
-    QFile::remove(tmp);
-    if (!QFile::copy(path, tmp)) {
-        *error = "cannot copy the stack";
-        return false;
-    }
+    return edit.prepare([&result](Filemax &max) {
+        err_info *err = nullptr;
 
-#ifndef _WIN32
-    /* the copy is the stack from now on, so it keeps the stack's
-       permissions and, where the server may set it, its group */
-    struct stat st;
-    if (!::stat(QFile::encodeName(path).constData(), &st)) {
-        QByteArray name = QFile::encodeName(tmp);
-
-        ::chmod(name.constData(), st.st_mode & 07777);
-
-        /* this fails for a group the server's user is not in, leaving
-           the copy in the user's own group */
-        (void)!::chown(name.constData(), (uid_t)-1, st.st_gid);
-    }
-#else
-    QFile::setPermissions(tmp, QFile::permissions(path));
-#endif
-
-    err_info *err = nullptr;
-    {
-        Filemax max(dir, tmpName, nullptr);
-
-        err = max.load();
         for (int i = 0; !err && i < result.pages.size(); i++)
             if (result.pages[i].first < max.pagecount())
                 err = max.putPageOcr(result.pages[i].first,
                                      result.pages[i].second);
-        if (!err)
-            err = max.flush();
-    }
-    if (err) {
-        *error = err->errstr;
-        QFile::remove(tmp);
-        return false;
-    }
-
-    /* the papers are the same as before, so the stack keeps its date,
-       which says when it was scanned or last worked on. Its size tells
-       anything which has a copy of its words that it has changed */
-    {
-        QFile file(tmp);
-
-        if (!file.open(QIODevice::ReadWrite)
-            || !file.setFileTime(modified,
-                                 QFileDevice::FileModificationTime))
-            qWarning() << "RepoReader: cannot keep the date of" << path
-                       << ":" << file.errorString();
-    }
-
-    // the last moment to notice a change made while the copy was written
-    if (stampOf(path) != result.stamp) {
-        QFile::remove(tmp);
-        *changed = true;
-        return false;
-    }
-    if (!utilReplaceFile(tmp, path, error)) {
-        QFile::remove(tmp);
-        return false;
-    }
-    return true;
+        return err;
+    }, error) && edit.commit(changed, error);
 }
 
 

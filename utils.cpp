@@ -1928,6 +1928,18 @@ bool utilReplaceFile(const QString &from, const QString &to, QString *error)
    return false;
 }
 
+bool utilSetFileDate(const QString &path, const QDateTime &when,
+                     QString *error)
+{
+   QFile file(path);
+
+   if (file.open(QIODevice::ReadWrite)
+       && file.setFileTime(when, QFileDevice::FileModificationTime))
+      return true;
+   *error = file.errorString();
+   return false;
+}
+
 void utilSetHeadless(bool headless)
 {
    headless_mode = headless;
