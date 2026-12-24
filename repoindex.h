@@ -132,6 +132,24 @@ public:
      */
     Found searchPages(const Query &query);
 
+    /**
+     * Find stacks by the facts kept about their documents
+     *
+     * @param query    which stacks to find, with a repo-relative directory
+     *                 to search in, or none for the whole repository
+     * @param maxHits  most stacks to return
+     * @param results  returns the stacks found, by their repo-relative
+     *                 paths, the latest documents first
+     * @param error    returns an error message
+     * @return true if ok
+     */
+    bool findFacts(const FactsQuery &query, int maxHits,
+                   QList<FactsResult> &results, QString *error = nullptr);
+
+    /** Get the facts kept about a stack's document, given its repo-relative
+     *  path; empty if it has none, or cannot be looked up */
+    Docfacts facts(const QString &relPath);
+
     Status status() const;
 
 signals:

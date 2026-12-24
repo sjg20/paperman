@@ -271,6 +271,36 @@ RepoIndex::Found RepoIndex::searchPages(const Query &query)
 }
 
 
+bool RepoIndex::findFacts(const FactsQuery &query, int maxHits,
+                          QList<FactsResult> &results, QString *error)
+{
+    FactsQuery find = query;
+
+    find.underDir = query.underDir.isEmpty()
+        ? _repoPath : _repoPath + "/" + query.underDir;
+
+    err_info *err = _search.findFacts(find, results, maxHits);
+    if (err) {
+        if (error)
+            *error = err->errstr;
+        return false;
+    }
+    for (FactsResult &result : results)
+        result.filepath = result.filepath.mid(_repoPath.size() + 1);
+    return true;
+}
+
+
+Docfacts RepoIndex::facts(const QString &relPath)
+{
+    Docfacts facts;
+
+    if (_search.getFacts(_repoPath + "/" + relPath, facts))
+        return Docfacts();
+    return facts;
+}
+
+
 RepoIndex::Status RepoIndex::status() const
 {
     Status st;
