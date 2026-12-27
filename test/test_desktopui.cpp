@@ -1628,7 +1628,8 @@ void TestDesktopUi::testSearchAndLocate()
             "findme.max");
 }
 
-/* A stack which is deleted can be put back after a search */
+/* A stack which is deleted can be put back after a search, whether it was
+   deleted from its folder or from what the search found */
 void TestDesktopUi::testUndoDeleteAfterSearch()
 {
    QModelIndex repo_ind;
@@ -1666,6 +1667,38 @@ void TestDesktopUi::testUndoDeleteAfterSearch()
    model->getUndoStack()->undo();
    QCOMPARE(model->rowCount(root), count);
    QVERIFY(QFile::exists(path + "/testfile.max"));
+
+   // in the results, which have no folder of their own
+   const QString found = path + "/main/one/findme.max";
+
+   desktop->startSearch(path, "findme");
+   desktop->specialView("Showing the results of folder search");
+   root = view->rootIndexSource();
+   QCOMPARE(model->rowCount(root), 1);
+   list = {model->index(0, 0, root)};
+   model->trashStacks(list, root);
+   QCOMPARE(model->rowCount(root), 0);
+   QVERIFY(!QFile::exists(found));
+   model->getUndoStack()->undo();
+   QVERIFY(QFile::exists(found));
+   QCOMPARE(model->rowCount(root), 1);
+   QCOMPARE(QDir::cleanPath(model->index(0, 0, root)
+               .data(Desktopmodel::Role_pathname).toString()), found);
+
+   // the same for one moved to another folder
+   QString dest = path + "/other/";
+   QStringList names;
+
+   list = {model->index(0, 0, root)};
+   model->moveToDir(list, root, dest, names, false);
+   QVERIFY(QFile::exists(path + "/other/findme.max"));
+   QVERIFY(!QFile::exists(found));
+
+   // which can be undone once back in the folder
+   desktop->exitSearch();
+   model->getUndoStack()->undo();
+   QVERIFY(QFile::exists(found));
+   QVERIFY(!QFile::exists(path + "/other/findme.max"));
 }
 
 

@@ -1496,18 +1496,20 @@ err_info *Desk::deleteFromDir (QString &src, QString &trashname)
 
 
 err_info *Desk::moveFromTrash (QString &trashname, QString &filename,
-      File *&fnew)
+      File *&fnew, const QString &toDir)
    {
    if (_trash_dir.isEmpty ())
       return err_make (ERRFN, ERR_no_trash_directory_is_defined);
 
-   return moveFromDir (_trash_dir, trashname, filename, fnew);
+   return moveFromDir (_trash_dir, trashname, filename, fnew, toDir);
    }
 
 
 err_info *Desk::moveFromDir (QString &fromDir, QString &trashname, QString &filename,
-      File *&fnew)
+      File *&fnew, const QString &toDir)
    {
+   // the results of a search have no folder of their own to put it in
+   const QString dir = isResults () && !toDir.isEmpty () ? toDir : _dir;
    QString ext, page_ext;
    int pagenum;
 
@@ -1519,7 +1521,7 @@ err_info *Desk::moveFromDir (QString &fromDir, QString &trashname, QString &file
       File::decodePageNumber (filename, fname, pagenum, page_ext);
 
    // find unique name
-   QString uniq = findNextFilename (fname, QString(), ext);
+   QString uniq = findNextFilename (fname, dir, ext);
 
    // the stack as it is there, with each file it is held in
    File *from = File::createFile (fromDir + "/", trashname, nullptr,
@@ -1533,9 +1535,9 @@ err_info *Desk::moveFromDir (QString &fromDir, QString &trashname, QString &file
    // move the files with the new name
    QStringList moved;
 
-   CALL (File::moveFiles (names, fromDir, _dir, uniq, false, moved));
+   CALL (File::moveFiles (names, fromDir, dir, uniq, false, moved));
    filename = moved.first ();
-   fnew = createFile (_dir, filename);
+   fnew = createFile (dir, filename);
    fnew->gatherPages ();
    newFile (fnew);
    return NULL;

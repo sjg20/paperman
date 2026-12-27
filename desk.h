@@ -289,6 +289,10 @@ public:
    /** similar to the above but also returns the file position */
    File *findFile (QString fileName, int &pos);
 
+   /** whether this has the results of a search, whose stacks can be from
+       any folder, rather than what is in one */
+   bool isResults () const { return _dir.isEmpty (); }
+
    File *getFile (int itemnum);
 
    int rowCount (void);          //!< our 'official' record of row count
@@ -510,9 +514,12 @@ public:
       \param trashname  filename to move
       \param filename   desired new filename (updated on return)
       \param fnew       returns the resulting stack
+      \param toDir      folder to put it in if this has the results of a
+                        search, ending with a slash; else it goes in the
+                        desk's own
       \returns       error, or NULL if none */
    err_info *moveFromTrash (QString &trashname, QString &filename,
-         File *&fnew);
+         File *&fnew, const QString &toDir = QString ());
 
 #if 0 //p
    /** move a stack to a new directory. Note that the stack may need to be
@@ -532,9 +539,12 @@ public:
       \param trashname  filename to move
       \param filename   desired new filename (updated on return)
       \param fnew       returns the resulting stack
+      \param toDir      folder to put it in if this has the results of a
+                        search, ending with a slash; else it goes in the
+                        desk's own
       \returns       error, or NULL if none */
    err_info *moveFromDir (QString &src, QString &trashname, QString &filename,
-      File *&fnew);
+      File *&fnew, const QString &toDir = QString ());
 
 #if 0//p
    err_info *viewFile (file_info *f);
