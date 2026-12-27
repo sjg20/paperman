@@ -64,6 +64,7 @@ C           copy        scan and print to default printer, save to 'photocopy' f
 #include "desk.h"
 #include "filemax.h"
 #include "maxview.h"
+#include "mcpserver.h"
 #include "ocr.h"
 #include "ocrpage.h"
 #include "paperstack.h"
@@ -494,6 +495,10 @@ static void usage (void)
    printf ("                         page at the left or right: turn them upright\n");
    printf ("     --blank WHICH       which blank pages to leave out: none, backs\n");
    printf ("                         or all (default: as set in the window)\n");
+   printf ("   --mcp [DIR]         let an AI app search and read the papers in a\n");
+   printf ("                       repository (default: the first configured),\n");
+   printf ("                       with the Model Context Protocol on stdin and\n");
+   printf ("                       stdout; the app is what runs this\n");
    printf ("   --snap DIR          save a snapshot of the window every second\n");
    printf ("                       (or every PAPERMAN_SNAP_MS milliseconds)\n");
    printf ("                       into DIR (the same as PAPERMAN_SNAP=DIR)\n");
@@ -750,9 +755,11 @@ int main (int argc, char *argv[])
      {"kind", 1, 0, 275},
      {"fake-scanner", 1, 0, 276},
      {"blank", 1, 0, 277},
+     {"mcp", 0, 0, 278},
      {0, 0, 0, 0}
    };
    int op_type = -1, c;
+   int mcpOut = -1;                       // --mcp: where to answer the app
    QString index;
    QString fname;
    QString searchQuery;
@@ -857,6 +864,13 @@ int main (int argc, char *argv[])
 
          case 275 :    // --kind FILE
             fname = optarg;
+            op_type = c;
+            break;
+
+         case 278 :    // --mcp
+            // before anything has the chance to print where it answers
+            if (mcpOut < 0)
+               mcpOut = McpServer::takeStdout ();
             op_type = c;
             break;
 
@@ -996,7 +1010,8 @@ int main (int argc, char *argv[])
 
    if (!dir && op_type != 't' && op_type != 'p' && op_type != 'm' &&
        op_type != 'j' && op_type != 'l' && op_type != 'o' && op_type != 'q' &&
-       op_type != 259 && op_type != 260 && op_type != 263 && op_type != 275)
+       op_type != 259 && op_type != 260 && op_type != 263 && op_type != 275 &&
+       op_type != 278)
       need_gui = true;
 
 #ifdef Q_WS_X11
@@ -1014,9 +1029,10 @@ int main (int argc, char *argv[])
       qputenv("QT_QPA_PLATFORM", "offscreen");
       }
 
-   // OCR batch mode, search, listing and rebuild-previews don't need GUI
+   /* OCR batch mode, search, listing, rebuild-previews and an AI app's
+      requests don't need GUI */
    if (op_type == 'o' || op_type == 'q' || op_type == 'l' ||
-       op_type == 259 || op_type == 260 || op_type == 275)
+       op_type == 259 || op_type == 260 || op_type == 275 || op_type == 278)
       {
       useGUI = false;
       // Force offscreen platform for console mode
@@ -1268,6 +1284,12 @@ int main (int argc, char *argv[])
          break;
          }
 #endif
+      case 278 :    // --mcp [DIR]
+         utilSetHeadless (true);
+         return McpServer::serve (optind < argc
+                                     ? QString::fromLocal8Bit (argv [optind])
+                                     : QString (), mcpOut);
+
       case 263 :
          return Mainwindow::runScan (scanRepo, scanDir, scanDevice,
                                      scanPages, scanSettings, scanAutoColour,

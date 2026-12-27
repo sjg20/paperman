@@ -221,6 +221,7 @@ HEADERS += desktopwidget.h \
     asker.h \
     asktools.h \
     localasksource.h \
+    mcpserver.h \
     stackedit.h \
     askwindow.h \
     backend.h \
@@ -321,6 +322,7 @@ SOURCES += desktopwidget.cpp \
     asker.cpp \
     asktools.cpp \
     localasksource.cpp \
+    mcpserver.cpp \
     stackedit.cpp \
     askwindow.cpp \
     backend.cpp \
@@ -419,6 +421,7 @@ test {
       test/test_help.cpp \
       test/test_assistant.cpp \
       test/test_asker.cpp \
+      test/test_mcp.cpp \
       test/test_sliderbox.cpp \
       test/test_scanstatus.cpp \
       test/test_xmlconfig.cpp \
@@ -473,6 +476,7 @@ test {
       test/test_help.h \
       test/test_assistant.h \
       test/test_asker.h \
+      test/test_mcp.h \
       test/test_sliderbox.h \
       test/test_scanstatus.h \
       test/test_xmlconfig.h \
