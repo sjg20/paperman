@@ -163,6 +163,11 @@ public:
 
     Status status() const;
 
+    /** Whether this or any other program has ever got to the end of
+     *  looking through the repository, so that only what has changed since
+     *  can be missing from the index */
+    bool isComplete() { return _search.isComplete(); }
+
 signals:
     /** a look through the whole repository has finished */
     void synced();

@@ -463,6 +463,10 @@ QString LocalAskSource::warning ()
       return QObject::tr ("The text on the pages cannot be searched: %1")
             .arg (_index_error);
 
+   // if it has been through them before, little can have changed since
+   if (_index->isComplete ())
+      return QString ();
+
    RepoIndex::Status status = _index->status ();
 
    if (!status.ready && !status.syncing && status.elsewhere)

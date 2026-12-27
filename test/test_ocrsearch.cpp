@@ -1864,11 +1864,16 @@ void TestOcrSearch::testRepoIndexShared()
    QVERIFY(QFile::copy(testSrc + "/testfile.max", repo + "a.max"));
    say(repo, "a.max", "apples");
    {
+      SearchIndex empty;
+      QVERIFY(!empty.init(tmp.path(), path));
+      QVERIFY(!empty.isComplete());
+
       RepoIndex index(tmp.path(), path);
       QSignalSpy synced(&index, &RepoIndex::synced);
 
       QVERIFY(index.start());
       QVERIFY(synced.wait(10000));
+      QVERIFY(index.isComplete());
    }
    QVERIFY(QFile::copy(testSrc + "/testfile.max", repo + "b.max"));
    say(repo, "b.max", "bananas");
@@ -1897,6 +1902,7 @@ void TestOcrSearch::testRepoIndexShared()
       QTRY_VERIFY(!second.status().syncing);
       QVERIFY(second.status().elsewhere);
       QVERIFY(!second.status().ready);
+      QVERIFY(second.isComplete());
       QVERIFY(first.status().syncing);
       QCOMPARE(hitsOf(second, "apples"), QStringList({"a.max:0"}));
       QVERIFY(hold.exec("COMMIT"));
