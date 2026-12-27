@@ -4131,6 +4131,12 @@ Toolbar::Toolbar(QWidget* parent, Qt::WindowFlags fl)
    machine->start();
 
    searching->hide();
+
+   // this is pale blue whatever the colours in use, so its text is dark
+   QPalette pal = searchLabel->palette();
+
+   pal.setColor(QPalette::WindowText, Qt::black);
+   searchLabel->setPalette(pal);
 }
 
 Toolbar::~Toolbar()
