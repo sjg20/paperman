@@ -58,6 +58,12 @@ Other Options
    query in SQLite's FTS5 syntax, with porter stemming. Run ``--ocr`` on
    the directory first to make the index (see `Searching`_).
 
+``--mcp [dir]``
+   Let an AI app search and read the papers in a repository, by default the
+   first one set up which is on this computer. The app runs this itself, and
+   talks to it on stdin and stdout with the Model Context Protocol (see
+   :doc:`mcp`).
+
 ``-t, --test``
    Run the built-in unit tests.
 

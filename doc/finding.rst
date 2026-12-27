@@ -156,6 +156,9 @@ gives, above all where something depends on it.
   is kept on the computer, not in the repository.
 - Papers on a server cannot be asked about yet.
 
+An AI app, such as Claude Code, can also look in your papers for itself (see
+:doc:`mcp`).
+
 Reading the text of pages
 -------------------------
 
