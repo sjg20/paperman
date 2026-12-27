@@ -57,6 +57,8 @@ which turn it to its first page.
 
 - **Locate folder** (Ctrl+Shift+L), in a stack's right-click menu, goes
   to the folder the stack is in, with the stack selected.
+- Several stacks found can have the same name, such as a bill from each
+  month. To change one of these, go to its folder first.
 - **Return to folder** goes back to the folder as it was.
 
 Searching for names uses a list of them kept at the top of the

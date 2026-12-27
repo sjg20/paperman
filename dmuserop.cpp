@@ -176,7 +176,13 @@ void Desktopmodel::move (QModelIndexList &list, QModelIndex parent,
 //    for (i = 0; i < list.size (); i++)
 //       qDebug () << "row" << list [i].row () << "oldpos" << oldplist [i] << "newpos" << plist [i];
    _modelconv->assertIsSource (0, &parent, &list);
-   _undo->push (new UCMove (this, list, parent, oldplist, plist, nudge));
+
+   /* the places of stacks which a search found last only as long as they are
+      shown, so they can do without undo if it cannot tell them apart */
+   if (canTellApart (list, false))
+      _undo->push (new UCMove (this, list, parent, oldplist, plist, nudge));
+   else
+      opMoveStacks (list, parent, plist);
    }
 
 
@@ -195,7 +201,8 @@ void Desktopmodel::updateAnnot (QModelIndex &ind, QHash<int, QString> &updates)
    {
    _modelconv->assertIsSource (ind.model (), &ind, 0);
 
-   _undo->push (new UCUpdateAnnot (this, ind, updates));
+   if (canTellApart (QModelIndexList () << ind))
+      _undo->push (new UCUpdateAnnot (this, ind, updates));
    }
 
 
@@ -414,7 +421,7 @@ void Desktopmodel::renameStack (const QModelIndex &index, QString newname)
       }
 
    newname = withExt (newname, f);
-   if (f->filename () != newname)
+   if (f->filename () != newname && canTellApart (QModelIndexList () << index))
       _undo->push (new UCRenameStack (this, index, newname));
    }
 
@@ -505,7 +512,8 @@ bool Desktopmodel::setFacts (const QModelIndex &index, const Docfacts &facts)
    Docfacts clean = facts;
 
    clean.clean ();
-   if (!keepsFacts (f) || clean == this->facts (index))
+   if (!keepsFacts (f) || clean == this->facts (index)
+       || !canTellApart (QModelIndexList () << index))
       return false;
    _undo->push (new UCStackFacts (this, index, clean));
    return true;
@@ -569,7 +577,8 @@ void Desktopmodel::transformPage (const QModelIndex &index, int pagenum,
    {
    _modelconv->assertIsSource (0, &index, 0);
 
-   _undo->push (new UCTransformPage (this, index, pagenum, op));
+   if (canTellApart (QModelIndexList () << index))
+      _undo->push (new UCTransformPage (this, index, pagenum, op));
    }
 
 
@@ -578,7 +587,8 @@ void Desktopmodel::cropPage (const QModelIndex &index, int pagenum,
    {
    _modelconv->assertIsSource (0, &index, 0);
 
-   _undo->push (new UCCropPage (this, index, pagenum, area, whole));
+   if (canTellApart (QModelIndexList () << index))
+      _undo->push (new UCCropPage (this, index, pagenum, area, whole));
    }
 
 
@@ -592,7 +602,8 @@ void Desktopmodel::setCover (const QModelIndex &index, int pagenum,
 
    if (!getPageCover (index, pagenum, now) && now == cover)
       return;
-   _undo->push (new UCSetCover (this, index, pagenum, cover));
+   if (canTellApart (QModelIndexList () << index))
+      _undo->push (new UCSetCover (this, index, pagenum, cover));
    }
 
 
@@ -601,7 +612,8 @@ void Desktopmodel::renamePage (const QModelIndex &index, QString newname)
    _modelconv->assertIsSource (0, &index, 0);
    File *f = getFile (index);
 
-   if (f && f->pageTitle (-1) != newname)
+   if (f && f->pageTitle (-1) != newname
+       && canTellApart (QModelIndexList () << index))
       _undo->push (new UCRenamePage (this, index, newname));
    }
 

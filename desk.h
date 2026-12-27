@@ -293,6 +293,10 @@ public:
        any folder, rather than what is in one */
    bool isResults () const { return _dir.isEmpty (); }
 
+   /** whether a stack is among the results of a search with another of the
+       same name, so that its name does not say which it is */
+   bool isShared (File *file) const;
+
    File *getFile (int itemnum);
 
    int rowCount (void);          //!< our 'official' record of row count
@@ -664,6 +668,9 @@ private:
      \param fileName       File to search for
      \returns pointer to file info if found, else NULL */
    File *findFile (QString fileName);
+
+   //! find a file by its full path
+   File *findPath (const QString &pathname) const;
 
    //! set up some things for a new desk
    void setup (void);
