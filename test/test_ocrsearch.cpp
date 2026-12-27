@@ -1856,6 +1856,72 @@ void TestOcrSearch::testRepoIndex()
 }
 
 
+void TestOcrSearch::testRepoIndexShared()
+{
+   QTemporaryDir tmp, local;
+   QString repo = tmp.path() + "/", path = local.path() + "/index.db";
+
+   QVERIFY(QFile::copy(testSrc + "/testfile.max", repo + "a.max"));
+   say(repo, "a.max", "apples");
+   {
+      RepoIndex index(tmp.path(), path);
+      QSignalSpy synced(&index, &RepoIndex::synced);
+
+      QVERIFY(index.start());
+      QVERIFY(synced.wait(10000));
+   }
+   QVERIFY(QFile::copy(testSrc + "/testfile.max", repo + "b.max"));
+   say(repo, "b.max", "bananas");
+
+   RepoIndex first(tmp.path(), path), second(tmp.path(), path);
+   QSignalSpy first_synced(&first, &RepoIndex::synced);
+   QSignalSpy second_synced(&second, &RepoIndex::synced);
+
+   first.setRescanInterval(0);
+   second.setRescanInterval(0);
+   {
+      // hold up the first, by being in the middle of writing to the index
+      QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", "hold");
+      db.setDatabaseName(path);
+      QVERIFY(db.open());
+      QSqlQuery hold(db);
+      QVERIFY(hold.exec("BEGIN IMMEDIATE"));
+
+      // it has the lock once it has looked at the first stack
+      QVERIFY(first.start());
+      QTRY_VERIFY(first.status().total);
+
+      /* the second can start all the same, but leaves the work to the
+         first. It can search what is there */
+      QVERIFY(second.start());
+      QTRY_VERIFY(!second.status().syncing);
+      QVERIFY(second.status().elsewhere);
+      QVERIFY(!second.status().ready);
+      QVERIFY(first.status().syncing);
+      QCOMPARE(hitsOf(second, "apples"), QStringList({"a.max:0"}));
+      QVERIFY(hold.exec("COMMIT"));
+   }
+   QSqlDatabase::removeDatabase("hold");
+
+   // it finds what the first puts there too
+   QVERIFY(first_synced.wait(20000));
+   QCOMPARE(hitsOf(second, "bananas"), QStringList({"b.max:0"}));
+   QCOMPARE(second_synced.size(), 0);
+
+   // and then it can look through them for itself
+   second.refresh(60000);
+   QVERIFY(second_synced.wait(20000));
+   QVERIFY(!second.status().elsewhere);
+   QVERIFY(second.status().ready);
+
+   // though not again so soon, unless that is asked for
+   second.refresh(60000);
+   QVERIFY(!second.status().syncing);
+   second.refresh(0);
+   QVERIFY(second_synced.wait(20000));
+}
+
+
 /* Give a stack an annotation: by default the OCR one, as the OCR button
    did before pages kept their own words */
 static void annotate(const QString &dir, const QString &fname,
