@@ -262,6 +262,8 @@ private slots:
    //! questions about the papers have a window, once turned on, whose
    //! links go to the page
    void testAskAboutPapers();
+   void testAskPane();
+   void testAskPaneReopens();
 
    //! a stack loaded before it is first drawn gets its preview
    void testLoadedEarly();

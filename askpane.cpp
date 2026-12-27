@@ -1,0 +1,540 @@
+/*
+License: GPL-2
+  An electronic filing cabinet: scan, print, stack, arrange
+ Copyright (C) 2026 Simon Glass, chch-kiwi@users.sourceforge.net
+ .
+ This program is free software; you can redistribute it and/or modify
+ it under the terms of the GNU General Public License as published by
+ the Free Software Foundation; either version 2 of the License, or
+ (at your option) any later version.
+ .
+ This program is distributed in the hope that it will be useful,
+ but WITHOUT ANY WARRANTY; without even the implied warranty of
+ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ GNU General Public License for more details.
+ .
+ You should have received a copy of the GNU General Public License
+ along with this program; if not, write to the Free Software
+ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301 USA
+
+X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
+ Public License can be found in the /usr/share/common-licenses/GPL file.
+*/
+
+#include <QDialogButtonBox>
+#include <QFileInfo>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QFileInfo>
+#include <QHBoxLayout>
+#include <QKeyEvent>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QScrollBar>
+#include <QSet>
+#include <QTextBrowser>
+#include <QTextCursor>
+#include <QTimer>
+#include <QUrl>
+#include <QVBoxLayout>
+
+#include "askpane.h"
+#include "help.h"
+
+
+AskPane::AskPane (const Maker &maker, const QString &where, QWidget *parent)
+      : QWidget (parent), _maker (maker)
+   {
+   setObjectName ("askPane");
+   setWindowTitle (tr ("Ask about papers in %1").arg (where));
+
+   QVBoxLayout *layout = new QVBoxLayout (this);
+
+   layout->setContentsMargins (4, 4, 4, 4);
+   _log = new QTextBrowser (this);
+   _log->setObjectName ("askLog");
+   _log->setOpenLinks (false);
+   connect (_log, &QTextBrowser::anchorClicked, this, &AskPane::followLink);
+   layout->addWidget (_log, 1);
+
+   _status = new QLabel (this);
+   _status->setObjectName ("askStatus");
+   _status->setTextFormat (Qt::PlainText);
+   _status->setWordWrap (true);
+   layout->addWidget (_status);
+   _refresh = new QTimer (this);
+   _refresh->setInterval (refresh_ms);
+   connect (_refresh, &QTimer::timeout, this, &AskPane::showWarning);
+
+   QHBoxLayout *row = new QHBoxLayout;
+
+   _question = new QLineEdit (this);
+   _question->setObjectName ("askQuestion");
+   _question->setPlaceholderText (tr ("When was the boiler last "
+                                      "serviced?"));
+   _question->installEventFilter (this);
+   connect (_question, &QLineEdit::returnPressed, this, [this] {
+      if (!_asker || !_asker->busy ())
+         askPressed ();
+   });
+   row->addWidget (_question, 1);
+   _button = new QPushButton (this);
+   _button->setObjectName ("askButton");
+   connect (_button, &QPushButton::clicked, this, &AskPane::askPressed);
+   row->addWidget (_button);
+   layout->addLayout (row);
+
+   QHBoxLayout *below = new QHBoxLayout;
+   QPushButton *guide = new QPushButton (tr ("About my filing..."), this);
+
+   guide->setObjectName ("askGuide");
+   guide->setToolTip (tr ("Notes on where things are, which the AI model is "
+                          "given with each question"));
+   connect (guide, &QPushButton::clicked, this, &AskPane::editGuide);
+   below->addWidget (guide);
+   below->addStretch (1);
+   below->addWidget (Help::makeButton (this, Help::Ask));
+   layout->addLayout (below);
+
+   setBusy (false);
+   showIntro ();
+   }
+
+
+Asker *AskPane::asker ()
+   {
+   if (_asker)
+      return _asker;
+   _asker = _maker ();
+   _asker->setParent (this);
+   connect (_asker, &Asker::step, this, &AskPane::showStep);
+   connect (_asker, &Asker::answered, this, &AskPane::showAnswer);
+   connect (_asker, &Asker::factsKept, this, &AskPane::showKept);
+   connect (_asker, &Asker::failed, this, &AskPane::showError);
+   return _asker;
+   }
+
+
+QSize AskPane::sizeHint () const
+   {
+   return QSize (fontMetrics ().averageCharWidth () * 50,
+                 fontMetrics ().height () * 30);
+   }
+
+
+void AskPane::present ()
+   {
+   _question->setFocus ();
+   _question->selectAll ();
+   asker ();
+   showWarning ();
+   }
+
+
+void AskPane::showWarning ()
+   {
+   if (!_asker || _asker->busy ())
+      return;
+
+   const QString warning = _asker->source ()->warning ();
+
+   _status->setText (warning);
+
+   // it says how far something has got, so keep it up to date until it has
+   if (warning.isEmpty ())
+      _refresh->stop ();
+   else if (!_refresh->isActive ())
+      _refresh->start ();
+   }
+
+
+bool AskPane::eventFilter (QObject *watched, QEvent *event)
+   {
+   /* the user has turned to the question box, so get ready, once this
+      event has been dealt with */
+   if (watched == _question && event->type () == QEvent::FocusIn && !_asker)
+      QTimer::singleShot (0, this, [this] {
+         asker ();
+         showWarning ();
+      });
+   return QWidget::eventFilter (watched, event);
+   }
+
+
+bool AskPane::event (QEvent *event)
+   {
+   // Escape is wanted here, whatever else in the window uses it
+   if (event->type () == QEvent::ShortcutOverride
+       && static_cast<QKeyEvent *> (event)->key () == Qt::Key_Escape)
+      {
+      event->accept ();
+      return true;
+      }
+   return QWidget::event (event);
+   }
+
+
+void AskPane::keyPressEvent (QKeyEvent *event)
+   {
+   if (event->key () == Qt::Key_Escape)
+      emit left ();
+   else
+      QWidget::keyPressEvent (event);
+   }
+
+
+void AskPane::showIntro ()
+   {
+   _log->setHtml ("<p>" + tr ("Ask a question, or ask for papers to be found "
+      "and shown. It can be about the folder you are in or the stacks you "
+      "have selected.").toHtmlEscaped () + "</p><p>"
+      + tr ("Your question, the names of folders and of stacks which may "
+            "help, which stacks are selected, and the text of pages in them "
+            "are sent to the AI model.").toHtmlEscaped () + "</p>");
+   }
+
+
+void AskPane::editGuide ()
+   {
+   QDialog *dialog = new QDialog (this);
+   QVBoxLayout *layout = new QVBoxLayout (dialog);
+   QLabel *note = new QLabel (tr ("Notes on how your papers are filed, such "
+      "as what goes where and what names stand for. They are sent to the AI "
+      "model with each question, and kept with the papers. Draft writes "
+      "some for you to correct, sending the names of folders and of some of "
+      "the stacks in them."), dialog);
+   QPlainTextEdit *edit = new QPlainTextEdit (dialog);
+   QLabel *status = new QLabel (dialog);
+   QDialogButtonBox *box = new QDialogButtonBox (
+      QDialogButtonBox::Save | QDialogButtonBox::Cancel, dialog);
+   QPushButton *draft = box->addButton (tr ("Draft"),
+                                        QDialogButtonBox::ActionRole);
+
+   dialog->setObjectName ("askGuideEdit");
+   dialog->setWindowTitle (tr ("About my filing"));
+   dialog->setAttribute (Qt::WA_DeleteOnClose);
+   note->setWordWrap (true);
+   status->setWordWrap (true);
+   status->setTextFormat (Qt::PlainText);
+   edit->setObjectName ("guideText");
+   edit->setPlaceholderText (tr ("Power bills are in bills, by year and "
+                                 "month\nNorthwind made the heat pump"));
+   edit->setPlainText (asker ()->source ()->guide ());
+   draft->setObjectName ("guideDraft");
+   layout->addWidget (note);
+   layout->addWidget (edit, 1);
+   layout->addWidget (status);
+   layout->addWidget (box);
+
+   connect (box, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+   connect (box, &QDialogButtonBox::accepted, dialog,
+            [this, dialog, edit, status] () {
+      QString error = _asker->source ()->setGuide (edit->toPlainText ());
+
+      if (error.isEmpty ())
+         dialog->accept ();
+      else
+         status->setText (tr ("Cannot save: %1").arg (error));
+   });
+   connect (draft, &QPushButton::clicked, dialog,
+            [this, dialog, edit, status, draft] () {
+      draft->setEnabled (false);
+      status->setText (tr ("Drafting some notes..."));
+      _asker->draftGuide (dialog, [edit, status, draft] (
+                             const QString &guide, const QString &error) {
+         draft->setEnabled (true);
+         status->setText (error.isEmpty ()
+            ? tr ("Correct these, above all where there is a question mark, "
+                  "then save them") : error);
+         if (error.isEmpty ())
+            {
+            /* after what is there already, which is the user's own, and as
+               one step which can be undone */
+            QTextCursor cursor (edit->document ());
+
+            cursor.movePosition (QTextCursor::End);
+            cursor.insertText ((edit->toPlainText ().trimmed ().isEmpty ()
+                                ? QString () : QString ("\n\n")) + guide);
+            edit->setTextCursor (cursor);
+            edit->ensureCursorVisible ();
+            }
+      });
+   });
+   dialog->resize (560, 460);
+   dialog->open ();
+   }
+
+
+void AskPane::ask (const QString &question)
+   {
+   if (question.trimmed ().isEmpty () || asker ()->busy ())
+      return;
+
+   Entry entry;
+
+   entry.question = question.trimmed ();
+   _entries << entry;
+   _question->clear ();
+   showEntries (true);
+   setBusy (true);
+
+   // the answer can come before this returns
+   _status->setText (tr ("Thinking..."));
+   if (_prepare)
+      _prepare (_asker);
+   _asker->ask (question);
+   }
+
+
+void AskPane::askPressed ()
+   {
+   if (!_asker || !_asker->busy ())
+      {
+      ask (_question->text ());
+      return;
+      }
+   _asker->stop ();
+   finished ("<p>" + tr ("Stopped").toHtmlEscaped () + "</p>");
+   }
+
+
+void AskPane::setBusy (bool busy)
+   {
+   _button->setText (busy ? tr ("Stop") : tr ("Ask"));
+   if (!busy)
+      showWarning ();
+   }
+
+
+QString AskPane::detailsHtml (const Entry &entry) const
+   {
+   QString html;
+
+   if (!entry.sources.isEmpty ())
+      {
+      html += "<p>" + tr ("Where it is from:").toHtmlEscaped ();
+      for (int num : entry.sources)
+         {
+         const Asker::Source &source = _links [num];
+
+         html += "<br>" + pageLink (num, tr ("%1, page %2")
+                                             .arg (source.stack)
+                                             .arg (source.page + 1));
+         if (!source.quote.isEmpty ())
+            html += ": " + tr ("\"%1\"").arg (source.quote).toHtmlEscaped ();
+         }
+      html += "</p>";
+      }
+   if (!entry.kept.isEmpty ())
+      {
+      html += "<p>" + tr ("Kept with the papers, to find them by later:")
+                         .toHtmlEscaped ();
+      for (const QString &line : entry.kept)
+         html += "<br>" + line.toHtmlEscaped ();
+      html += "</p>";
+      }
+   if (!entry.steps.isEmpty ())
+      {
+      html += "<p>" + tr ("What was looked for and read:").toHtmlEscaped ();
+      for (const QString &step : entry.steps)
+         html += "<br>" + step.toHtmlEscaped ();
+      html += "</p>";
+      }
+   return html;
+   }
+
+
+void AskPane::showEntries (bool scroll)
+   {
+   QString html;
+   int pos = _log->verticalScrollBar ()->value ();
+
+   for (int i = 0; i < _entries.size (); i++)
+      {
+      const Entry &entry = _entries [i];
+
+      html += QString ("<p><a name=\"question%1\"></a><b>%2</b></p>%3")
+            .arg (i).arg (entry.question.toHtmlEscaped (), entry.answer);
+      if (entry.answer.isEmpty ())
+         continue;
+
+      // what else there is to see, on a line of its own
+      const QString details = detailsHtml (entry);
+      QStringList more;
+
+      if (!entry.stacks_link.isEmpty ())
+         more << entry.stacks_link;
+      if (!details.isEmpty ())
+         more << QString ("<a href=\"details:%1\">%2</a>").arg (i)
+                    .arg (entry.show_details ? tr ("Hide details")
+                                             : tr ("Details"));
+      if (!more.isEmpty ())
+         html += "<p>" + more.join (" &middot; ") + "</p>";
+      if (entry.show_details)
+         html += details;
+      }
+   _log->setHtml (html);
+   if (scroll)
+      _log->scrollToAnchor (QString ("question%1").arg (_entries.size () - 1));
+   else
+      _log->verticalScrollBar ()->setValue (pos);
+   }
+
+
+void AskPane::showStep (const QString &what)
+   {
+   _entries.last ().steps << what;
+   _status->setText (what);
+   }
+
+
+void AskPane::finished (const QString &html)
+   {
+   _entries.last ().answer = html;
+   showEntries (true);
+   setBusy (false);
+   }
+
+
+void AskPane::showAnswer (const Asker::Answer &answer)
+   {
+   QString html = "<p>" + answer.text.toHtmlEscaped ().replace ("\n", "<br>")
+                  + "</p>";
+   QStringList links;
+   Entry &entry = _entries.last ();
+
+   /* only a few, by name, with the rest in the details: the folder is given
+      if the name does not say which it is */
+   QHash<QString, QSet<QString> > folders;
+
+   for (const Asker::Source &source : answer.sources)
+      folders [QFileInfo (source.stack).completeBaseName ()]
+            << QFileInfo (source.stack).path ();
+   for (const Asker::Source &source : answer.sources)
+      {
+      QFileInfo info (source.stack);
+      QString name = info.completeBaseName ();
+
+      if (folders [name].size () > 1)
+         name = QFileInfo (info.path ()).fileName () + "/" + name;
+      entry.sources << int (_links.size ());
+      _links << source;
+      if (links.size () < max_links)
+         links << pageLink (entry.sources.last (), tr ("%1, page %2")
+                               .arg (name).arg (source.page + 1));
+      }
+   if (!links.isEmpty ())
+      {
+      int more = answer.sources.size () - links.size ();
+
+      html += "<p>" + links.join (" &middot; ");
+      if (more)
+         html += " " + tr ("and %1 more").arg (more).toHtmlEscaped ();
+      html += "</p>";
+      }
+
+   // papers which were asked for are shown; others can be, if there are some
+   const QString question = entry.question;
+   QStringList from;
+
+   for (const Asker::Source &source : answer.sources)
+      if (!from.contains (source.stack))
+         from << source.stack;
+   if (!answer.show.isEmpty ())
+      entry.stacks_link = stacksLink (answer.show, question,
+              answer.show.size () == 1
+                 ? tr ("Show the stack found")
+                 : tr ("Show the %1 stacks found").arg (answer.show.size ()));
+   else if (from.size () > 1)
+      entry.stacks_link = stacksLink (from, question,
+                                      tr ("Show these stacks"));
+
+   /* the model is not told that anything is left out, so it may say that
+      there is nothing of the kind */
+   if (!_asker->excluded ().isEmpty ())
+      html += "<p><i>" + tr ("Not looked in: %1")
+            .arg (_asker->excluded ().join (", ")).toHtmlEscaped ()
+            + "</i></p>";
+   entry.number = answer.number;
+   finished (html);
+   if (!answer.show.isEmpty ())
+      emit showStacks (answer.show, question, false);
+   }
+
+
+QString AskPane::pageLink (int num, const QString &text) const
+   {
+   const Asker::Source &source = _links [num];
+   QString tip = source.stack;
+
+   if (!source.quote.isEmpty ())
+      tip += "\n\"" + source.quote + "\"";
+   return QString ("<a href=\"page:%1\" title=\"%2\">%3</a>").arg (num)
+         .arg (tip.toHtmlEscaped (), text.toHtmlEscaped ());
+   }
+
+
+QString AskPane::stacksLink (const QStringList &stacks,
+                             const QString &question, const QString &text)
+   {
+   _stacks << Stacks {stacks, question};
+   return QString ("<a href=\"stacks:%1\">%2</a>")
+         .arg (_stacks.size () - 1).arg (text.toHtmlEscaped ());
+   }
+
+
+void AskPane::showKept (int number, const QString &stack,
+                          const Docfacts &facts, const QString &error)
+   {
+   for (Entry &entry : _entries)
+      {
+      if (entry.number != number)
+         continue;
+      if (error.isEmpty ())
+         entry.kept << tr ("%1: %2").arg (stack, facts.toLine ());
+      else
+         entry.steps << tr ("Cannot keep facts with %1: %2").arg (stack,
+                                                                  error);
+      showEntries (false);
+      }
+   }
+
+
+void AskPane::showError (const QString &error)
+   {
+   finished ("<p>" + error.toHtmlEscaped () + "</p>");
+   }
+
+
+void AskPane::followLink (const QUrl &url)
+   {
+   bool ok;
+   int num = url.path ().toInt (&ok);
+
+   if (!ok || num < 0)
+      return;
+   if (url.scheme () == "page" && num < _links.size ())
+      {
+      emit openPage (_links [num].stack, _links [num].page);
+      }
+   else if (url.scheme () == "stacks" && num < _stacks.size ())
+      {
+      // taken first, as what this leads to may ask something else
+      const Stacks found = _stacks [num];
+
+      emit showStacks (found.stacks, found.question, true);
+      }
+   else if (url.scheme () == "details" && num < _entries.size ())
+      {
+      _entries [num].show_details = !_entries [num].show_details;
+      showEntries (false);
+      }
+   }
+
+
+QString AskPane::transcript () const
+   {
+   return _log->toPlainText ();
+   }

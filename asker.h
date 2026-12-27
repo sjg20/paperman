@@ -114,6 +114,9 @@ public:
           std::unique_ptr<AskSource> source, QObject *parent = nullptr);
    ~Asker () override;
 
+   //! change what answers, when no question is being answered
+   void setBackend (std::unique_ptr<AssistantBackend> backend);
+
    /** folders to leave out, with everything below them, as paths below the
        top of the repository. If this changes them, earlier questions are
        forgotten, as what was said may name what is now left out */

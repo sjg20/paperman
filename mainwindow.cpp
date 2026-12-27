@@ -33,6 +33,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include <QActionGroup>
 #include <QDir>
 #include <QCloseEvent>
+#include <QDockWidget>
 #include <QLabel>
 #include <QLocale>
 #include <QMessageBox>
@@ -40,6 +41,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include <QPushButton>
 #include <QScreen>
 #include <QSettings>
+#include <QStackedWidget>
 #include <QStandardPaths>
 #include <qvariant.h>
 
@@ -89,6 +91,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include "pagewidget.h"
 #include "qscanner.h"
 #include "crashdialog.h"
+#include "askpane.h"
 #include "assistant.h"
 #include "updatecheck.h"
 #include "utils.h"
@@ -139,7 +142,19 @@ Mainwindow::Mainwindow(QWidget* parent, const char* name, Qt::WindowFlags fl)
       resize(avail.size() * 4 / 5);
       move(avail.center() - rect().center());
       }
+   makeAskDock();
    restoreState(qs.value("mainwindow/state").toByteArray());
+   updateAsk();
+   connect(_ask_dock, &QDockWidget::visibilityChanged, this,
+           [this](bool shown) {
+      /* the window has not been laid out again yet, so the desktop still
+         has the widths from before */
+      if (!shown)
+         keepStackWidth(_desktop->sizes());
+   });
+
+   // the pane follows the folder shown from one repository to another
+   connect(_desktop, SIGNAL(updateDone()), this, SLOT(updateAsk()));
    bool dir_filter = qs.value("mainwindow/dir_filter").toBool();
    actionDirFilter->setChecked(dir_filter);
    _desktop->setDirFilter(dir_filter);
@@ -243,6 +258,10 @@ void Mainwindow::snapWindow()
  */
 Mainwindow::~Mainwindow()
 {
+   /* an answer on its way uses the desktop, so see that none is left by
+      the time that goes */
+   delete _ask_dock;
+
    /* The page view decodes thumbnails on a background thread, reading
       from the desktop model through a bare pointer. Qt destroys child
       widgets in its own order, so that model can go while the thread is
@@ -864,10 +883,89 @@ void Mainwindow::on_actionSearch_triggered(bool)
    getDesktop()->activateSearch();
 }
 
+void Mainwindow::makeAskDock()
+{
+   _ask_dock = new QDockWidget(this);
+   _ask_dock->setObjectName("askDock");
+   _ask_dock->setAllowedAreas(Qt::LeftDockWidgetArea
+                              | Qt::RightDockWidgetArea);
+   _ask_panes = new QStackedWidget(_ask_dock);
+   _ask_none = new QLabel(_ask_panes);
+   _ask_none->setObjectName("askNone");
+   _ask_none->setWordWrap(true);
+   _ask_none->setAlignment(Qt::AlignTop | Qt::AlignLeft);
+   _ask_none->setMargin(8);
+   _ask_panes->addWidget(_ask_none);
+   _ask_dock->setWidget(_ask_panes);
+   _ask_dock->setWindowTitle(tr("Ask about papers"));
+   addDockWidget(Qt::RightDockWidgetArea, _ask_dock);
+   _ask_dock->hide();
+}
+
+
+void Mainwindow::keepStackWidth(const QList<int> &before)
+{
+   QTimer::singleShot(0, _desktop, [this, before] {
+      if (!_ask_dock->isFloating())
+         _desktop->keepStackWidth(before);
+   });
+}
+
+
+void Mainwindow::updateAsk()
+{
+   if (_ask_dock->isHidden())
+      return;
+   if (Assistant::enabled())
+      fillAsk();
+   else
+      _ask_dock->hide();
+}
+
+
+void Mainwindow::fillAsk()
+{
+   QString why;
+   AskPane *pane = _desktop->askPane(why);
+
+   _ask_none->setText(why);
+   if (pane && _ask_panes->indexOf(pane) < 0)
+      _ask_panes->addWidget(pane);
+   _ask_panes->setCurrentWidget(pane ? static_cast<QWidget *>(pane)
+                                     : _ask_none);
+   _ask_dock->setWindowTitle(pane ? pane->windowTitle()
+                                  : tr("Ask about papers"));
+}
+
+
+AskPane *Mainwindow::showAsk()
+{
+   if (!Assistant::enabled())
+      return nullptr;
+   fillAsk();
+   if (_ask_dock->isHidden()) {
+      const QList<int> before = _desktop->sizes();
+
+      _ask_dock->show();
+      keepStackWidth(before);
+   }
+   _ask_dock->raise();
+
+   AskPane *pane = qobject_cast<AskPane *>(_ask_panes->currentWidget());
+
+   if (pane) {
+      // it may be in a window of its own
+      pane->window()->activateWindow();
+      pane->present();
+   }
+   return pane;
+}
+
+
 void Mainwindow::on_actionAsk_triggered(bool)
 {
    if (Assistant::enabled()) {
-      getDesktop()->askAboutPapers();
+      showAsk();
       return;
    }
 

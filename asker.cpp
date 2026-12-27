@@ -45,6 +45,13 @@ Asker::~Asker ()
    }
 
 
+void Asker::setBackend (std::unique_ptr<AssistantBackend> backend)
+   {
+   if (!busy ())
+      _backend = std::move (backend);
+   }
+
+
 void Asker::setExcluded (const QStringList &folders)
    {
    const QStringList before = excluded ();

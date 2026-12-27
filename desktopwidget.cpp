@@ -81,7 +81,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include "foldersel.h"
 #include "op.h"
 #include "assistant.h"
-#include "askwindow.h"
+#include "askpane.h"
 #include "foldersdialog.h"
 #include "localasksource.h"
 #include "namesdialog.h"
@@ -1716,6 +1716,8 @@ void Desktopwidget::textSearchLater(const QString& path, const QString& text,
 
 void Desktopwidget::specialView(const QString& prompt)
 {
+   // it can have what the user typed in it
+   _toolbar->searchLabel->setTextFormat(Qt::PlainText);
    _toolbar->searchLabel->setText(prompt);
    _toolbar->setSearchEnabled(true);
    _view->setStyleSheet("QListView { background: palette(alternate-base); }");
@@ -2675,26 +2677,27 @@ bool Desktopwidget::showStack (const QString &pathname, int page)
    return true;
    }
 
-AskWindow *Desktopwidget::askAboutPapers (void)
+
+AskPane *Desktopwidget::askPane (QString &why)
    {
-   QModelIndex root_ind = getRootIndex ();
+   // the folder shown says which repository, not one pointed at in the tree
+   QModelIndex root_ind = _model->findRoot (_model->index (_path));
    QString root = _model->data (root_ind, Dirmodel::FilePathRole).toString ();
 
-   if (!Assistant::enabled () || !root_ind.isValid ())
+   why.clear ();
+   if (!Assistant::enabled ())
+      why = tr ("Asking about your papers uses an AI model, which is off");
+   else if (!root_ind.isValid ())
+      why = tr ("There is no folder to ask about");
+   else if (Dirmodel::isServerPath (root))
+      why = tr ("Asking about papers on a server is not possible yet");
+   if (!why.isEmpty ())
       return nullptr;
-   if (Dirmodel::isServerPath (root))
-      {
-      emit newContents (tr ("Asking about papers on a server is not "
-                            "possible yet"));
-      return nullptr;
-      }
+   if (_asks.value (root))
+      return _asks.value (root);
 
-   // each repository has its own window, as its questions are its own
-   if (_ask && _ask_root != root)
-      delete _ask;
-   if (!_ask)
-      {
-      QPersistentModelIndex persist (root_ind);
+   QPersistentModelIndex persist (root_ind);
+   auto maker = [this, persist, root] () {
       auto files = [this, persist, root] () {
          Operation op (tr ("Looking for files"), 0, this);
 
@@ -2726,23 +2729,123 @@ AskWindow *Desktopwidget::askAboutPapers (void)
          act.more ["now"] = facts.toJson ();
          _contents->recordActivity (root, act);
       });
+      return new Asker (std::move (backend), std::move (source));
+   };
+   AskPane *pane = new AskPane (maker, QFileInfo (root).fileName ());
 
-      _ask = new AskWindow (new Asker (std::move (backend),
-                                       std::move (source)),
-                            QFileInfo (root).fileName (), this);
-      _ask_root = root;
-      connect (_ask.data (), &AskWindow::openPage, this,
-               [this, root] (const QString &stack, int page) {
-         if (!showStack (root + "/" + stack, page))
-            emit newContents (tr ("%1 is not there any more").arg (stack));
-      });
+   // the settings and the view may have changed since the last question
+   pane->setPrepare ([this, root] (Asker *asker) {
+      asker->setBackend (std::make_unique<ClaudeCommandBackend> (
+            Assistant::command (), Assistant::model ()));
+      asker->setExcluded (Asker::excludedSetting ());
+      asker->setKeepFacts (Asker::keepFactsSetting ());
+      asker->setView (lookingAt (root));
+   });
+   connect (pane, &AskPane::openPage, this,
+            [this, root] (const QString &stack, int page) {
+      if (!showStack (root + "/" + stack, page))
+         emit newContents (tr ("%1 is not there any more").arg (stack));
+   });
+   connect (pane, &AskPane::showStacks, this,
+            [this, root, pane] (const QStringList &stacks,
+                                const QString &question, bool asked) {
+      // a link in the pane brings them, if now is not the time
+      if (!asked && (!pane->isVisible () || _main->isScanning ()))
+         return;
+      if (_main->isScanning ())
+         emit newContents (tr ("The stacks found can be shown once the scan "
+                               "is over"));
+      else if (!showStacks (root, stacks, question.size () > 60
+                            ? question.left (57) + "..." : question))
+         emit newContents (tr ("The stacks found are not there any more"));
+   });
+   connect (pane, &AskPane::left, this, &Desktopwidget::focusStacks);
+   _asks [root] = pane;
+   return pane;
+   }
+
+
+int Desktopwidget::showStacks (const QString &root, const QStringList &stacks,
+                               const QString &question)
+   {
+   QStringList there;
+
+   for (const QString &stack : stacks)
+      if (QFileInfo (root + "/" + stack).isFile ())
+         there << stack;
+   if (there.isEmpty ())
+      return 0;
+
+   _main->showDesktop ();
+   _toolbar->match->clear ();
+
+   QModelIndex ind = _contents->finishFileSearch (root, root, there,
+                                                  _view->getMeasure ());
+
+   _modelconv->indexToProxy (ind.model (), ind);
+   _view->setRootIndex (ind);
+   _view->scrollToTop ();
+   specialView (there.size () == 1
+                ? tr ("Showing 1 stack found for '%1'").arg (question)
+                : tr ("Showing %1 stacks found for '%2'")
+                     .arg (QString::number (there.size ()), question));
+   return there.size ();
+   }
+
+
+Asker::View Desktopwidget::lookingAt (const QString &root)
+   {
+   Asker::View view;
+   const QString top = root + "/";
+   auto below = [&top] (const QString &path) {
+      return QDir::cleanPath (path).mid (top.size ());
+   };
+
+   view.results = _toolbar->searchEnabled ();
+   if (_path == root || _path.startsWith (top))
+      view.folder = below (_path).isNull () ? QString ("") : below (_path);
+
+   const QModelIndexList chosen = _view->getSelectedListSource ();
+
+   for (const QModelIndex &ind : chosen)
+      {
+      QString path = ind.data (Desktopmodel::Role_pathname).toString ();
+
+      if (path.startsWith (top))
+         view.selected << below (path);
       }
+   if (chosen.size () == 1)
+      view.page = chosen.first ().data (Desktopmodel::Role_pagenum).toInt ();
+   return view;
+   }
 
-   // this may have changed since the window was made
-   _ask->asker ()->setExcluded (Asker::excludedSetting ());
-   _ask->asker ()->setKeepFacts (Asker::keepFactsSetting ());
-   _ask->present ();
-   return _ask;
+
+void Desktopwidget::focusStacks (void)
+   {
+   _views->currentWidget ()->setFocus ();
+   }
+
+
+void Desktopwidget::keepStackWidth (const QList<int> &before)
+   {
+   QList<int> now = sizes ();
+
+   if (before.size () != 3 || now.size () != 3)
+      return;
+
+   int total = now [0] + now [1] + now [2];
+   int page = total - before [0] - before [1];
+
+   // a page pane which is hidden stays so; else leave it room for its tools
+   if (!before [2])
+      page = 0;
+   else
+      page = qMax (page, _page->minimumSizeHint ().width ());
+
+   int stacks = total - before [0] - page;
+
+   if (stacks > 0)
+      setSizes ({before [0], stacks, page});
    }
 
 
