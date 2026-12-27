@@ -392,6 +392,89 @@ void TestAsker::testSources()
 }
 
 
+void TestAsker::testView()
+{
+   const QString stack = "home/boiler service.max";
+   Setup s({read(stack, {2}), say("It is for the boiler"), say("Yes"),
+            say("No"), say("None"), say("Two")});
+   Asker::View view;
+
+   view.folder = "home";
+   view.selected = QStringList(stack);
+   view.page = 1;
+   s.asker->setView(view);
+
+   // it can be read at once, without a search
+   s.asker->ask("What is this?");
+   QCOMPARE(s.log, QStringList("read " + stack));
+   QCOMPARE(s.answer.text, QString("It is for the boiler"));
+   QVERIFY(s.prompts[0].contains("looking at the folder home, and has "
+                                 "selected these stacks:\n- " + stack
+                                 + "\nThey can see page 2 of it.\n"));
+
+   // the top folder, or papers found, with nothing selected
+   s.asker->setView(Asker::View {"", false, {}, -1});
+   s.asker->ask("What is here?");
+   QVERIFY(s.prompts.last().contains("looking at the top folder, with "
+                                     "nothing selected"));
+   s.asker->setView(Asker::View {"home", true, {}, -1});
+   s.asker->ask("What are these?");
+   QVERIFY(s.prompts.last().contains("looking at papers which were found"));
+   QVERIFY(!s.prompts.last().contains("the folder home"));
+
+   // what is left out is not mentioned, nor how much of it there is
+   s.asker->setExcluded({"medical"});
+   s.asker->setView(Asker::View {"medical", false,
+                                 {"medical/blood test.max"}, 0});
+   s.asker->ask("What is this?");
+   QVERIFY(!s.prompts.last().contains("medical"));
+   QVERIFY(!s.prompts.last().contains("selected these"));
+
+   // only so many are named
+   QStringList many;
+
+   for (int i = 0; i < Asker::max_selected + 5; i++)
+      many << QString("home/letter %1.max").arg(i);
+   s.asker->setView(Asker::View {"home", false, many, 0});
+   s.asker->ask("What are these?");
+   QVERIFY(s.prompts.last().contains("- home/letter 99.max\nand 5 more\n"));
+   QVERIFY(!s.prompts.last().contains("letter 100"));
+   QVERIFY(!s.prompts.last().contains("They can see page"));
+}
+
+
+void TestAsker::testShow()
+{
+   const QString stack = "home/boiler service.max";
+   QJsonObject reply = say("The boiler's papers");
+
+   reply["show"] = QJsonArray {stack, "/" + stack, "home/no such.max"};
+
+   Setup s({find("boiler", ""), reply, read(stack, {2}), say("$180"),
+            read(stack, {2}), say("None")});
+
+   // each is shown once, and only if a search found it
+   s.asker->ask("Find papers about the boiler");
+   QCOMPARE(s.answer.show, QStringList(stack));
+
+   // it is told what it showed, and can read those
+   s.asker->ask("What did these cost?");
+   QVERIFY(s.prompts[2].contains("Your answer: The boiler's papers\n"
+                                 "You showed them:\n- " + stack + "\n"));
+   QCOMPARE(s.answer.text, QString("$180"));
+   QCOMPARE(s.answer.read, QStringList(stack));
+   QVERIFY(s.answer.show.isEmpty());
+
+   // though they are not named or read once they have been left out
+   s.asker->setExcluded({"home"});
+   s.asker->ask("And these?");
+   QCOMPARE(s.prompts.size(), 6);
+   QVERIFY(!s.prompts[4].contains(stack));
+   QVERIFY(!s.prompts[4].contains("Asked before"));
+   QVERIFY(s.answer.read.isEmpty());
+}
+
+
 void TestAsker::testFollowOn()
 {
    Setup s({say("In May 2024"), find("boiler", ""), say("In 2022")});
