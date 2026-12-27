@@ -138,6 +138,7 @@ private slots:
    void testSearchAndLocate();
 
    //! Ctrl-S opens the folder search, which finds a stack by name
+   void testUndoDeleteAfterSearch();
    void testSearchKey();
 
    //! Test searching for text on the stacks' pages

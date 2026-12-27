@@ -438,6 +438,13 @@ public:
       function handle that. It simply removes the files from the desk */
    void removeFilesFromDesk (QString dir, QStringList &fnamelist);
 
+   /** find the desk for a folder, as deskFromDirname() does
+
+      \param dir  the folder
+      \returns its desk, or an invalid index if it has none or if @p dir is
+               empty, which is not to be taken for the results of a search */
+   QModelIndex folderDesk (const QString &dir);
+
    /** release any open handles on files in a desk, if it is loaded, so
        that they can be renamed (see File::release())
 
