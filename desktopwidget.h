@@ -21,9 +21,10 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
  Public License can be found in the /usr/share/common-licenses/GPL file.
 */
 
+#include "asker.h"
 #include "docfacts.h"
 
-class AskWindow;
+class AskPane;
 class Assistant;
 class OcrPage;
 class QCheckBox;
@@ -65,6 +66,7 @@ struct err_info;
 struct file_info;
 
 
+#include <QHash>
 #include <QAbstractItemModel>
 #include <QDialog>
 #include <QLabel>
@@ -326,12 +328,38 @@ public:
       \returns true if its folder is one which can be shown */
    bool showStack (const QString &pathname, int page = -1);
 
-   /** show the window which answers questions about the papers in the
-       repository shown, with an AI model
+   /** get the pane which answers questions about the papers in the
+       repository shown, with an AI model. Each has its own, as its questions
+       are its own
 
-      \returns the window, or nullptr if there is none for this
-               repository */
-   AskWindow *askAboutPapers (void);
+      \param why  returns why there is none, if so
+      \returns the pane, for the caller to put somewhere, or nullptr if
+               there can be none for this repository */
+   AskPane *askPane (QString &why);
+
+   /** show stacks from anywhere in a repository, in place of the folder, as
+       the results of a search are. Those which are not there are left out
+
+      \param root      the top of the repository, which is on this computer
+      \param stacks    their paths below that
+      \param question  what they were found for, which is shown
+      \returns how many there are; the view stays as it is if none */
+   int showStacks (const QString &root, const QStringList &stacks,
+                   const QString &question);
+
+   /** get what the user is looking at, for a question about it
+
+      \param root  the top of the repository which the question is about */
+   Asker::View lookingAt (const QString &root);
+
+   //! put the keyboard in the stacks
+   void focusStacks (void);
+
+   /** keep the folders and stacks as wide as they were, taking what is
+       needed from the page beside them, or giving it what is left
+
+      \param before  the panes' widths then, as sizes() gives */
+   void keepStackWidth (const QList<int> &before);
 
    /** put stacks back where they were: each is given the name it had and
        moved to the folder it was in, and one which was deleted is brought
@@ -940,8 +968,8 @@ private:
    void fileStacks (std::shared_ptr<FoldersJob> job,
                     const QStringList &folders);
 
-   QPointer<AskWindow> _ask;     //!< answers questions about papers
-   QString _ask_root;            //!< the repository which it is about
+   //! what answers questions about papers, by the top of their repository
+   QHash<QString, QPointer<AskPane> > _asks;
 
    //! the assistant to ask, or nullptr for one made from the settings
    Assistant *_assistant;

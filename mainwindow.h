@@ -28,8 +28,12 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include "ui_mainwindow.h"
 #include "op.h"
 
+class AskPane;
+class QDockWidget;
+class QLabel;
 class QProgressBar;
 class QPushButton;
+class QStackedWidget;
 
 class Activitydialog;
 class Backgrounddialog;
@@ -95,6 +99,13 @@ public:
        on, which a browser also has a use for, named as browserKeys()
        names them */
    QStringList keysToKeep ();
+
+   /** show the pane which answers questions about papers, ready for one to
+       be typed
+
+      \returns the pane, or nullptr if there can be none for the
+               repository shown, in which case the user is told why */
+   AskPane *showAsk ();
 
    // Select whether the 'search' menu-option is available
    void setSearchEnabled(bool enable);
@@ -171,6 +182,10 @@ public slots:
     virtual void on_actionOptionsm_triggered(bool);
     virtual void on_actionSearch_triggered(bool);
     void on_actionAsk_triggered(bool);
+
+    /** have the pane which answers questions, if it is open, follow the
+        repository shown and whether the assistant is on */
+    void updateAsk();
     virtual void on_actionGotoFolder_triggered(bool);
 
     /** Let the scan panel have Ctrl+F and F4 while it is shown
@@ -230,6 +245,22 @@ protected slots:
 
 private:
     void init();
+
+    //! make the pane beside the papers which answers questions about them
+    void makeAskDock ();
+
+    //! put the pane for the repository shown in it, or say why there is none
+    void fillAsk ();
+
+    /** once the window is laid out again, as the pane is shown or hidden,
+        see that the width comes from the page, or goes back to it
+
+       \param before  the widths of the desktop's panes before that */
+    void keepStackWidth (const QList<int> &before);
+
+    QDockWidget *_ask_dock = nullptr;     //!< what holds the panes below
+    QStackedWidget *_ask_panes = nullptr; //!< a pane for each repository
+    QLabel *_ask_none = nullptr;          //!< says why there is no pane
 
     /** Attach the server named on the command line, if any, and those
         listed in client.conf, without waiting for them */

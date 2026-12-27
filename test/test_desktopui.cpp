@@ -6,6 +6,7 @@
 #include <QNetworkAccessManager>
 #include <QAbstractItemModelTester>
 #include <QClipboard>
+#include <QDockWidget>
 #include <QHeaderView>
 #include <QKeySequence>
 #include <QLabel>
@@ -73,7 +74,7 @@
 #include "clientconf.h"
 #include "splitdialog.h"
 #include "test_assistant.h"
-#include "../askwindow.h"
+#include "../askpane.h"
 #include "test_desktopui.h"
 #include "test_fakescan.h"
 #include "fakescan/fakescan.h"
@@ -5033,7 +5034,9 @@ void TestDesktopUi::testAskAboutPapers()
    QSettings().remove("assistant");
 
    // it is off at first, which is said rather than left to be guessed
-   QVERIFY(!desktop->askAboutPapers());
+   QString why;
+   QVERIFY(!desktop->askPane(why));
+   QVERIFY(!why.isEmpty());
    bool said = false;
    QTimer::singleShot(0, this, [&said] {
       QWidget *box = QApplication::activeModalWidget();
@@ -5044,16 +5047,17 @@ void TestDesktopUi::testAskAboutPapers()
    });
    me.actionAsk->trigger();
    QVERIFY(said);
-   QVERIFY(!desktop->findChild<AskWindow *>());
+   QVERIFY(!me.findChild<AskPane *>());
 
    Assistant::setEnabled(true);
    Asker::setExcludedSetting({"private"});
    me.actionAsk->trigger();
 
-   AskWindow *window = desktop->findChild<AskWindow *>();
+   AskPane *window = me.findChild<AskPane *>();
 
    QVERIFY(window);
    QVERIFY(window->isVisible());
+   QVERIFY(window->started());
 
    // the papers it can find are those in the repository
    QList<AskSource::Hit> hits;
@@ -5140,10 +5144,17 @@ void TestDesktopUi::testAskAboutPapers()
    keepUnseen();
    QTRY_COMPARE(results, QStringList({"left", "kept"}));
 
-   // asking again brings the same window back
-   window->close();
-   QCOMPARE(desktop->askAboutPapers(), window);
+   // asking again brings the same pane back
+   me.findChild<QDockWidget *>("askDock")->close();
+   QVERIFY(!window->isVisible());
+   QCOMPARE(me.showAsk(), window);
    QVERIFY(window->isVisible());
+
+   // it goes when the assistant is turned off
+   Assistant::setEnabled(false);
+   me.updateAsk();
+   QVERIFY(!window->isVisible());
+   QVERIFY(!me.showAsk());
    QSettings().remove("assistant");
 }
 
@@ -5196,6 +5207,163 @@ void TestDesktopUi::testLoadedEarly()
       QTRY_VERIFY2(f->hasImage(), qPrintable(f->filename()));
       QCOMPARE(f->pixmap().toImage(), pagePreview(f, 0).toImage());
       }
+}
+
+
+/* The pane is beside the papers: it takes its width from the page, knows
+   what is selected, and can put stacks from any folder on the screen */
+void TestDesktopUi::testAskPane()
+{
+   QModelIndex repo_ind;
+   Desktopmodel *model;
+   Mainwindow me;
+
+   setupShown(&me, model, repo_ind);
+
+   Desktopwidget *desktop = me.getDesktop();
+   Desktopview *view = desktop->getView();
+   const QString root = desktop->getRootDirectory();
+   const QString name = repo_ind.model()->index(0, 0, repo_ind)
+                           .data(Desktopmodel::Role_filename).toString();
+   const QString other = "main/one/other.max";
+
+   QVERIFY(QFile::copy(testSrc + "/testfile.max", root + "/" + other));
+   me.resize(1900, 800);
+   QTest::qWait(10);
+
+   QList<int> before = desktop->sizes();
+
+   QSettings().remove("assistant");
+   Assistant::setEnabled(true);
+
+   AskPane *pane = me.showAsk();
+   auto *dock = me.findChild<QDockWidget *>("askDock");
+
+   QVERIFY(pane && dock);
+   QVERIFY(dock->isVisible());
+
+   // the folders and stacks are as wide as they were, before and after
+   QTRY_VERIFY(desktop->sizes()[2] < before[2]);
+   QTRY_COMPARE(desktop->sizes()[0], before[0]);
+   QTRY_COMPARE(desktop->sizes()[1], before[1]);
+   dock->close();
+   QTRY_COMPARE(desktop->sizes(), before);
+   me.showAsk();
+
+   // it knows the folder and what is selected
+   view->clearSelection();
+   Asker::View seen = desktop->lookingAt(root);
+   QCOMPARE(seen.folder, QString(""));
+   QVERIFY(!seen.folder.isNull());
+   QVERIFY(!seen.results);
+   QVERIFY(seen.selected.isEmpty());
+
+   view->selectAll();
+   QCOMPARE(desktop->lookingAt(root).selected.size(),
+            model->rowCount(repo_ind));
+   QCOMPARE(desktop->lookingAt(root).page, -1);
+   view->setCurrentIndex(view->model()->index(0, 0, view->rootIndex()));
+   seen = desktop->lookingAt(root);
+   QCOMPARE(seen.selected, QStringList(name));
+   QCOMPARE(seen.page, 0);
+
+   // one in another repository is not told of any of this
+   seen = desktop->lookingAt("/somewhere/else");
+   QVERIFY(seen.folder.isNull());
+   QVERIFY(seen.selected.isEmpty());
+
+   /* stacks from two folders are shown together, without one which is not
+      there, and the keyboard stays in the pane */
+   auto *question = pane->findChild<QLineEdit *>("askQuestion");
+
+   question->setFocus();
+   emit pane->showStacks({other, "no such.max", name}, "Any <papers>?",
+                         false);
+   QCOMPARE(view->model()->rowCount(view->rootIndex()), 2);
+   QVERIFY(desktop->_toolbar->searchEnabled());
+   QCOMPARE(desktop->_toolbar->searchLabel->text(),
+            QString("Showing 2 stacks found for 'Any <papers>?'"));
+   QCOMPARE(me.focusWidget(), question);
+   seen = desktop->lookingAt(root);
+   QVERIFY(seen.results);
+   view->selectAll();
+   seen = desktop->lookingAt(root);
+   seen.selected.sort();
+   QStringList both {other, name};
+   both.sort();
+   QCOMPARE(seen.selected, both);
+
+   // none of them being there leaves the view as it is
+   emit pane->showStacks({"no such.max"}, "More?", true);
+   QCOMPARE(view->model()->rowCount(view->rootIndex()), 2);
+
+   // Escape goes back to the stacks, then to the folder
+   QTest::keyClick(question, Qt::Key_Escape);
+   QVERIFY(view->hasFocus() || me.focusWidget() == view);
+   QTest::keyClick(view, Qt::Key_Escape);
+   QTRY_VERIFY(!desktop->_toolbar->searchEnabled());
+   QCOMPARE(view->model()->rowCount(view->rootIndex()),
+            model->rowCount(repo_ind));
+
+   // results which come with an answer do not appear if the pane is closed
+   dock->close();
+   emit pane->showStacks({other}, "Any?", false);
+   QVERIFY(!desktop->_toolbar->searchEnabled());
+   QSettings().remove("assistant");
+}
+
+
+/* The pane is there again the next time, but does not go through the papers
+   until it is used */
+void TestDesktopUi::testAskPaneReopens()
+{
+   QModelIndex repo_ind;
+   Desktopmodel *model;
+
+   QSettings().remove("assistant");
+   Assistant::setEnabled(true);
+   {
+      Mainwindow me;
+
+      setupShown(&me, model, repo_ind);
+      QVERIFY(me.showAsk());
+      me.saveSettings();
+   }
+   {
+      Mainwindow me;
+
+      setupShown(&me, model, repo_ind);
+
+      auto *dock = me.findChild<QDockWidget *>("askDock");
+
+      QTRY_VERIFY(dock->isVisible());
+
+      AskPane *pane = nullptr;
+
+      QTRY_VERIFY((pane = me.findChild<AskPane *>()));
+      QVERIFY(!pane->started());
+      me.showAsk();
+      QVERIFY(pane->started());
+      dock->close();
+      me.saveSettings();
+   }
+
+   // nor is it there if the assistant has been turned off meanwhile
+   {
+      Mainwindow me;
+
+      setupShown(&me, model, repo_ind);
+      me.showAsk();
+      me.saveSettings();
+   }
+   Assistant::setEnabled(false);
+
+   Mainwindow me;
+
+   setupShown(&me, model, repo_ind);
+   QVERIFY(!me.findChild<QDockWidget *>("askDock")->isVisible());
+   me.saveSettings();
+   QSettings().remove("assistant");
 }
 
 

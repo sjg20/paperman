@@ -223,7 +223,7 @@ HEADERS += desktopwidget.h \
     localasksource.h \
     mcpserver.h \
     stackedit.h \
-    askwindow.h \
+    askpane.h \
     backend.h \
     blockwatch.h \
     clientconf.h \
@@ -324,7 +324,7 @@ SOURCES += desktopwidget.cpp \
     localasksource.cpp \
     mcpserver.cpp \
     stackedit.cpp \
-    askwindow.cpp \
+    askpane.cpp \
     backend.cpp \
     blockwatch.cpp \
     clientconf.cpp \

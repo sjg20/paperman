@@ -1,3 +1,5 @@
+#include <QDialog>
+#include <QLabel>
 #include <QtTest/QtTest>
 #include <QJsonArray>
 #include <QDialogButtonBox>
@@ -12,7 +14,7 @@
 #include <sys/stat.h>
 #endif
 
-#include "../askwindow.h"
+#include "../askpane.h"
 #include "../filemax.h"
 #include "../localasksource.h"
 #include "../ocrpage.h"
@@ -123,6 +125,9 @@ public:
       kept(_keep, _keep_error);
    }
 
+   QString warning() override { return _warning; }
+
+   QString _warning;
    QStringList *_log = nullptr;
    bool _keep = true;
    QString _keep_error;
@@ -770,25 +775,32 @@ void TestAsker::testFacts()
    QCOMPARE(v.answers, 1);
    QCOMPARE(v.log.filter("keep "), QStringList());
 
-   // the window lists what was kept, and why something could not be
+   // the details list what was kept, and why something could not be
    QJsonObject whole = read(stack, {1, 2});
    Setup w({whole, answer, whole, answer, whole, answer});
-   AskWindow window(w.asker, "papers");
+   AskPane window([&] { return w.asker.data(); }, "papers");
+
+   auto details = [&](int num) {
+      emit window.findChild<QTextBrowser *>("askLog")
+         ->anchorClicked(QUrl(QString("details:%1").arg(num)));
+   };
 
    window.ask("What about the boiler?");
+   QVERIFY(!window.transcript().contains("Kept with the papers"));
+   details(0);
    QVERIFY(window.transcript().contains("Kept with the papers"));
    QVERIFY(window.transcript().contains(stack + ": " + line));
 
    int before = window.transcript().count("Kept with the papers");
    w.source->_keep = false;
    window.ask("And the boiler?");
+   details(1);
    QCOMPARE(window.transcript().count("Kept with the papers"), before);
    QCOMPARE(w.log.filter("keep ").size(), 2);
    w.source->_keep_error = "disk full";
    window.ask("Is that the boiler?");
+   details(2);
    QCOMPARE(window.transcript().count("Kept with the papers"), before);
-   emit window.findChild<QTextBrowser *>("askLog")
-      ->anchorClicked(QUrl("steps:2"));
    QVERIFY(window.transcript().contains("Cannot keep facts with " + stack
                                         + ": disk full"));
 
@@ -1031,7 +1043,7 @@ void TestAsker::testGuide()
    QStringList prompts;
    auto *asker = new Asker(std::unique_ptr<AssistantBackend>(backend),
                            std::unique_ptr<AskSource>(source));
-   AskWindow window(asker, "papers");
+   AskPane window([asker] { return asker; }, "papers");
 
    backend->_prompts = &prompts;
    asker->setExcluded({"medical"});
@@ -1083,28 +1095,38 @@ void TestAsker::testGuide()
 }
 
 
-void TestAsker::testWindow()
+void TestAsker::testPane()
 {
    const QString stack = "home/boiler service.max";
    Setup s({find("boiler", ""), read(stack, {2}),
             say("It cost <$200>\nin all", stack, 2, "total $180"),
             find("boiler", "")});
-   AskWindow window(s.asker, "papers");
-   QSignalSpy open(&window, &AskWindow::openPage);
-   auto *log = window.findChild<QTextBrowser *>("askLog");
-   auto *question = window.findChild<QLineEdit *>("askQuestion");
-   auto *button = window.findChild<QPushButton *>("askButton");
+   int made = 0;
+   AskPane pane([&] { made++; return s.asker.data(); }, "papers");
+   QSignalSpy open(&pane, &AskPane::openPage);
+   auto *log = pane.findChild<QTextBrowser *>("askLog");
+   auto *question = pane.findChild<QLineEdit *>("askQuestion");
+   auto *button = pane.findChild<QPushButton *>("askButton");
 
    QVERIFY(log && question && button);
+
+   // it says what is sent, and does not start on the papers until it has to
+   QVERIFY(pane.transcript().contains("are sent to the AI model"));
+   QVERIFY(!pane.started());
    question->setText("What did the <boiler> cost?");
    button->click();
 
-   // what was done is listed only when asked for
-   QVERIFY(!window.transcript().contains("Read 1 page"));
-   emit log->anchorClicked(QUrl("steps:0"));
+   QCOMPARE(made, 1);
+
+   /* below the answer is only the name of the page it is from: the rest is
+      listed when asked for */
+   QVERIFY(pane.transcript().contains("in all\nboiler service, page 2\n"));
+   QVERIFY(!pane.transcript().contains("total $180"));
+   QVERIFY(!pane.transcript().contains("Read 1 page"));
+   emit log->anchorClicked(QUrl("details:0"));
 
    // the question, the answer, where it is from and what was done, in order
-   QString text = window.transcript();
+   QString text = pane.transcript();
    int at = 0;
 
    for (const QString &part : {QString("What did the <boiler> cost?"),
@@ -1119,8 +1141,8 @@ void TestAsker::testWindow()
       at = found;
       }
    QVERIFY(question->text().isEmpty());
-   emit log->anchorClicked(QUrl("steps:0"));
-   QVERIFY(!window.transcript().contains("Read 1 page"));
+   emit log->anchorClicked(QUrl("details:0"));
+   QVERIFY(!pane.transcript().contains("Read 1 page"));
 
    // its page opens from the link
    emit log->anchorClicked(QUrl("page:0"));
@@ -1128,23 +1150,117 @@ void TestAsker::testWindow()
    QCOMPARE(open[0][0].toString(), stack);
    QCOMPARE(open[0][1].toInt(), 1);
    emit log->anchorClicked(QUrl("page:7"));
-   emit log->anchorClicked(QUrl("steps:7"));
+   emit log->anchorClicked(QUrl("details:7"));
    emit log->anchorClicked(QUrl("https://example.com/0"));
    QCOMPARE(open.count(), 1);
 
    // the user is told of what is left out, though the model is not
-   QVERIFY(!window.transcript().contains("Not looked in"));
+   QVERIFY(!pane.transcript().contains("Not looked in"));
    s.backend->_replies.prepend(say("There is none"));
    s.asker->setExcluded({"medical"});
-   window.ask("Any blood tests?");
-   QVERIFY(window.transcript().contains("Not looked in: medical"));
+   pane.ask("Any blood tests?");
+   QVERIFY(pane.transcript().contains("Not looked in: medical"));
    QVERIFY(!s.prompts.last().contains("medical"));
 
    // the button gives up on a question being answered
    s.backend->_later = true;
-   window.ask("And this?");
+   pane.ask("And this?");
    QCOMPARE(button->text(), QString("Stop"));
    button->click();
    QCOMPARE(button->text(), QString("Ask"));
-   QVERIFY(window.transcript().contains("Stopped"));
+   QVERIFY(pane.transcript().contains("Stopped"));
+}
+
+
+void TestAsker::testPaneWarning()
+{
+   Setup s({});
+   AskPane pane([&] { return s.asker.data(); }, "papers");
+   auto *status = pane.findChild<QLabel *>("askStatus");
+
+   // how far it has got is kept up to date, until there is nothing to say
+   s.source->_warning = "1 of 3";
+   pane.present();
+   QCOMPARE(status->text(), QString("1 of 3"));
+   s.source->_warning = "2 of 3";
+   QTRY_COMPARE(status->text(), QString("2 of 3"));
+   s.source->_warning.clear();
+   QTRY_COMPARE(status->text(), QString());
+}
+
+
+void TestAsker::testPaneShows()
+{
+   const QString boiler = "home/boiler service.max";
+   const QString blood = "medical/blood test.max";
+   QJsonObject found = say("Both papers"), two = say("Two of them", boiler);
+   QJsonArray sources = two["sources"].toArray();
+
+   found["show"] = QJsonArray {boiler, blood};
+   sources << QJsonObject {{"stack", blood}, {"page", 1}, {"quote", ""}};
+   two["sources"] = sources;
+
+   Setup s({find("", "boiler"), found, find("", "boiler"), two});
+   AskPane pane([&] { return s.asker.data(); }, "papers");
+   QSignalSpy show(&pane, &AskPane::showStacks);
+   QSignalSpy left(&pane, &AskPane::left);
+   auto *log = pane.findChild<QTextBrowser *>("askLog");
+   auto *question = pane.findChild<QLineEdit *>("askQuestion");
+   int prepared = 0;
+
+   QVERIFY(log && question);
+
+   // the view goes with the question
+   pane.setPrepare([&](Asker *asker) {
+      prepared++;
+      asker->setView(Asker::View {"medical", false, {}, -1});
+   });
+
+   // papers which are asked for are shown at once, and again from the link
+   question->setText("Find the boiler's papers");
+   QTest::keyClick(question, Qt::Key_Return);
+   QCOMPARE(prepared, 1);
+   QVERIFY(s.prompts[0].contains("looking at the folder medical"));
+   QCOMPARE(show.count(), 1);
+   QCOMPARE(show[0][0].toStringList(), QStringList({boiler, blood}));
+   QCOMPARE(show[0][1].toString(), QString("Find the boiler's papers"));
+   QCOMPARE(show[0][2].toBool(), false);
+   QVERIFY(pane.transcript().contains("Show the 2 stacks found"));
+   emit log->anchorClicked(QUrl("stacks:0"));
+   QCOMPARE(show.count(), 2);
+   QCOMPARE(show[1][0], show[0][0]);
+   QCOMPARE(show[1][2].toBool(), true);
+
+   // those which an answer comes from are shown only from the link
+   pane.ask("How many are there?");
+   QCOMPARE(prepared, 2);
+   QCOMPARE(show.count(), 2);
+   QVERIFY(pane.transcript().contains("Show these stacks"));
+   emit log->anchorClicked(QUrl("stacks:1"));
+   QCOMPARE(show.count(), 3);
+   QCOMPARE(show[2][0].toStringList(), QStringList({boiler, blood}));
+   emit log->anchorClicked(QUrl("stacks:9"));
+   QCOMPARE(show.count(), 3);
+
+   // only a few pages are named, with the folder where the name is not enough
+   QJsonObject many = say("Six");
+
+   sources = QJsonArray();
+   for (int i = 1; i <= 6; i++) {
+      QString stack = QString("bills/%1/power.max").arg(i);
+
+      s.source->_pages[stack] = QStringList("boiler");
+      sources << QJsonObject {{"stack", stack}, {"page", 1}, {"quote", ""}};
+   }
+   many["sources"] = sources;
+   s.backend->_replies << find("", "boiler") << many;
+   pane.ask("Which bills are there?");
+   QVERIFY2(pane.transcript().contains("1/power, page 1"),
+            qPrintable(pane.transcript()));
+   QVERIFY(pane.transcript().contains("4/power, page 1 and 2 more"));
+   QVERIFY(!pane.transcript().contains("5/power"));
+
+   // Escape goes back to the papers
+   QTest::keyClick(question, Qt::Key_Escape);
+   QCOMPARE(left.count(), 1);
 }

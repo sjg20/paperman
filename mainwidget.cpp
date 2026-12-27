@@ -1695,6 +1695,10 @@ void Mainwidget::options (bool assistant)
       _options->showAssistant ();
    _options->exec ();
 
+   // the pane which answers questions goes if the assistant is turned off
+   if (_mainwindow)
+      _mainwindow->updateAsk ();
+
    // the scan panel shows the type of file new scans are kept as
    if (_pscan)
       _pscan->showFileType ();

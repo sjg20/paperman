@@ -68,8 +68,14 @@ private slots:
    //! Notes on the filing go with each question, and can be drafted
    void testGuide();
 
-   //! The window shows the answer, with links to its pages
-   void testWindow();
+   //! The pane shows the answer, with links to its pages
+   void testPane();
+
+   //! It keeps up to date what it says of how much can be found
+   void testPaneWarning();
+
+   //! It shows papers which were asked for, and brings them back
+   void testPaneShows();
 };
 
 #endif
