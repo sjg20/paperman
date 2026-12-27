@@ -533,6 +533,38 @@ void TestScreenshots::testScanPanel ()
              QString ("Monochrome 300dpi duplex"));
    save (pscan, "scan-panel");
 
+   /* the groups of settings, to be labelled, each starting a little to
+      the left so that its outline is clear of the words */
+   auto around = [pscan] (const QList<QWidget *> &widgets)
+      {
+      QRect all;
+
+      for (QWidget *widget : widgets)
+         all |= within (pscan, widget);
+      return all.adjusted (-4, 0, -2, 0);
+      };
+   QMap<QString, QRect> parts;
+
+   parts ["names"] = around ({pscan->textLabel1, pscan->stackName,
+                              pscan->folderName});
+   parts ["file-type"] = around ({pscan->fileTypeLabel, pscan->fileType});
+   parts ["buttons"] = around ({pscan->options, pscan->reset, pscan->config,
+                                pscan->source, pscan->settings});
+   parts ["progress"] = around ({pscan->infoStr, pscan->progressStr,
+                                 pscan->rateStr, pscan->sizeStr,
+                                 pscan->progressBar});
+   parts ["scan"] = around ({pscan->cancel, pscan->stop, pscan->scan});
+   parts ["preset"] = around ({pscan->preset});
+   parts ["kind"] = around ({pscan->mono, pscan->dither, pscan->grey,
+                             pscan->colour, pscan->autoMode});
+   parts ["sheets"] = around ({pscan->adf, pscan->duplex, pscan->autosize,
+                               pscan->deskew});
+   parts ["paper"] = around ({pscan->textLabel3, pscan->res,
+                              pscan->pageSize, pscan->textLabel3_3,
+                              pscan->sideways});
+   parts ["exposure"] = around ({pscan->bright, pscan->contrast});
+   saveParts (pscan, "scan-panel", parts);
+
    /* typing in the folder shows the folders to scan into, this month's
       first */
    pscan->folderName->setFocus ();

@@ -88,6 +88,10 @@ shots:
     made: test
     test: testScanPanel
     shows: [pscan.ui, pscan.cpp]
+  scan-panel-labelled.png:
+    made: test
+    test: testScanPanel
+    shows: [pscan.ui, pscan.cpp, '@labels']
   scan-folders.png:
     made: test
     test: testScanPanel

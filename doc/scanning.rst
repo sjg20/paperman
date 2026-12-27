@@ -54,6 +54,9 @@ The scan panel
 Pressing the scan button in the toolbar opens the scan panel beside the
 window.
 
+.. image:: images/scan-panel-labelled.png
+   :alt: The scan panel, with its groups of settings labelled
+
 To scan at once with the panel's settings, without opening it, press
 **F5** or choose **File > Scan now**.
 
@@ -64,6 +67,9 @@ Stack name, Page name and Folder
    the Folder field (F4 reaches it) to find or create a folder:
    folders named by year and month, such as ``2026/09sep``, are matched as
    you type, and Enter scans straight into the match.
+
+Keep as
+   Whether to keep the scan as a PDF or a .max file: see `PDF or .max`_.
 
 Presets
    Keep a set of scan settings under a name: the mode, DPI and duplex,
@@ -124,6 +130,20 @@ Feed
    **Full size** and **Long** describe the scanner instead, so each is
    the same window whichever way the sheets are fed: Long takes a long
    sheet fed sideways, such as a banner printed along its length.
+
+Exposure, or Brightness and Contrast
+   With **Mono** chosen, **Exposure** sets how dark a spot on the paper
+   must be to come out black. With any other kind of image it becomes
+   **Brightness**, and **Contrast** can be set too.
+
+Options
+   Opens the Options dialog (see :doc:`options`), whose Scan tab says
+   what to do with blank pages, among other things.
+
+Reset
+   Puts the panel back to the second preset in the list, which is
+   *Auto 200dpi duplex* unless the presets have been changed, and to the
+   usual paper size.
 
 Advanced...
    Opens a window with every setting the scanner has. The panel's own
@@ -219,7 +239,7 @@ sent as JPEG pictures, and black-and-white pages, go into the PDF
 exactly as scanned (see :doc:`file-types`).
 
 To keep scans as Paperman's own .max files instead, choose **.max** in
-the box beside the stack's name in the scan panel, or untick **Keep new
+the **Keep as** box in the scan panel, or untick **Keep new
 scans as PDF files** on the Scan tab of **File > Options**, which is the
 same choice. A scan into a folder on a server stays a .max file.
 
