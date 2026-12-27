@@ -687,6 +687,7 @@ pagepos_info Desktopmodel::getPosData (const QModelIndex &index) const
       pos.pos = f->pos ();
       pos.pagenum = f->pagenum ();
       pos.pagecount = f->pagecount ();
+      pos.dir = f->pathname ().left (f->pathname ().lastIndexOf ('/') + 1);
       }
    return pos;
    }

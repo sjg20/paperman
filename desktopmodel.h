@@ -100,6 +100,7 @@ typedef struct pagepos_info
    QPoint pos;
    int pagenum;
    int pagecount;
+   QString dir;      //!< the folder it is in, ending with a slash
    } pagepos_info;
 
 //! a position which stands for wherever the desk puts a new stack

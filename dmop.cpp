@@ -501,16 +501,17 @@ err_info *Desktopmodel::opUntrashStacks (QStringList &trashlist, QModelIndex par
       {
       trashname = trashlist [i];
       QString fname = filenames [i];
+      QString todir = pagepos ? (*pagepos) [i].dir : QString ();
       // printf ("undelete %s to %s\n", trashname.toLatin1 ().constData(),
               // fname.toLatin1 ().constData());
       if (src.isEmpty ())
          e = copy
             ? desk->deleteFromTrash (trashname)
-            : desk->moveFromTrash (trashname, fname, fnew);
+            : desk->moveFromTrash (trashname, fname, fnew, todir);
       else
          e = copy
             ? desk->deleteFromDir (src, trashname)
-            : desk->moveFromDir (src, trashname, fname, fnew);
+            : desk->moveFromDir (src, trashname, fname, fnew, todir);
       if (e)
          break;
       if (!copy)
