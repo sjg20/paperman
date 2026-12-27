@@ -84,9 +84,6 @@ public:
    //! the most text sent of what was found, after which it has to answer
    static constexpr int max_found_chars = 150000;
 
-   //! the most sent of what the user has written about the filing
-   static constexpr int max_guide_chars = 8000;
-
    //! the most stacks named to draft that from
    static constexpr int max_examples = 600;
 

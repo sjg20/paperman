@@ -47,6 +47,12 @@ void AskSource::keepFacts (const QString &, const Docfacts &, QObject *,
    }
 
 
+QString AskSource::realStack (const QString &path)
+   {
+   return stacks ().contains (path) ? path : QString ();
+   }
+
+
 AskTools::AskTools (AskSource *source)
       : _source (source), _told (new Told)
    {
@@ -74,12 +80,19 @@ void AskTools::setExcluded (const QStringList &folders)
 
 bool AskTools::isExcluded (const QString &path) const
    {
-   /* whatever the case: some filesystems take a name in any, and to leave
-      out too much is the better mistake */
-   for (const QString &folder : _excluded)
-      if (!path.compare (folder, Qt::CaseInsensitive)
-          || path.startsWith (folder + "/", Qt::CaseInsensitive))
+   /* whatever the case, and however an accent is written: some filesystems
+      take a name in any way, and to leave out too much is the better
+      mistake */
+   QString name = path.normalized (QString::NormalizationForm_C);
+
+   for (const QString &item : _excluded)
+      {
+      QString folder = item.normalized (QString::NormalizationForm_C);
+
+      if (!name.compare (folder, Qt::CaseInsensitive)
+          || name.startsWith (folder + "/", Qt::CaseInsensitive))
          return true;
+      }
    return false;
    }
 
@@ -165,7 +178,8 @@ AskSource::Found AskTools::gotFound (const QString &title,
                     + pages.join (", ");
          if (!hit.about.isEmpty ())
             text += ": " + hit.about.simplified ();
-         if (!hit.facts.isEmpty () && !told->facts.contains (hit.stack))
+         if (!hit.facts.isEmpty ()
+             && !(_remember && told->facts.contains (hit.stack)))
             {
             told->facts << hit.stack;
             text += " [" + hit.facts.simplified () + "]";
@@ -318,6 +332,61 @@ void AskTools::findFacts (const QJsonObject &request, QObject *context,
    }
 
 
+AskTools::Result AskTools::list (const QJsonObject &request)
+   {
+   QString folder = tidyPath (request.value ("folder").toString ());
+   QString prefix = folder.isEmpty () ? QString () : folder + "/";
+   QString text = "=== list: " + (folder.isEmpty () ? "all" : folder)
+                  + " ===\n";
+   QStringList folders, stacks;
+   Result result;
+
+   for (const QString &path : _source->folders ())
+      if (path.startsWith (prefix) && !isExcluded (path))
+         folders << path;
+   for (const QString &path : _source->stacks ())
+      if (path.startsWith (prefix) && !path.mid (prefix.size ()).contains ('/')
+          && !isExcluded (path))
+         stacks << path;
+   stacks.sort ();
+
+   /* one with nothing in it is not known of either. Say the same of one
+      which is left out, so as not to give it away */
+   if (isExcluded (folder)
+       || (!folder.isEmpty () && folders.isEmpty () && stacks.isEmpty ()))
+      {
+      result.text = text + "(there is no folder with this path)\n";
+      result.error = QObject::tr ("there is no folder with this path");
+      return result;
+      }
+
+   QString guide = folder.isEmpty () ? _source->guide ().trimmed ()
+                                     : QString ();
+
+   if (!guide.isEmpty ())
+      text += "What the person has written about how their papers are "
+              "filed:\n" + guide.left (max_guide_chars) + "\n\n";
+
+   auto add = [&text] (const QString &title, const QStringList &paths) {
+      if (paths.isEmpty ())
+         return;
+      text += title + ":\n";
+      for (const QString &path : paths.mid (0, max_listed))
+         text += "- " + path + "\n";
+      if (paths.size () > max_listed)
+         text += QString ("(these are the first %1 of %2)\n")
+               .arg (max_listed).arg (paths.size ());
+   };
+
+   add ("Folders", folders);
+   add ("Stacks", stacks);
+   if (folders.isEmpty () && stacks.isEmpty ())
+      text += "(nothing found)\n";
+   result.text = text;
+   return result;
+   }
+
+
 void AskTools::read (const QJsonObject &request, QObject *context, Done done)
    {
    QString stack = tidyPath (request.value ("stack").toString ());
@@ -333,16 +402,30 @@ void AskTools::read (const QJsonObject &request, QObject *context, Done done)
    if (pages.isEmpty ())
       pages << 0;
 
-   // only one which a search found, so that no other path is ever opened
-   if (!isKnown (stack) || isExcluded (stack))
+   /* only one which a search found, so that no other path is ever opened.
+      Without that to go by, make sure that it is a stack, and that it is
+      not in a folder left out by some other name */
+   QString real = _remember ? stack : _source->realStack (stack);
+
+   if (_remember ? !isKnown (stack) : real.isEmpty () || isExcluded (real))
+      real.clear ();
+   if (real.isEmpty () || isExcluded (stack))
       {
-      done (justSay (QString ("=== read: %1 ===\n(no search has found a "
-                              "stack with this path)\n").arg (stack)));
+      Result result = justSay (QString ("=== read: %1 ===\n(%2)\n")
+            .arg (stack, _remember
+                  ? "no search has found a stack with this path"
+                  : "there is no stack with this path"));
+
+      if (!_remember)
+         result.error = QObject::tr ("there is no stack with this path");
+      done (result);
       return;
       }
 
-   _source->readPages (stack, pages, context,
-                       [stack, pages, done] (
+   int chars = _page_chars;
+
+   _source->readPages (real, pages, context,
+                       [stack, pages, chars, done] (
                           const QHash<int, QString> &text, int pagecount,
                           const QString &error) {
       QString out = QString ("=== read: %1 (%2 pages) ===\n").arg (stack)
@@ -356,10 +439,12 @@ void AskTools::read (const QJsonObject &request, QObject *context, Done done)
          if (!text.contains (page))
             continue;
 
-         QString says = text [page].trimmed ().left (max_page_chars);
+         QString all = text [page].trimmed (), says = all.left (chars);
 
-         out += QString ("--- page %1 ---\n%2\n").arg (page + 1)
-               .arg (says.isEmpty () ? QString ("(no text)") : says);
+         out += QString ("--- page %1 ---\n").arg (page + 1)
+                + (says.isEmpty () ? QString ("(no text)") : says) + "\n";
+         if (says.size () < all.size ())
+            out += "(the rest of this page is left out)\n";
          result.pages [page] = says;
          }
 

@@ -311,7 +311,8 @@ QString Asker::prompt () const
       text += "Folders the papers are in, though not all of those further "
               "down:\n" + folders.join ('\n') + "\n\n";
 
-   QString guide = _source->guide ().trimmed ().left (max_guide_chars);
+   QString guide = _source->guide ().trimmed ()
+                      .left (AskTools::max_guide_chars);
 
    if (!guide.isEmpty ())
       text += "What the person has written about how their papers are "

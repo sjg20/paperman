@@ -95,6 +95,16 @@ public:
    //! the folders in the repository, the ones nearest the top first
    virtual QStringList folders () = 0;
 
+   //! every stack in the repository
+   virtual QStringList stacks () { return QStringList (); }
+
+   /** check that there is a stack at a path, whatever that may be: anything
+       which is not a stack in the repository, or is hidden, is refused
+
+      \returns the path of the stack itself, which is another if there is a
+         link on the way to it, or empty if there is none */
+   virtual QString realStack (const QString &path);
+
    /** find stacks by name: those with every word in their paths, or if
        there are none, those with the most */
    virtual void findNames (const Search &search, QObject *context,
@@ -176,8 +186,23 @@ public:
    //! the most stacks given from each search
    static constexpr int max_hits = 30;
 
+   //! the most given of what the user has written about the filing
+   static constexpr int max_guide_chars = 8000;
+
+   //! the most folders, and stacks in one, which are listed
+   static constexpr int max_listed = 300;
+
    //! \param source  where to look, which must outlive this
    AskTools (AskSource *source);
+
+   /** whether to go by what the model has been told, as at first: it can
+       then only read a stack which a search has found, and is given the
+       facts about each just once. Otherwise each request stands alone, and
+       it can read any stack which is not left out */
+   void setRemember (bool remember) { _remember = remember; }
+
+   //! the most text to give of each page, at first max_page_chars
+   void setPageChars (int chars) { _page_chars = chars; }
 
    /** folders to leave out, with everything below them, as paths below the
        top of the repository */
@@ -211,8 +236,15 @@ public:
                       'folder' */
    void findFacts (const QJsonObject &request, QObject *context, Done done);
 
-   /** read some pages of a stack, which a search must have found, so that
-       no other path is ever opened
+   /** say what is in a folder: the folders below it, however far down, and
+       the stacks in it. For the top of the repository this starts with what
+       the user has written about the filing
+
+      \param request  may have 'folder' */
+   Result list (const QJsonObject &request);
+
+   /** read some pages of a stack, which a search must have found (see
+       setRemember()), so that no other path is ever opened
 
       \param request  has 'stack', and 'pages' if not just the first */
    void read (const QJsonObject &request, QObject *context, Done done);
@@ -245,6 +277,8 @@ private:
 
    AskSource *_source;
    QStringList _excluded;
+   bool _remember = true;
+   int _page_chars = max_page_chars;
 
    /* each search keeps hold of this, so that one which finishes after
       clear() does not add to what comes after */
