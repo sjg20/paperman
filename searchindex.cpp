@@ -10,6 +10,7 @@ License: GPL-2
 #include <QDateTime>
 #include <QRegularExpression>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QDirIterator>
 #include <QFileInfo>
 #include <QSet>
@@ -37,8 +38,11 @@ License: GPL-2
    that it is read again, so the version stays as it is */
 #define INDEX_VERSION   3
 
-/* how many stacks sync() looks at between commits */
+/* how many changed stacks sync() reads before it writes them to the index,
+   and how long it goes on reading, in ms. The index is only held for the
+   writing, so that another program is not kept waiting */
 #define SYNC_BATCH      200
+#define SYNC_BATCH_MS   1000
 
 SearchIndex::SearchIndex()
    {
@@ -224,7 +228,7 @@ err_info *SearchIndex::removeFile(const QString &filepath)
    return nullptr;
    }
 
-void SearchIndex::putFacts(const QString &filepath, const Docfacts &facts)
+err_info *SearchIndex::putFacts(const QString &filepath, const Docfacts &facts)
    {
    QSqlQuery query(_db);
 
@@ -232,8 +236,10 @@ void SearchIndex::putFacts(const QString &filepath, const Docfacts &facts)
       {
       query.prepare("DELETE FROM facts WHERE filepath = ?");
       query.addBindValue(filepath);
-      query.exec();
-      return;
+      if (!query.exec())
+         return err_make(ERRFN, ERR_sql_error1,
+                         qPrintable(query.lastError().text()));
+      return nullptr;
       }
    query.prepare("INSERT OR REPLACE INTO facts (filepath, type, sender, date, "
                  "period, amount, currency, summary) "
@@ -245,7 +251,10 @@ void SearchIndex::putFacts(const QString &filepath, const Docfacts &facts)
                                facts.period, facts.amount, facts.currency,
                                facts.summary})
       query.addBindValue(fact.isEmpty() ? QString("") : fact);
-   query.exec();
+   if (!query.exec())
+      return err_make(ERRFN, ERR_sql_error1,
+                      qPrintable(query.lastError().text()));
+   return nullptr;
    }
 
 //! the columns of the facts table which hold a stack's facts, in order
@@ -447,28 +456,87 @@ static err_info *stackText(const QString &pathname, QStringList &pages,
    }
 
 
-void SearchIndex::indexStack(const QString &path, qint64 mtime, qint64 size)
+SearchIndex::Change SearchIndex::readChange(const QString &path, qint64 mtime,
+                                            qint64 size)
    {
-   QStringList pages;
-   Docfacts facts;
-   QSqlQuery query(_db);
+   Change change;
 
-   removeFile(path);
-   if (!stackText(path, pages, facts))
-      {
-      for (int i = 0; i < pages.size(); i++)
-         if (!pages[i].isEmpty())
-            addPage(path, QFileInfo(path).fileName(), i, pages[i]);
-      putFacts(path, facts);
-      }
+   change.path = path;
+   change.mtime = mtime;
+   change.size = size;
 
    // a stack which cannot be read is not looked at again until it changes
-   query.prepare("INSERT OR REPLACE INTO files (filepath, mtime, size) "
-                 "VALUES (?, ?, ?)");
-   query.addBindValue(path);
-   query.addBindValue(mtime);
-   query.addBindValue(size);
-   query.exec();
+   if (stackText(path, change.pages, change.facts))
+      {
+      change.pages.clear();
+      change.facts = Docfacts();
+      }
+   return change;
+   }
+
+
+err_info *SearchIndex::run(const char *sql)
+   {
+   QSqlQuery query(_db);
+
+   if (!query.exec(sql))
+      return err_make(ERRFN, ERR_sql_error1,
+                      qPrintable(query.lastError().text()));
+   return nullptr;
+   }
+
+
+err_info *SearchIndex::putChange(const Change &change)
+   {
+   QSqlQuery query(_db);
+
+   CALL(removeFile(change.path));
+   if (change.gone)
+      {
+      query.prepare("DELETE FROM files WHERE filepath = ?");
+      query.addBindValue(change.path);
+      }
+   else
+      {
+      QString name = QFileInfo(change.path).fileName();
+
+      for (int i = 0; i < change.pages.size(); i++)
+         if (!change.pages[i].isEmpty())
+            CALL(addPage(change.path, name, i, change.pages[i]));
+      CALL(putFacts(change.path, change.facts));
+      query.prepare("INSERT OR REPLACE INTO files (filepath, mtime, size) "
+                    "VALUES (?, ?, ?)");
+      query.addBindValue(change.path);
+      query.addBindValue(change.mtime);
+      query.addBindValue(change.size);
+      }
+   if (!query.exec())
+      return err_make(ERRFN, ERR_sql_error1,
+                      qPrintable(query.lastError().text()));
+   return nullptr;
+   }
+
+
+err_info *SearchIndex::putChanges(const QList<Change> &changes)
+   {
+   if (changes.isEmpty())
+      return nullptr;
+
+   /* say that this is to write from the start. A transaction which reads
+      first and then wants to write is refused at once if another program is
+      writing, rather than being made to wait */
+   CALL(run("BEGIN IMMEDIATE"));
+
+   err_info *err = nullptr;
+
+   for (const Change &change : changes)
+      if (!err)
+         err = putChange(change);
+   if (!err)
+      err = run("COMMIT");
+   if (err)
+      run("ROLLBACK");
+   return err;
    }
 
 
@@ -479,34 +547,33 @@ err_info *SearchIndex::syncStack(const QString &path)
 
    QFileInfo fi(path);
    QString pathname = fi.absoluteFilePath();
-   QSqlQuery query(_db);
-
-   query.prepare("SELECT mtime, size FROM files WHERE filepath = ?");
-   query.addBindValue(pathname);
-   if (!query.exec())
-      return err_make(ERRFN, ERR_sql_error1,
-                      qPrintable(query.lastError().text()));
-   bool known = query.next();
    qint64 mtime = fi.lastModified().toMSecsSinceEpoch();
+   bool known, same;
 
-   _db.transaction();
-   if (!fi.isFile())
       {
-      if (known)
-         {
-         removeFile(pathname);
-         query.prepare("DELETE FROM files WHERE filepath = ?");
-         query.addBindValue(pathname);
-         query.exec();
-         }
+      QSqlQuery query(_db);
+
+      query.prepare("SELECT mtime, size FROM files WHERE filepath = ?");
+      query.addBindValue(pathname);
+      if (!query.exec())
+         return err_make(ERRFN, ERR_sql_error1,
+                         qPrintable(query.lastError().text()));
+      known = query.next();
+      same = known && query.value(0).toLongLong() == mtime
+             && query.value(1).toLongLong() == fi.size();
       }
-   else if (!known || query.value(0).toLongLong() != mtime
-            || query.value(1).toLongLong() != fi.size())
-      {
-      indexStack(pathname, mtime, fi.size());
-      }
-   _db.commit();
-   return nullptr;
+
+   if (fi.isFile())
+      return same ? nullptr
+                  : putChanges({readChange(pathname, mtime, fi.size())});
+   if (!known)
+      return nullptr;
+
+   Change change;
+
+   change.path = pathname;
+   change.gone = true;
+   return putChanges({change});
    }
 
 
@@ -549,8 +616,11 @@ err_info *SearchIndex::sync(const QString &dirPath, const Progress &progress)
          paths << path;
       }
 
-   _db.transaction();
+   QList<Change> changes;
+   QElapsedTimer since;
    int done = 0;
+
+   since.start();
    for (const QString &path : paths)
       {
       QFileInfo fi(path);
@@ -565,18 +635,19 @@ err_info *SearchIndex::sync(const QString &dirPath, const Progress &progress)
       else
          {
          known.remove(path);
-         indexStack(path, stamp.first, stamp.second);
+         changes << readChange(path, stamp.first, stamp.second);
          }
       if (progress && !progress(done + 1, paths.size()))
          break;
       done++;
 
-      /* commit now and then, so that what is done is kept if this is
+      /* write now and then, so that what is done is kept if this is
          stopped, and can be searched by another connection meanwhile */
-      if (!(done % SYNC_BATCH))
+      if (changes.size() >= SYNC_BATCH || since.hasExpired(SYNC_BATCH_MS))
          {
-         _db.commit();
-         _db.transaction();
+         CALL(putChanges(changes));
+         changes.clear();
+         since.start();
          }
       }
 
@@ -584,12 +655,13 @@ err_info *SearchIndex::sync(const QString &dirPath, const Progress &progress)
    if (done == paths.size())
       for (auto it = known.cbegin(); it != known.cend(); ++it)
          {
-         removeFile(it.key());
-         query.prepare("DELETE FROM files WHERE filepath = ?");
-         query.addBindValue(it.key());
-         query.exec();
+         Change change;
+
+         change.path = it.key();
+         change.gone = true;
+         changes << change;
          }
-   _db.commit();
+   CALL(putChanges(changes));
    return nullptr;
    }
 

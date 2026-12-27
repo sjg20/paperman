@@ -261,10 +261,32 @@ private:
    err_info *createTable();
 
    /** Keep a stack's facts, in place of any the index has for it */
-   void putFacts(const QString &filepath, const Docfacts &facts);
+   err_info *putFacts(const QString &filepath, const Docfacts &facts);
 
-   /** Index a stack's text and facts afresh, recording its time and size */
-   void indexStack(const QString &path, qint64 mtime, qint64 size);
+   //! a stack which has changed, with what the index is to have for it
+   struct Change
+      {
+      QString path;
+      bool gone = false;      //!< it is not there any more
+      qint64 mtime = 0;
+      qint64 size = 0;
+      QStringList pages;      //!< the text on each page
+      Docfacts facts;
+      };
+
+   /** Read what the index is to have for a stack, which may take a while.
+       Nothing is written */
+   static Change readChange(const QString &path, qint64 mtime, qint64 size);
+
+   /** Write changes to the index: either all of them or, if there is an
+       error, none. This waits its turn if another program is writing */
+   err_info *putChanges(const QList<Change> &changes);
+
+   //! Do the work of putChanges(), within a transaction
+   err_info *putChange(const Change &change);
+
+   //! Run a statement which has no answer
+   err_info *run(const char *sql);
    };
 
 #endif
