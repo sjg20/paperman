@@ -1,6 +1,7 @@
 #include <QTreeWidget>
 #include <QApplication>
 #include <QDialog>
+#include <QDockWidget>
 #include <functional>
 #include <QAbstractButton>
 #include <QAction>
@@ -29,6 +30,8 @@
 #include <QtTest/QtTest>
 
 #include "activitylog.h"
+#include "askpane.h"
+#include "assistant.h"
 #include "activitydialog.h"
 #include "appearance.h"
 #include "camera.h"
@@ -414,6 +417,64 @@ void TestScreenshots::testGoToFolder ()
       });
    me.getDesktop ()->goToFolder ();
    QVERIFY (seen);
+   }
+
+void TestScreenshots::testAskPane ()
+   {
+#ifdef Q_OS_WIN
+   QSKIP ("the scripted answer needs a shell");
+#endif
+   Mainwindow me;
+
+   open (&me, "bills/2026/03mar", "power bill.max");
+   if (QTest::currentTestFailed ())
+      return;
+   me.resize (1700, 900);
+   settle ();
+
+   /* the answer is always the same, so that the picture is, and no model is
+      asked. It is given as the assistant's command gives one */
+   QTemporaryDir tmp;
+   QFile file (tmp.path () + "/answer");
+   QJsonArray bills;
+
+   for (const char *month : {"10oct", "09sep", "08aug", "07jul", "06jun",
+                             "05may", "04apr", "03mar", "02feb", "01jan"})
+      bills << QString ("bills/2026/%1/power bill.max").arg (month);
+
+   QJsonObject reply {{"structured_output", QJsonObject {
+      {"answer", "These are your 10 power bills from Juniper Valley "
+                 "Electric for 2026, the latest first."},
+      {"show", bills}}}};
+
+   QVERIFY (file.open (QIODevice::WriteOnly));
+   file.write ("#!/bin/sh\ncat >/dev/null\ncat <<'EOF'\n"
+               + QJsonDocument (reply).toJson () + "\nEOF\n");
+   file.close ();
+   QVERIFY (file.setPermissions (QFile::ReadOwner | QFile::ExeOwner));
+
+   auto restore = qScopeGuard ([] { QSettings ().remove ("assistant"); });
+
+   Assistant::setEnabled (true);
+   Assistant::setCommand (file.fileName ());
+
+   AskPane *pane = me.showAsk ();
+
+   QVERIFY (pane);
+   QTRY_VERIFY_WITH_TIMEOUT (pane->asker ()->source ()->warning ().isEmpty (),
+                             60000);
+   pane->ask ("Show me the power bills for 2026");
+   QTRY_VERIFY_WITH_TIMEOUT (!pane->asker ()->busy (), 30000);
+   QVERIFY2 (pane->transcript ().contains ("Show the 10 stacks found"),
+             qPrintable (pane->transcript ()));
+
+   // the first of them, with its page beside it
+   Desktopview *view = me.getDesktop ()->getView ();
+
+   view->setCurrentIndex (view->model ()->index (0, 0, view->rootIndex ()));
+   settle ();
+   save (&me, "ask-pane");
+   me.findChild<QDockWidget *> ("askDock")->close ();
    }
 
 void TestScreenshots::testCameraPanel ()

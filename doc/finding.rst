@@ -79,20 +79,44 @@ the bar says that some stacks may be missing.
 
 :doc:`text-search` describes how all of this works underneath.
 
+.. _ask-about-papers:
+
 Asking about your papers
 ------------------------
 
-**Edit > Ask about papers** (Ctrl+K) answers a question about the papers in
-the repository, or finds papers from a description of them, with an AI
-model. It is part of the assistant, which is off at first: tick **Use an AI
-assistant to help with filing** in the **Assistant** tab of the options.
+**Edit > Ask about papers** (Ctrl+K) opens a pane beside your papers which
+answers questions about those in the repository, or finds papers from a
+description of them, with an AI model. It is part of the assistant, which
+is off at first: tick **Use an AI assistant to help with filing** in the
+**Assistant** tab of the options.
 
 Type a question, such as *when was the boiler last serviced, and what did
 it cost?* The answer comes with the pages it is taken from. Click one to
-open that stack at that page. A question can follow on from the one before,
+open that stack at that page, or **Details** to see the words on the page
+which show it and what was looked for. A question can follow on from the one before,
 such as *and the time before that?*
 
-An answer takes several steps, which the window shows as they are done:
+.. image:: images/ask-pane.png
+   :alt: The pane beside the stacks, with the power bills which it was asked for
+
+It knows what you are looking at, so a question can be about that:
+
+- *Who is this from?* or *Which of these are bills?* is about the stacks
+  you have selected.
+- *What is in here?* is about the folder shown.
+
+Ask to be shown papers, such as *show me all the power bills*, and they
+take the place of the folder, as the results of a search do. **Return to
+folder** goes back. The link under the answer brings them up again, and the
+next question can be about them, such as *which of these was the most
+expensive?*
+
+The pane takes its room from the page view, so the stacks stay as they
+are. Drag its edge to make it wider, or its title to put it on the other
+side or in a window of its own. **Escape** goes back to the stacks. It is
+there again the next time you start Paperman, unless you close it.
+
+An answer takes several steps, which the pane shows as they are done:
 
 - Paperman looks for the words of the question, tells the model what it
   found, and asks what else to look for. The model can ask for papers of
@@ -106,13 +130,13 @@ An answer takes several steps, which the window shows as they are done:
   **Stop** gives up.
 
 The model can only ask for a search, or for the pages of a stack which one
-has found. It cannot change what is on a page, or a stack's name or place,
-or see anything else on the computer.
+has found or which you have selected. It cannot change what is on a page,
+or a stack's name or place, or see anything else on the computer.
 
 With the answer, the model says what each paper it read is: what kind of
 document, who it is from, its date, its main amount and so on. Paperman
 keeps these facts in the paper's own file, so that the next question finds
-it sooner, and lists them under the answer:
+it sooner. **Details**, under the answer, lists what was kept:
 
 - Only a stack with no facts is given any, so those you have put right are
   never replaced. The stack keeps its date.
@@ -126,13 +150,14 @@ it sooner, and lists them under the answer:
 .. note::
 
    What is sent to the model is your question and those before it in the
-   window, the names of folders, the names of stacks which the searches
-   find with any facts kept about them, and the text of the pages read.
+   pane, the names of folders, which folder is shown and the names of the
+   stacks selected, the names of stacks which the searches find with any
+   facts kept about them, and the text of the pages read.
    These can be from anywhere in the repository. To keep some of it out,
    list the folders under **Never look in** in the **Assistant** tab of the
    options: nothing in them is searched, read or named, and each answer
-   says which were left out. **What was looked for and read**, below each
-   answer, lists what the model was told of.
+   says which were left out. **Details**, below each answer, lists what
+   the model was told of.
 
 **About my filing...** opens some notes on where things are, such as which
 folder has the power bills and what an abbreviation stands for. The model is
@@ -152,7 +177,7 @@ gives, above all where something depends on it.
   it.
 - The first time, Paperman goes through the text of the whole repository to
   make an index, which can take an hour or more for a large one. Questions
-  can be asked meanwhile, and the window says how far it has got. The index
+  can be asked meanwhile, and the pane says how far it has got. The index
   is kept on the computer, not in the repository.
 - Papers on a server cannot be asked about yet.
 

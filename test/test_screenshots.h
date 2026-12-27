@@ -47,6 +47,9 @@ private slots:
    //! Going to a folder by typing part of its name
    void testGoToFolder();
 
+   //! The pane which answers questions, with papers it was asked for
+   void testAskPane();
+
    //! The scan panel, and the folders it suggests scanning into
    void testScanPanel();
 
