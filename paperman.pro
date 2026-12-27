@@ -219,6 +219,7 @@ HEADERS += desktopwidget.h \
     searchindex.h \
     repoindex.h \
     asker.h \
+    asktools.h \
     localasksource.h \
     stackedit.h \
     askwindow.h \
@@ -318,6 +319,7 @@ SOURCES += desktopwidget.cpp \
     searchindex.cpp \
     repoindex.cpp \
     asker.cpp \
+    asktools.cpp \
     localasksource.cpp \
     stackedit.cpp \
     askwindow.cpp \

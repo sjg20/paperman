@@ -253,17 +253,17 @@ void TestAsker::testWords()
 
    QDate first, last;
 
-   Asker::readDates("2025", first, last);
+   AskTools::readDates("2025", first, last);
    QCOMPARE(first, QDate(2025, 1, 1));
    QCOMPARE(last, QDate(2025, 12, 31));
-   Asker::readDates("2024-02", first, last);
+   AskTools::readDates("2024-02", first, last);
    QCOMPARE(first, QDate(2024, 2, 1));
    QCOMPARE(last, QDate(2024, 2, 29));
-   Asker::readDates("2025-03-14", first, last);
+   AskTools::readDates("2025-03-14", first, last);
    QCOMPARE(first, QDate(2025, 3, 14));
    QCOMPARE(last, first);
    for (const char *text : {"", "last year", "2025-13", "2025-02-30"}) {
-      Asker::readDates(text, first, last);
+      AskTools::readDates(text, first, last);
       QVERIFY2(!first.isValid() && !last.isValid(), text);
    }
 
@@ -359,7 +359,7 @@ void TestAsker::testLimits()
    Setup u({find("long", ""), read("home/long.max", {1, 2}), say("Long")});
 
    u.source->_pages["home/long.max"] = QStringList {
-      QString(Asker::max_page_chars, 'a') + "ZZZ", "second"};
+      QString(AskTools::max_page_chars, 'a') + "ZZZ", "second"};
    u.asker->ask("What is long?");
    QVERIFY(!u.prompts[2].contains("ZZZ"));
    QVERIFY(u.prompts[2].contains("second"));
