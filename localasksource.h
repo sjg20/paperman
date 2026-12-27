@@ -29,7 +29,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include <functional>
 #include <memory>
 
-#include "asker.h"
+#include "asktools.h"
 
 class OcrPage;
 class RepoIndex;
@@ -92,6 +92,10 @@ public:
    RepoIndex *index () const { return _index.get (); }
 
    QStringList folders () override;
+
+   //! the files, leaving out those in hidden folders, such as the trash
+   QStringList stacks () override;
+   QString realStack (const QString &path) override;
    void findNames (const Search &search, QObject *context,
                    Found found) override;
    void findText (const Search &search, QObject *context,
@@ -114,9 +118,6 @@ private:
    //! facts have been kept with a stack, or not: say so
    void keptFacts (const QString &stack, const Docfacts &facts, bool kept,
                    const QString &error, const Kept &done);
-
-   //! the files, leaving out those in hidden folders, such as the trash
-   QStringList stacks () const;
 
    QString _root;
    Files _files;

@@ -88,7 +88,7 @@ QString LocalAskSource::indexPathFor (const QString &root)
    }
 
 
-QStringList LocalAskSource::stacks () const
+QStringList LocalAskSource::stacks ()
    {
    QStringList list;
 
@@ -96,6 +96,26 @@ QStringList LocalAskSource::stacks () const
       if (!path.startsWith ('.') && !path.contains ("/."))
          list << path;
    return list;
+   }
+
+
+QString LocalAskSource::realStack (const QString &path)
+   {
+   for (const QString &part : path.split ('/'))
+      if (part.isEmpty () || part.startsWith ('.'))
+         return QString ();
+
+   QFileInfo fi (_root + "/" + path);
+
+   if (!fi.isFile () || File::typeFromName (path) == File::Type_other)
+      return QString ();
+
+   /* go by where it really is, as there are other ways to write a path than
+      with a '/' and '..', depending on the system */
+   QString top = QFileInfo (_root).canonicalFilePath () + "/";
+   QString real = fi.canonicalFilePath ();
+
+   return real.startsWith (top) ? real.mid (top.size ()) : QString ();
    }
 
 
