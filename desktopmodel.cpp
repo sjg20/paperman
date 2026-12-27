@@ -3434,7 +3434,7 @@ void Desktopmodel::updatePixmap (ditem_info &di, QString &pagename)
 
 void Desktopmodel::addFilesToDesk (QString dir, QStringList &fnamelist)
    {
-   QModelIndex parent = deskFromDirname (dir);
+   QModelIndex parent = folderDesk (dir);
 
    // qDebug () << "addFilesToDesk" << dir << parent;
 
@@ -3477,9 +3477,17 @@ void Desktopmodel::addFilesToDesk (QString dir, QStringList &fnamelist)
    }
 
 
+QModelIndex Desktopmodel::folderDesk (const QString &dir)
+   {
+   /* with no folder, which is how some callers say the trash, the results
+      of the last search would be taken for it */
+   return dir.isEmpty () ? QModelIndex () : deskFromDirname (dir);
+   }
+
+
 void Desktopmodel::releaseFilesInDesk (QString dir, QStringList &fnamelist)
    {
-   QModelIndex parent = deskFromDirname (dir);
+   QModelIndex parent = folderDesk (dir);
 
    if (!parent.isValid ())
       return;
@@ -3493,7 +3501,7 @@ void Desktopmodel::releaseFilesInDesk (QString dir, QStringList &fnamelist)
 
 void Desktopmodel::removeFilesFromDesk (QString dir, QStringList &fnamelist)
    {
-   QModelIndex parent = deskFromDirname (dir);
+   QModelIndex parent = folderDesk (dir);
 
    // if we haven't got a desk for this, don't worry
    if (!parent.isValid ())

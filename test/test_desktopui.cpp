@@ -1628,6 +1628,47 @@ void TestDesktopUi::testSearchAndLocate()
             "findme.max");
 }
 
+/* A stack which is deleted can be put back after a search */
+void TestDesktopUi::testUndoDeleteAfterSearch()
+{
+   QModelIndex repo_ind;
+   Desktopmodel *model;
+   Mainwindow me;
+   auto path = setupRepo();
+
+   QVERIFY(QFile::copy(testSrc + "/testfile.max",
+                       path + "/main/one/findme.max"));
+
+   Desktopwidget *desktop = me.getDesktop();
+   QVERIFY(!desktop->addDir(path));
+   model = desktop->getModel();
+   repo_ind = model->index(0, 0, QModelIndex());
+   me.resize(1024, 768);
+   me.show();
+   QVERIFY(QTest::qWaitForWindowExposed(&me));
+   QTest::qWait(50);
+
+   Desktopview *view = desktop->getView();
+
+   desktop->startSearch(path, "findme");
+   desktop->specialView("Showing the results of folder search");
+   desktop->exitSearch();
+
+   // in a folder, which the results of the search have nothing to do with
+   QModelIndex root = view->rootIndexSource();
+   int count = model->rowCount(root);
+   QModelIndexList list {model->index("testfile.max", root)};
+
+   QVERIFY(list[0].isValid());
+   model->trashStacks(list, root);
+   QCOMPARE(model->rowCount(root), count - 1);
+   QVERIFY(!QFile::exists(path + "/testfile.max"));
+   model->getUndoStack()->undo();
+   QCOMPARE(model->rowCount(root), count);
+   QVERIFY(QFile::exists(path + "/testfile.max"));
+}
+
+
 // Keep some words with a page of a stack, as OCR would
 static void sayOnPage(const QString &dir, const QString &fname, int pagenum,
                       const QString &text)
