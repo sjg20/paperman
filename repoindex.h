@@ -8,6 +8,7 @@ License: GPL-2
 #include <atomic>
 
 #include <QDate>
+#include <QElapsedTimer>
 #include <QList>
 #include <QObject>
 #include <QString>
@@ -30,6 +31,9 @@ License: GPL-2
  * their own, and see what the other thread has done so far, so the index
  * can be searched while it is first being built, which for a large
  * repository takes some hours.
+ *
+ * Several programs may have the same index open.  Only one at a time looks
+ * through the repository, as another would do the same work over again.
  */
 class RepoIndex : public QObject
 {
@@ -50,6 +54,7 @@ public:
         bool ready = false;     //!< has looked through it all at least once
         int done = 0;           //!< stacks looked at in this look through
         int total = 0;          //!< stacks to look at
+        bool elsewhere = false; //!< another program is doing it instead
     };
 
     /**
@@ -66,6 +71,12 @@ public:
 
     /** Open the index and start bringing it up to date */
     bool start(QString *error = nullptr);
+
+    /** Look through the repository again, unless this has done so in the
+     *  last \p ms milliseconds or is doing so now.  This is for a program
+     *  which would rather do it when the index is used than every so
+     *  often */
+    void refresh(int ms);
 
     /** Stop: what is being done is abandoned, though what is done is
      *  kept */
@@ -172,11 +183,13 @@ private:
     std::atomic<bool> _stop{false};
     std::atomic<bool> _syncing{false};
     std::atomic<bool> _ready{false};
+    std::atomic<bool> _elsewhere{false};
     std::atomic<int> _done{0};
     std::atomic<int> _total{0};
     bool _running = false;
     int _rescanMs = 15 * 60 * 1000;
     QTimer _rescanTimer;
+    QElapsedTimer _since;           //!< since a look through last finished
 };
 
 #endif // REPOINDEX_H

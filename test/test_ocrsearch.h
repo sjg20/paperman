@@ -93,6 +93,9 @@ private slots:
    //! own, kept up to date as stacks change, and searched meanwhile
    void testRepoIndex();
 
+   //! Only one of those with the same index open looks through the stacks
+   void testRepoIndexShared();
+
    //! Words which do not all match are made the best of, with dates
    void testSearchPages();
 

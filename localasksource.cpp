@@ -465,6 +465,9 @@ QString LocalAskSource::warning ()
 
    RepoIndex::Status status = _index->status ();
 
+   if (!status.ready && !status.syncing && status.elsewhere)
+      return QObject::tr ("Another program is still going through the text on "
+                          "the pages, so some may be missed");
    if (status.ready || !status.syncing)
       return QString ();
    if (!status.total)

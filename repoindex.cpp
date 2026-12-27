@@ -7,12 +7,91 @@ License: GPL-2
 #include <QDateTime>
 #include <QDebug>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QHash>
 #include <QMetaObject>
 #include <QSet>
 
+#ifdef Q_OS_UNIX
+#include <errno.h>
+#include <fcntl.h>
+#include <sys/file.h>
+#include <unistd.h>
+#else
+#include <QLockFile>
+#endif
+
 #include "err.h"
+
+/* how long to wait before trying again to bring the index up to date, if
+   another program is doing it or it cannot be written to */
+static const int retryMs = 60 * 1000;
+
+
+namespace {
+
+/** Held while an index is brought up to date, so that only one program does
+ *  it at a time.  It is let go when the program ends, however it ends */
+class SyncLock
+{
+public:
+    explicit SyncLock(const QString &path);
+    ~SyncLock();
+
+    //! another program has it
+    bool taken() const { return _taken; }
+
+private:
+    bool _taken = false;
+#ifdef Q_OS_UNIX
+    int _fd;
+#else
+    QLockFile _file;
+#endif
+};
+
+#ifdef Q_OS_UNIX
+
+/* QLockFile goes by the number of the process which has the lock, and in a
+   sandbox, such as a Flatpak, that can be this program's own number. A lock
+   left by a crash would then never be let go. One held by the kernel has no
+   such trouble */
+SyncLock::SyncLock(const QString &path)
+{
+    _fd = ::open(QFile::encodeName(path).constData(),
+                 O_CREAT | O_RDWR | O_CLOEXEC, 0600);
+
+    // if it cannot be locked at all, do without
+    if (_fd >= 0 && flock(_fd, LOCK_EX | LOCK_NB))
+        _taken = errno == EWOULDBLOCK;
+}
+
+
+SyncLock::~SyncLock()
+{
+    if (_fd >= 0)
+        ::close(_fd);
+}
+
+#else
+
+SyncLock::SyncLock(const QString &path)
+    : _file(path)
+{
+    _file.setStaleLockTime(0);
+    if (!_file.tryLock(0))
+        _taken = _file.error() == QLockFile::LockFailedError;
+}
+
+
+SyncLock::~SyncLock()
+{
+}
+
+#endif
+
+} // namespace
 
 
 RepoIndex::RepoIndex(const QString &repoPath, const QString &indexPath,
@@ -99,7 +178,11 @@ void RepoIndex::syncAll()
     _done = 0;
     _total = 0;
     QMetaObject::invokeMethod(_worker, [this]() {
-        if (_writer) {
+        SyncLock lock(_indexPath + ".lock");
+        bool elsewhere = lock.taken();
+        bool ok = false;
+
+        if (_writer && !elsewhere) {
             err_info *err = _writer->sync(_repoPath, [this](int done,
                                                             int total) {
                 _done = done;
@@ -109,19 +192,33 @@ void RepoIndex::syncAll()
             if (err)
                 qWarning() << "RepoIndex: cannot index" << _repoPath << ":"
                            << err->errstr;
+            ok = !err;
         }
         bool finished = !_stop;
 
+        _elsewhere = elsewhere;
         _syncing = false;
         if (finished) {
-            _ready = true;
-            QMetaObject::invokeMethod(this, [this]() {
+            if (ok)
+                _ready = true;
+            QMetaObject::invokeMethod(this, [this, ok]() {
                 if (_running && _rescanMs > 0)
-                    _rescanTimer.start(_rescanMs);
+                    _rescanTimer.start(ok ? _rescanMs
+                                          : qMin(_rescanMs, retryMs));
+                if (!ok)
+                    return;
+                _since.start();
                 emit synced();
             }, Qt::QueuedConnection);
         }
     }, Qt::QueuedConnection);
+}
+
+
+void RepoIndex::refresh(int ms)
+{
+    if (!_since.isValid() || _since.elapsed() >= ms)
+        syncAll();
 }
 
 
@@ -309,5 +406,6 @@ RepoIndex::Status RepoIndex::status() const
     st.ready = _ready;
     st.done = _done;
     st.total = _total;
+    st.elsewhere = _elsewhere;
     return st;
 }
