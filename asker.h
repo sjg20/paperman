@@ -70,9 +70,23 @@ public:
       {
       QString text;
       QList<Source> sources;
+      QStringList show;    //!< the stacks to show, if some were asked for
       QStringList read;    //!< each stack whose pages were sent
       int number = 0;      //!< which answer this is, counting from 1
       };
+
+   /** what is on the user's screen, so that a question can be about "these"
+       or "this folder". The paths are below the top of the repository */
+   struct View
+      {
+      QString folder;         //!< the folder shown; "" for the top
+      bool results = false;   //!< papers found are shown, not a folder
+      QStringList selected;   //!< the stacks selected
+      int page = -1;          //!< the page seen, from 0, if one is selected
+      };
+
+   //! the most stacks named of those selected, and of those shown before
+   static constexpr int max_selected = 100;
 
    //! the most times the model is asked for each question
    static constexpr int max_turns = 6;
@@ -101,9 +115,9 @@ public:
    ~Asker () override;
 
    /** folders to leave out, with everything below them, as paths below the
-       top of the repository */
-   void setExcluded (const QStringList &folders)
-      { _tools.setExcluded (folders); }
+       top of the repository. If this changes them, earlier questions are
+       forgotten, as what was said may name what is now left out */
+   void setExcluded (const QStringList &folders);
    QStringList excluded () const { return _tools.excluded (); }
 
    //! folders to leave out, from the settings
@@ -116,6 +130,10 @@ public:
    //! the same, from the settings
    static bool keepFactsSetting ();
    static void setKeepFactsSetting (bool keep);
+
+   /** say what the user is looking at, which goes with each question asked
+       from now on. What is in a folder left out is not mentioned */
+   void setView (const View &view) { _view = view; }
 
    /** ask a question, which may follow on from those before. Nothing
        happens if one is being answered */
@@ -178,6 +196,9 @@ private:
    //! ask the model what to do next, or for its answer
    void nextTurn ();
    QString prompt () const;
+
+   //! say what the user is looking at, for the model
+   QString viewText () const;
    QJsonObject schema () const;
 
    /** do what the model asked for, then ask it again. Each thing asked for
@@ -208,6 +229,8 @@ private:
    QList<QPair<QString, QString> > _history;   //!< questions and answers
 
    QString _question;
+   View _view;                   //!< what the user is looking at
+   QStringList _shown;           //!< the stacks last shown to them
    bool _keep_facts = true;
    int _answers = 0;             //!< how many answers there have been
    int _turn = 0;                //!< how many times the model has been asked

@@ -109,6 +109,13 @@ bool AskTools::isKnown (const QString &stack) const
    }
 
 
+void AskTools::addKnown (const QString &stack)
+   {
+   if (!isExcluded (stack))
+      _told->stacks << stack;
+   }
+
+
 void AskTools::readDates (const QString &text, QDate &first, QDate &last)
    {
    static const QRegularExpression form (

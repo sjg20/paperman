@@ -40,6 +40,12 @@ private slots:
    //! Folders left out are not searched, read, named or listed
    void testExcluded();
 
+   //! It is told what is on the screen, and can read what is selected
+   void testView();
+
+   //! It can say which papers to show, which a later question can be about
+   void testShow();
+
    //! It has only so many turns, and is told when it is the last
    void testLimits();
 

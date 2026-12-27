@@ -219,6 +219,10 @@ public:
    //! whether the model has been told of a stack
    bool isKnown (const QString &stack) const;
 
+   /** note that the model is told of a stack other than by a search, so that
+       it can read it. One which is left out is ignored */
+   void addKnown (const QString &stack);
+
    /** look for stacks
 
       \param request  has 'words' and may have 'folder', 'from' and 'to'
