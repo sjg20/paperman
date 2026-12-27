@@ -236,6 +236,14 @@ public:
     */
    err_info *syncStack(const QString &path);
 
+   /** Check whether sync() has ever got to the end, on any connection
+    *
+    * If so, all that is missing is what has changed since
+    *
+    * \return true if it has
+    */
+   bool isComplete();
+
    /** Check if index is open and ready
     *
     * \return true if index is initialized

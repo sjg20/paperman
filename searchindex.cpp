@@ -151,6 +151,13 @@ err_info *SearchIndex::createTable()
       return err_make(ERRFN, ERR_sql_error1, qPrintable(error));
       }
 
+   // what is known of the index itself: see isComplete()
+   if (!query.exec("CREATE TABLE IF NOT EXISTS state ("
+                   "  name TEXT PRIMARY KEY, "
+                   "  value INTEGER)"))
+      return err_make(ERRFN, ERR_sql_error1,
+                      qPrintable(query.lastError().text()));
+
    /* An index built by an older version lacks text which stackText() now
       finds, but sync() only looks again at a stack which changes.  Forget
       everything, so that the next sync() reads every stack again */
@@ -162,6 +169,7 @@ err_info *SearchIndex::createTable()
       if (!query.exec("DELETE FROM ocr_index")
           || !query.exec("DELETE FROM files")
           || !query.exec("DELETE FROM facts")
+          || !query.exec("DELETE FROM state")
           || !query.exec(QString("PRAGMA user_version = %1")
                          .arg(INDEX_VERSION)))
          return err_make(ERRFN, ERR_sql_error1,
@@ -662,7 +670,22 @@ err_info *SearchIndex::sync(const QString &dirPath, const Progress &progress)
          changes << change;
          }
    CALL(putChanges(changes));
+   if (done == paths.size() && !isComplete())
+      CALL(run("INSERT OR REPLACE INTO state (name, value) "
+               "VALUES ('complete', 1)"));
    return nullptr;
+   }
+
+
+bool SearchIndex::isComplete()
+   {
+   if (!_db.isOpen())
+      return false;
+
+   QSqlQuery query(_db);
+
+   return query.exec("SELECT value FROM state WHERE name = 'complete'")
+          && query.next() && query.value(0).toInt();
    }
 
 
