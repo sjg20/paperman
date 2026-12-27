@@ -263,6 +263,9 @@ private slots:
    //! links go to the page
    void testAskAboutPapers();
 
+   //! a stack loaded before it is first drawn gets its preview
+   void testLoadedEarly();
+
    void testSuggestNames();
 
    //! Names which come after the user has moved on do not get in the way

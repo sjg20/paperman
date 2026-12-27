@@ -211,8 +211,11 @@ QVariant Desktopmodel::data(const QModelIndex &index, int role) const
    Q_ASSERT (IS_FILE (index));
    File *f = (File *)index.internalPointer ();
 
-   // if we don't have valid information for this stack, make a note to get it
-   if (!f->valid () && role == Role_pixmap)
+   /* if we don't have valid information for this stack, make a note to get
+      it. Something else may have loaded it before it was first shown, in
+      which case it still needs its picture */
+   if (role == Role_pixmap
+       && (!f->valid () || (!f->drawn () && !f->hasImage ())))
       {
       Desktopmodel *model = (Desktopmodel *)this;
 
@@ -911,6 +914,9 @@ void Desktopmodel::buildItem (QModelIndex index)
    {
 //    qDebug () << "buildItem" << index;
    File *f = getFile (index);
+
+   // whether or not this works, it need not be asked for again
+   f->setDrawn ();
 
    /* A remote stack that hasn't been fetched yet has nothing local to
       load.  Mark it valid so the pixmap-update queue doesn't retry it

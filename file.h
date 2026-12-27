@@ -910,6 +910,11 @@ public:
    bool valid (void);
    void setValid (bool valid);
 
+   /** whether the desktop has tried to draw this stack. One loaded for
+       another reason is valid, but has no picture until this is done */
+   bool drawn (void) const { return _drawn; }
+   void setDrawn (void) { _drawn = true; }
+
    int pagenum (void);
 
    err_info *err (void);
@@ -1132,6 +1137,7 @@ protected:
    err_info _serr;  //!< place to put error
    err_info *_err;  //!< last error which occured with this item
    bool _valid;      //!< true if we have scanned this file and know what it contains
+   bool _drawn = false;          //!< desktop has tried to draw it, see drawn()
    bool _remoteChecked = false;  //!< remote content fetched/revalidated this session
    int _listedPagecount = 0;     //!< page count from the server's listing
    QMap<int, QString> _listedTitles; //!< see setListedTitles()

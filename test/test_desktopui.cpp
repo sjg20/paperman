@@ -5148,6 +5148,57 @@ void TestDesktopUi::testAskAboutPapers()
 }
 
 
+/* A stack which something else loads before it is first drawn, such as to
+   keep facts with it, still gets its preview */
+void TestDesktopUi::testLoadedEarly()
+{
+   QModelIndex repo_ind;
+   Desktopmodel *model;
+   Mainwindow me;
+
+   setupShown(&me, model, repo_ind);
+
+   Desktopwidget *desktop = me.getDesktop();
+   Desktopview *view = desktop->getView();
+   const QString root = desktop->getRootDirectory();
+   const QStringList names {"main/one/early.max", "main/one/facts.max"};
+
+   for (const QString &name : names)
+      QVERIFY(QFile::copy(testSrc + "/testfile.max", root + "/" + name));
+
+   // list them, as a search does, without drawing them
+   QModelIndex ind = model->finishFileSearch(root, root, names,
+                                             view->getMeasure());
+   QCOMPARE(model->rowCount(ind), 2);
+
+   File *early = model->fileForPath(root + "/" + names[0]);
+   File *noted = model->fileForPath(root + "/" + names[1]);
+
+   QVERIFY(early && noted);
+   QVERIFY(!early->valid() && !noted->valid());
+   QVERIFY(!early->load());
+
+   Docfacts facts;
+   QString error;
+   bool kept;
+
+   facts.type = "bill";
+   QVERIFY(model->keepFacts(noted->pathname(), facts, kept, error));
+   QVERIFY2(kept, qPrintable(error));
+   QVERIFY(early->valid() && noted->valid());
+   QVERIFY(!early->hasImage() && !noted->hasImage());
+
+   // now show them
+   desktop->_modelconv->indexToProxy(ind.model(), ind);
+   view->setRootIndex(ind);
+   for (File *f : {early, noted})
+      {
+      QTRY_VERIFY2(f->hasImage(), qPrintable(f->filename()));
+      QCOMPARE(f->pixmap().toImage(), pagePreview(f, 0).toImage());
+      }
+}
+
+
 void TestDesktopUi::testSuggestFolder()
 {
    QModelIndex repo_ind;
