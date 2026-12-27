@@ -35,52 +35,13 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 Asker::Asker (std::unique_ptr<AssistantBackend> backend,
               std::unique_ptr<AskSource> source, QObject *parent)
       : QObject (parent), _backend (std::move (backend)),
-        _source (std::move (source))
+        _source (std::move (source)), _tools (_source.get ())
    {
-   }
-
-
-QString AskSource::setGuide (const QString &)
-   {
-   return QObject::tr ("Notes cannot be kept here");
-   }
-
-
-void AskSource::findFacts (const FactsQuery &, int, QObject *, Found found)
-   {
-   found (Results ());
-   }
-
-
-void AskSource::keepFacts (const QString &, const Docfacts &, QObject *,
-                           Kept kept)
-   {
-   kept (false, QString ());
    }
 
 
 Asker::~Asker ()
    {
-   }
-
-
-//! a path with no slash at either end, nor any spare within
-static QString tidyPath (const QString &path)
-   {
-   return path.split ('/', Qt::SkipEmptyParts).join ('/');
-   }
-
-
-void Asker::setExcluded (const QStringList &folders)
-   {
-   _excluded.clear ();
-   for (const QString &folder : folders)
-      {
-      QString path = tidyPath (folder.trimmed ());
-
-      if (!path.isEmpty ())
-         _excluded << path;
-      }
    }
 
 
@@ -108,26 +69,13 @@ void Asker::setKeepFactsSetting (bool keep)
    }
 
 
-bool Asker::isExcluded (const QString &path) const
-   {
-   /* whatever the case: some filesystems take a name in any, and to leave
-      out too much is the better mistake */
-   for (const QString &folder : _excluded)
-      if (!path.compare (folder, Qt::CaseInsensitive)
-          || path.startsWith (folder + "/", Qt::CaseInsensitive))
-         return true;
-   return false;
-   }
-
-
 void Asker::ask (const QString &question)
    {
    if (busy () || question.trimmed ().isEmpty ())
       return;
    _question = question.trimmed ();
    _found.clear ();
-   _known.clear ();
-   _facts_given.clear ();
+   _tools.clear ();
    _sent.clear ();
    _turn = 0;
    _context = new QObject (this);
@@ -172,28 +120,6 @@ QStringList Asker::wordsToFind (const QString &question)
    }
 
 
-void Asker::readDates (const QString &text, QDate &first, QDate &last)
-   {
-   static const QRegularExpression form (
-      "^\\s*(\\d{4})(?:-(\\d{1,2})(?:-(\\d{1,2}))?)?\\s*$");
-   QRegularExpressionMatch match = form.match (text);
-
-   first = last = QDate ();
-   if (!match.hasMatch ())
-      return;
-
-   int year = match.captured (1).toInt ();
-   int month = match.captured (2).toInt ();
-   int day = match.captured (3).toInt ();
-
-   first = QDate (year, month ? month : 1, day ? day : 1);
-   if (!first.isValid () || day)
-      last = first;
-   else
-      last = first.addMonths (month ? 1 : 12).addDays (-1);
-   }
-
-
 void Asker::lookFirst ()
    {
    QString words = wordsToFind (_question).join (' ');
@@ -208,9 +134,9 @@ void Asker::lookFirst ()
    QJsonObject request {{"words", words}};
 
    expect (2);
-   search (request, true, 0);
+   _tools.find (request, true, context, gotResult (0));
    if (wanted (context))
-      search (request, false, 1);
+      _tools.find (request, false, context, gotResult (1));
    if (wanted (context))
       done (2, QString ());
    }
@@ -378,7 +304,7 @@ QString Asker::prompt () const
       {
       if (folders.size () >= max_folders)
          break;
-      if (!isExcluded (folder))
+      if (!_tools.isExcluded (folder))
          folders << "- " + folder;
       }
    if (!folders.isEmpty ())
@@ -435,19 +361,20 @@ void Asker::act (const QJsonObject &reply)
    for (int i = 0; slot < searches; i++)
       {
       int from_text = i - names.size (), from_facts = from_text - text.size ();
+      AskTools::Done done = gotResult (slot++);
 
       if (from_text < 0)
-         search (names [i].toObject (), true, slot++);
+         _tools.find (names [i].toObject (), true, context, done);
       else if (from_facts < 0)
-         search (text [from_text].toObject (), false, slot++);
+         _tools.find (text [from_text].toObject (), false, context, done);
       else
-         searchFacts (facts [from_facts].toObject (), slot++);
+         _tools.findFacts (facts [from_facts].toObject (), context, done);
       if (!wanted (context))
          return;
       }
    for (int i = 0; slot < things; i++)
       {
-      read (reads [i].toObject (), slot++);
+      _tools.read (reads [i].toObject (), context, gotResult (slot++));
       if (!wanted (context))
          return;
       }
@@ -455,248 +382,20 @@ void Asker::act (const QJsonObject &reply)
    }
 
 
-AskSource::Found Asker::gotFound (int slot, const QString &title,
-                                   const QString &what)
+AskTools::Done Asker::gotResult (int slot)
    {
    QObject *context = _context;
 
-   return [this, context, what, title, slot] (
-             const AskSource::Results &results) {
-      QString text = title;
-      int count = 0, hidden = 0;
-
+   return [this, context, slot] (const AskTools::Result &result) {
       if (!wanted (context))
          return;
-      if (!results.likes.isEmpty ())
-         text += "(looking for words which may be misread: "
-                 + results.likes.join (", ") + ")\n";
-      if (results.some && !results.hits.isEmpty ())
-         text += "(none has all the words; these have some of them)\n";
-      for (const AskSource::Hit &hit : results.hits)
-         {
-         if (isExcluded (hit.stack))
-            {
-            hidden++;
-            continue;
-            }
-         if (count >= max_hits)
-            continue;
-         _known << hit.stack;
-         count++;
-         text += "- " + hit.stack;
-
-         QStringList pages;
-
-         for (int page : hit.pages)
-            pages << QString::number (page + 1);
-         if (!pages.isEmpty ())
-            text += (pages.size () == 1 ? ", page " : ", pages ")
-                    + pages.join (", ");
-         if (!hit.about.isEmpty ())
-            text += ": " + hit.about.simplified ();
-         if (!hit.facts.isEmpty () && !_facts_given.contains (hit.stack))
-            {
-            _facts_given << hit.stack;
-            text += " [" + hit.facts.simplified () + "]";
-            }
-         text += "\n";
-         }
-
-      bool more = results.more || count + hidden < results.hits.size ();
-      QString says;
-
-      if (!results.error.isEmpty ())
-         text += "(this search failed)\n";
-      else if (!count)
-         text += "(nothing found)\n";
-      else if (more)
-         text += QString ("(these are the first %1; there are more)\n")
-               .arg (count);
-      if (!results.error.isEmpty ())
-         says = results.error;
-      else if (results.some && count)
-         says = more ? tr ("over %1 found with some of the words").arg (count)
-                     : tr ("%1 found with some of the words").arg (count);
-      else
-         says = more ? tr ("over %1 found").arg (count)
-                     : tr ("%1 found").arg (count);
-      emit step (tr ("%1: %2").arg (what, says));
+      for (auto it = result.pages.begin (); it != result.pages.end (); ++it)
+         _sent [result.stack] [it.key ()] = it.value ();
+      if (!result.step.isEmpty ())
+         emit step (result.step);
       if (wanted (context))
-         done (slot, text + "\n");
+         done (slot, result.text + "\n");
    };
-   }
-
-
-void Asker::search (const QJsonObject &request, bool names, int slot)
-   {
-   AskSource::Search search;
-   QString from = request.value ("from").toString ().trimmed ();
-   QString to = request.value ("to").toString ().trimmed ();
-   QDate unused;
-
-   search.words = request.value ("words").toString ().simplified ();
-   search.folder = tidyPath (request.value ("folder").toString ());
-   readDates (from, search.from, unused);
-   readDates (to, unused, search.to);
-
-   QString what = names
-      ? tr ("Looked for stacks named '%1'").arg (search.words)
-      : tr ("Looked for pages with '%1'").arg (search.words);
-   QString title = QString ("=== %1: %2").arg (names ? "find_names"
-                                                     : "find_text",
-                                               search.words);
-
-   if (!search.folder.isEmpty ())
-      {
-      what += tr (" in %1").arg (search.folder);
-      title += " in " + search.folder;
-      }
-   if (search.from.isValid ())
-      {
-      what += tr (" from %1").arg (from);
-      title += " from " + from;
-      }
-   if (search.to.isValid ())
-      {
-      what += tr (" to %1").arg (to);
-      title += " to " + to;
-      }
-   title += " ===\n";
-   if (search.words.isEmpty () || isExcluded (search.folder))
-      {
-      done (slot, title + "(nothing found)\n\n");
-      return;
-      }
-
-   /* the ones left out are asked for too, since only this knows of them,
-      so ask for more than are wanted */
-   search.max = _excluded.isEmpty () ? max_hits : max_hits * 4;
-   if (names)
-      _source->findNames (search, _context, gotFound (slot, title, what));
-   else
-      _source->findText (search, _context, gotFound (slot, title, what));
-   }
-
-
-void Asker::searchFacts (const QJsonObject &request, int slot)
-   {
-   FactsQuery query;
-   QStringList said;
-   QString title = "=== find_facts:";
-
-   // each thing which is given, dropping any which makes no sense
-   auto take = [&] (const char *key, QString &value, const QString &says,
-                    bool (*ok) (const QString &text)) {
-      value = request.value (key).toString ().simplified ();
-      if (!value.isEmpty () && !ok (value))
-         value.clear ();
-      if (value.isEmpty ())
-         return;
-      title += QString (" %1 '%2'").arg (key, value);
-      said << says.arg (value);
-   };
-   auto any = [] (const QString &) { return true; };
-   auto date = [] (const QString &text) {
-      QDate first, last;
-
-      // these are compared as text, so 2025-3 will not do for 2025-03
-      readDates (text, first, last);
-      return first.isValid ()
-         && (text.size () == 4 || text.size () == 7 || text.size () == 10);
-   };
-   auto number = [] (const QString &text) {
-      bool ok;
-
-      text.toDouble (&ok);
-      return ok;
-   };
-
-   take ("type", query.type, tr ("of type '%1'"), any);
-   take ("from", query.from, tr ("from '%1'"), any);
-   take ("words", query.text, tr ("about '%1'"), any);
-   take ("date_from", query.dateFrom, tr ("dated %1 or later"), date);
-   take ("date_to", query.dateTo, tr ("dated %1 or earlier"), date);
-   take ("min_amount", query.minAmount, tr ("for %1 or more"), number);
-   take ("max_amount", query.maxAmount, tr ("for %1 or less"), number);
-
-   bool empty = said.isEmpty ();
-
-   query.underDir = tidyPath (request.value ("folder").toString ());
-   if (!query.underDir.isEmpty ())
-      {
-      title += " in " + query.underDir;
-      said << tr ("in %1").arg (query.underDir);
-      }
-   title += " ===\n";
-   if (empty || isExcluded (query.underDir))
-      {
-      done (slot, title + "(nothing found)\n\n");
-      return;
-      }
-   _source->findFacts (query, _excluded.isEmpty () ? max_hits : max_hits * 4,
-                       _context,
-                       gotFound (slot, title, tr ("Looked for papers %1")
-                                                 .arg (said.join (", "))));
-   }
-
-
-void Asker::read (const QJsonObject &request, int slot)
-   {
-   QString stack = tidyPath (request.value ("stack").toString ());
-   QList<int> pages;
-
-   for (const QJsonValue &val : request.value ("pages").toArray ())
-      {
-      int page = val.toInt () - 1;
-
-      if (page >= 0 && !pages.contains (page) && pages.size () < max_pages)
-         pages << page;
-      }
-   if (pages.isEmpty ())
-      pages << 0;
-
-   // only one which a search found, so that no other path is ever opened
-   if (!_known.contains (stack) || isExcluded (stack))
-      {
-      done (slot, QString ("=== read: %1 ===\n(no search has found a stack "
-                           "with this path)\n\n").arg (stack));
-      return;
-      }
-
-   QObject *context = _context;
-
-   _source->readPages (stack, pages, context,
-                       [this, context, stack, pages, slot] (
-                          const QHash<int, QString> &text, int pagecount,
-                          const QString &error) {
-      QString out = QString ("=== read: %1 (%2 pages) ===\n").arg (stack)
-            .arg (pagecount);
-      int count = 0;
-
-      if (!wanted (context))
-         return;
-      if (!error.isEmpty ())
-         out += "(it cannot be read)\n";
-      for (int page : pages)
-         {
-         if (!text.contains (page))
-            continue;
-
-         QString says = text [page].trimmed ().left (max_page_chars);
-
-         out += QString ("--- page %1 ---\n%2\n").arg (page + 1)
-               .arg (says.isEmpty () ? QString ("(no text)") : says);
-         _sent [stack] [page] = says;
-         count++;
-         }
-      emit step (error.isEmpty ()
-                 ? (count == 1 ? tr ("Read 1 page of %1").arg (stack)
-                               : tr ("Read %1 pages of %2").arg (count)
-                                    .arg (stack))
-                 : tr ("Cannot read %1: %2").arg (stack, error));
-      if (wanted (context))
-         done (slot, out + "\n");
-   });
    }
 
 
@@ -742,12 +441,12 @@ void Asker::draftGuide (QObject *context,
    int count = 0;
 
    for (const QString &folder : _source->folders ())
-      if (!isExcluded (folder) && count++ < max_folders)
+      if (!_tools.isExcluded (folder) && count++ < max_folders)
          prompt += "- " + folder + "\n";
    prompt += "\nSome of the stacks:\n";
    count = 0;
    for (const QString &stack : _source->examples ())
-      if (!isExcluded (stack) && count++ < max_examples)
+      if (!_tools.isExcluded (stack) && count++ < max_examples)
          prompt += "- " + stack + "\n";
 
    _backend->ask (system, prompt, schema, context,
@@ -780,10 +479,10 @@ void Asker::finish (const QJsonObject &reply)
       Source source;
       bool repeated = false;
 
-      source.stack = tidyPath (obj.value ("stack").toString ());
+      source.stack = AskTools::tidyPath (obj.value ("stack").toString ());
       source.page = qMax (obj.value ("page").toInt () - 1, 0);
       source.quote = obj.value ("quote").toString ().simplified ();
-      if (!_known.contains (source.stack))
+      if (!_tools.isKnown (source.stack))
          continue;
       if (!pageSays (_sent.value (source.stack).value (source.page),
                      source.quote))
@@ -857,13 +556,13 @@ void Asker::keepFacts (const QJsonArray &given, int number,
    for (const QJsonValue &val : given)
       {
       QJsonObject obj = val.toObject ();
-      QString stack = tidyPath (obj.value ("stack").toString ());
+      QString stack = AskTools::tidyPath (obj.value ("stack").toString ());
       Docfacts facts = Docfacts::fromJson (obj);
 
       /* only one whose first page was read, as that is what says what a
          paper is, and which is not left out since */
       if (!sent.value (stack).contains (0) || seen.contains (stack)
-          || isExcluded (stack) || seen.size () >= max_kept)
+          || _tools.isExcluded (stack) || seen.size () >= max_kept)
          continue;
       seen << stack;
 
