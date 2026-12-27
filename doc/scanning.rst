@@ -71,26 +71,9 @@ Stack name, Page name and Folder
 Keep as
    Whether to keep the scan as a PDF or a .max file: see `PDF or .max`_.
 
-Presets
-   Keep a set of scan settings under a name: the mode, DPI and duplex,
-   and also the size, feed, Auto size, Straighten, brightness and
-   contrast. Ctrl-1 to Ctrl-5 select the first five. The list names the
-   preset the panel matches, or shows ``<custom>`` when it matches none.
-
-   To change a preset, choose it, set the panel as wanted and pick
-   **Update '<name>'** from the list; **Rename preset...** gives it
-   another name and **Delete preset...** removes it. **Add preset...**
-   keeps the panel's settings as a new one. The standard presets, and any
-   kept by an earlier Paperman, have only the mode, DPI and duplex: for
-   the rest they give the usual paper size, fed upright, with Auto size
-   and Straighten off and the brightness and contrast in the middle.
-
-   To keep the settings set under **Advanced...** too, such as the
-   scanner's buffering or background, tick **Also keep the scanner's
-   other settings** when adding the preset. Choosing it then puts all of
-   them back before the panel's own, on the same model of scanner, and
-   **Update** takes them again. Such a preset says so when the pointer
-   rests on it.
+Preset
+   A set of scan settings kept under a name, to be chosen in one go. See
+   `Presets`_.
 
 Mono, Dither, Grey, Colour and Auto
    The kind of image to scan. **Auto** scans in colour and stores each
@@ -159,6 +142,45 @@ Advanced...
    which has it choose; the setting then shows what it chose. A change
    made during a scan is made once the scan is over. Lists of values,
    such as gamma tables, are shown but cannot be changed here.
+
+Presets
+-------
+
+A preset keeps a set of scan settings under a name, so that they can be
+chosen together: one for letters, say, and another for photos. It holds
+the kind of image, DPI and duplex, and also the size, feed, Auto size,
+Straighten, brightness and contrast.
+
+Choose a preset from the list at the top right of the scan panel, or
+press **Ctrl-1** to **Ctrl-5** for the first five. The list names the
+preset the panel matches, or shows ``<custom>`` when it matches none.
+
+Paperman starts with two: *Monochrome 300dpi duplex* and *Auto 200dpi
+duplex*. The end of the list has the choices for making and changing
+them:
+
+Add preset...
+   Keeps the panel's settings as a new preset, under the name given.
+
+Update '<name>'
+   Changes a preset: choose it, set the panel as wanted, then pick this.
+
+Rename preset...
+   Gives the preset last chosen another name.
+
+Delete preset...
+   Removes the preset last chosen.
+
+The standard presets, and any kept by an earlier Paperman, have only the
+kind of image, DPI and duplex: for the rest they give the usual paper
+size, fed upright, with Auto size and Straighten off and the brightness
+and contrast in the middle.
+
+To keep the settings set under **Advanced...** too, such as the
+scanner's buffering or background, tick **Also keep the scanner's other
+settings** when adding the preset. Choosing it then puts all of them back
+before the panel's own, on the same model of scanner, and **Update**
+takes them again. Such a preset says so when the pointer rests on it.
 
 .. _naming-new-stacks:
 
