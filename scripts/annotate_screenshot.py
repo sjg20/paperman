@@ -60,6 +60,18 @@ LABELS = {
         ('folder', '...then let go over the folder to move them to', 'left',
          (0.3, 0.5), True),
     ],
+    'scan-panel': [
+        ('names', 'Names and folder', 'left', (0.5, 0.5), True),
+        ('file-type', 'File type', 'left', (0.5, 0.5), True),
+        ('buttons', 'More settings', 'left', (0.5, 0.5), True),
+        ('progress', 'Progress', 'left', (0.5, 0.5), True),
+        ('scan', 'Start and stop', 'top', (0.5, 0.5), True),
+        ('preset', 'Preset', 'right', (1.0, 0.5), True),
+        ('kind', 'Kind of image', 'right', (1.0, 0.5), True),
+        ('sheets', 'Sheets', 'right', (1.0, 0.5), True),
+        ('paper', 'Resolution and paper', 'right', (1.0, 0.5), True),
+        ('exposure', 'Exposure', 'right', (1.0, 0.5), True),
+    ],
     'server': [
         ('repository', 'A repository on a server: its name, then the '
          "server's address", 'left', (0.3, 0.5), True),
