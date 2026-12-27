@@ -76,6 +76,10 @@ shots:
     made: test
     test: testSearch
     shows: ['@window', '@papers']
+  ask-pane.png:
+    made: test
+    test: testAskPane
+    shows: ['@window', askpane.cpp, '@papers']
   go-to-folder.png:
     made: test
     test: testGoToFolder

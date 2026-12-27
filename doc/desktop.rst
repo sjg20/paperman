@@ -54,7 +54,9 @@ the **Preview pane**, on the right.
 
 Beside the desktop view there is the **Page view**, which gives the
 whole window to a stack's pages, and the **Scan panel**, a window of its
-own for scanning (see :doc:`scanning`).
+own for scanning (see :doc:`scanning`). The **Ask pane**, which answers
+questions about your papers, opens on the right of either view (see
+:ref:`ask-about-papers`).
 
 Work which takes a while
 ------------------------

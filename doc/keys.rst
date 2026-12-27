@@ -96,7 +96,8 @@ Processing
    * - **Ctrl+T**
      - Read the text of the pages which have none yet (OCR)
    * - **Ctrl+K**
-     - Ask a question about the papers in the repository
+     - Ask a question about the papers in the repository, in a pane beside
+       them
    * - **Ctrl+F2**
      - Ask the assistant for a name for each stack, once it is turned on
    * - **Ctrl+Shift+U**
