@@ -925,6 +925,26 @@ File *Desk::findFile (QString fileName)
    }
 
 
+File *Desk::findPath (const QString &pathname) const
+   {
+   for (File *f : _files)
+      if (f->pathname () == pathname)
+         return f;
+   return nullptr;
+   }
+
+
+bool Desk::isShared (File *file) const
+   {
+   if (!isResults ())
+      return false;
+   for (File *f : _files)
+      if (f != file && f->filename () == file->filename ())
+         return true;
+   return false;
+   }
+
+
 File *Desk::findFile (QString fileName, int &pos)
    {
    pos = 0;
@@ -1058,7 +1078,7 @@ void Desk::addFile(const QString& fname, const QString& dir, Measure *meas)
    File *f;
 
    // if we already know about this file, ignore it
-   f = findFile(fname);
+   f = isResults () ? findPath(dir + fname) : findFile(fname);
    if (f)
       return;
 

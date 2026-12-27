@@ -1628,6 +1628,109 @@ void TestDesktopUi::testSearchAndLocate()
             "findme.max");
 }
 
+/* Stacks with the same name in different folders are all found. What is done
+   to one goes by its name, so nothing is changed unless that is enough to
+   tell which is meant */
+void TestDesktopUi::testSearchSameName()
+{
+   QModelIndex repo_ind;
+   Desktopmodel *model;
+   Mainwindow me;
+   auto path = setupRepo();
+
+   for (const char *dir : {"/main/one/", "/main/two/"}) {
+      QVERIFY(QDir().mkpath(path + dir));
+      QVERIFY(QFile::copy(testSrc + "/testfile.max",
+                          path + dir + "same.max"));
+   }
+   QVERIFY(QFile::copy(testSrc + "/testfile.max",
+                       path + "/main/one/same only.max"));
+
+   Desktopwidget *desktop = me.getDesktop();
+   QVERIFY(!desktop->addDir(path));
+   model = desktop->getModel();
+   repo_ind = model->index(0, 0, QModelIndex());
+   me.resize(1024, 768);
+   me.show();
+   QVERIFY(QTest::qWaitForWindowExposed(&me));
+   QTest::qWait(50);
+
+   Desktopview *view = desktop->getView();
+
+   desktop->startSearch(path, "same");
+   desktop->specialView("Showing the results of folder search");
+   QCOMPARE(view->model()->rowCount(view->rootIndex()), 3);
+
+   QStringList found;
+   QModelIndex root = view->rootIndexSource();
+   QModelIndex only, first;
+
+   for (int i = 0; i < 3; i++) {
+      QModelIndex ind = model->index(i, 0, root);
+      QString pathname = ind.data(Desktopmodel::Role_pathname).toString();
+
+      found << QDir::cleanPath(pathname).mid(path.size() + 1);
+      if (pathname.endsWith("only.max"))
+         only = ind;
+      else
+         first = ind;
+   }
+   found.sort();
+   QCOMPARE(found, QStringList({"main/one/same only.max",
+                                "main/one/same.max", "main/two/same.max"}));
+
+   // the user is told once, however many changes there are
+   QUndoStack *undo = model->getUndoStack();
+   int steps = undo->count(), said = 0;
+   auto answer = [&] {
+      QTRY_VERIFY(QApplication::activeModalWidget());
+      auto *box = qobject_cast<QMessageBox *>(
+                     QApplication::activeModalWidget());
+      QVERIFY(box && box->text().contains("same.max"));
+      said++;
+      box->close();
+   };
+   QModelIndexList list {first};
+
+   QTimer::singleShot(50, this, answer);
+   model->trashStacks(list, root);
+   model->renameStack(first, "other");
+   model->transformPage(first, 0, File::Transform_rotate90);
+   QTRY_COMPARE(said, 1);
+   QTest::qWait(50);
+   QVERIFY(!QApplication::activeModalWidget());
+   QCOMPARE(undo->count(), steps);
+   QCOMPARE(model->rowCount(root), 3);
+   for (const QString &name : found)
+      QVERIFY(QFile::exists(path + "/" + name));
+
+   // though they can be arranged, as each keeps its place only while shown
+   QModelIndexList all;
+   QList<QPoint> oldplist;
+   auto place = [&](int row) {
+      return model->index(row, 0, root).data(Desktopmodel::Role_position)
+                .toPoint();
+   };
+
+   for (int i = 0; i < 3; i++) {
+      all << model->index(i, 0, root);
+      oldplist << QPoint(1000 + 100 * i, 1000);
+   }
+   model->arrangeBy(Mainwidget::byName, all, root, oldplist);
+   QVERIFY(place(0) != place(1));
+   QVERIFY(place(1) != place(2));
+   QVERIFY(place(0) != place(2));
+   QTest::qWait(50);
+   QVERIFY(!QApplication::activeModalWidget());
+   QCOMPARE(undo->count(), steps);
+
+   // one whose name is its own can be changed
+   model->renameStack(only, "other");
+   QVERIFY(QFile::exists(path + "/main/one/other.max"));
+   QCOMPARE(undo->count(), steps + 1);
+}
+
+
 /* A stack which is deleted can be put back after a search, whether it was
    deleted from its folder or from what the search found */
 void TestDesktopUi::testUndoDeleteAfterSearch()

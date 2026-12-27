@@ -1997,6 +1997,17 @@ private:
       returns false if we are scanning and so the operation is not permitted */
    bool checkScanStack (QModelIndexList &list, QModelIndex parent);
 
+   /** check that stacks can be told apart by their names, which is how each
+       change is recorded so that it can be undone. This fails only among
+       the results of a search, where stacks from different folders can have
+       the same name
+
+      \param list  the stacks to be changed
+      \param say   true to tell the user what to do instead, once however
+                   many are checked at a time
+      \returns true if they can be changed */
+   bool canTellApart (const QModelIndexList &list, bool say = true);
+
    /***********************************************************************/
 public:
 #if 0 //p
@@ -2603,6 +2614,7 @@ private:
    Operation *_op;       //!< operation being performed
    int _debug_level;     //!< the debug level to use for max debugging
    bool _subdirs;        //!< true if searched subdirectories
+   bool _said_shared = false;  //!< canTellApart() is to tell the user why
    QString _forceVisible;  //!< pathname of item to force to be visible when updating is completed
    bool _stopUpdate;     //!< signal to stop an update which is in progress
    QModelIndex _update_parent;   //!< parent desk for current update operation

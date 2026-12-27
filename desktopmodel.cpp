@@ -1768,7 +1768,9 @@ bool Desktopmodel::checkScanStack (QModelIndexList &list, QModelIndex parent)
    {
    Desk *desk = getDesk (parent);
 
-   UNUSED (list);
+   if (!canTellApart (list))
+      return false;
+
    /* if the proposed operation is happening on the same desk as we are 
       scanning to, stop it */
    if (_scan_desk == desk)
@@ -1785,6 +1787,36 @@ bool Desktopmodel::checkScanStack (QModelIndexList &list, QModelIndex parent)
          emit commitScanStack ();
 */
    emit commitScanStack ();
+   return true;
+   }
+
+
+bool Desktopmodel::canTellApart (const QModelIndexList &list, bool say)
+   {
+   for (const QModelIndex &ind : list)
+      {
+      File *f = ind.isValid () ? getFile (ind) : nullptr;
+
+      if (!f || !f->desk () || !f->desk ()->isShared (f))
+         continue;
+
+      /* this can be one of a run of changes, so finish that before telling
+         the user, and tell them only once */
+      if (say && !_said_shared)
+         {
+         QString name = f->filename ();
+
+         _said_shared = true;
+         QTimer::singleShot (0, this, [this, name] {
+            QMessageBox::warning (0, "Paperman",
+               tr ("More than one of the stacks found is called %1, so it "
+                   "cannot be changed from here. Right-click it and choose "
+                   "Locate folder, then change it there.").arg (name));
+            _said_shared = false;
+         });
+         }
+      return false;
+      }
    return true;
    }
 
@@ -2629,7 +2661,10 @@ void Desktopmodel::arrangeBy (int type, QModelIndexList &list, QModelIndex paren
 
    _modelconv->assertIsSource (0, 0, &list);
 
-   if (!checkScanStack (list, parent))
+   // what is moved is checked below, so only see that there is no scan here
+   QModelIndexList none;
+
+   if (!checkScanStack (none, parent))
       return;
 
    // arrange the items
