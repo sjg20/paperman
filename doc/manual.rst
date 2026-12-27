@@ -15,6 +15,7 @@ Paperman User Manual
    filing
    file-types
    finding
+   mcp
    sharing
    network
    options

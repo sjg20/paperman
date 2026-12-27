@@ -113,3 +113,13 @@ Command
 
 Model
    Which model the command asks.
+
+Never look in
+   Folders to keep from the model, one on each line, by their paths below
+   the top of the repository. Nothing in them is searched, read or named
+   when you ask about your papers (see :doc:`finding`), nor for an AI app
+   which looks in them (see :doc:`mcp`).
+
+Keep facts about the papers read to answer a question
+   Keep what a paper is, who it is from and so on in its own file, so that
+   the next question finds it sooner (see :doc:`finding`).

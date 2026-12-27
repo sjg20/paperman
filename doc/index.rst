@@ -24,6 +24,7 @@ The manual is also available as a `PDF
    filing
    file-types
    finding
+   mcp
    viewer
    sharing
    network

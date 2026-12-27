@@ -346,6 +346,9 @@ What is in it
      filepath TEXT PRIMARY KEY, type TEXT, sender TEXT, date TEXT,
      period TEXT, amount TEXT, currency TEXT, summary TEXT);
 
+   CREATE TABLE state (
+     name TEXT PRIMARY KEY, value INTEGER);
+
 ``ocr_index``
    One row for each page which has text: the stack's full path, its
    filename, the page number from 0 and the page's text. The tokeniser
@@ -363,9 +366,14 @@ What is in it
    :doc:`filing`), for finding stacks by them (``findFacts()``). It is
    filled in the same pass, but full-text search does not look in it.
 
+``state``
+   What is known of the index itself. The row ``complete`` is there once a
+   pass has got to the end, after which all that can be missing is what has
+   changed since the last one (``isComplete()``).
+
 The version of what the index holds is kept as the database's
 ``user_version`` (``INDEX_VERSION`` in ``searchindex.cpp``). When an
-index with a lower version is opened, all three tables are emptied, so
+index with a lower version is opened, all the tables are emptied, so
 that the next pass reads every stack again.
 
 What is indexed for a stack
@@ -392,15 +400,22 @@ below it:
 #. It reads the ``files`` rows for stacks under the directory.
 #. It walks the directory for ``.max`` and PDF files.
 #. A stack which is new, or whose modification time or size differs
-   from its row, is indexed again: its rows are removed, each page with
-   text is added, its facts are stored and its ``files`` row is written.
-   A stack which cannot be read gets a ``files`` row all the same, so
-   that it is not tried again until it changes.
-#. It commits every 200 stacks, so that a first pass over a large
-   repository can be searched while it runs and loses little if it is
-   stopped.
+   from its row, is read again.
+#. What has been read is written once there are 200 stacks of it, or a
+   second has gone by, so that a first pass over a large repository can
+   be searched while it runs and loses little if it is stopped. For each
+   stack its rows are removed, each page with text is added, its facts
+   are stored and its ``files`` row is written. A stack which cannot be
+   read gets a ``files`` row all the same, so that it is not tried again
+   until it changes.
 #. A stack with a row but no file is removed, but only if the walk ran
    to the end.
+
+Reading a stack can take a while, so it is done first, and the index is
+only held for the writing. This is one transaction, started with ``BEGIN
+IMMEDIATE``: another program which is writing is waited for, rather than
+the write being refused. If any of it fails then none of it is kept, and
+those stacks are read again in the next pass.
 
 The caller's progress function is called for each stack, and stops the
 pass by returning false. ``syncStack()`` does the same for one stack.
@@ -504,6 +519,12 @@ reader and so on). A stack changed behind the server's back, by another
 program writing to the repository, is found by the next whole pass. The
 other connection searches.
 
+Several programs can have the same index open, such as the desktop and the
+``paperman --mcp`` which an AI app runs. Only one of them makes a whole pass
+at a time: it holds a lock on a file beside the index, whose name ends in
+``.lock``, and the others look again a minute later. All of them can search
+meanwhile.
+
 ``GET /v1/repos/{repo}/search`` takes ``text``, an optional ``path`` to
 search below and ``max`` (100 if not given, 1000 at most). It applies
 ``matchQuery()``, keeps the best page of each stack and replies with
@@ -520,6 +541,21 @@ search route and shows what comes back. Nothing is indexed on the
 desktop. A server which does not list ``textSearch`` gives a message
 saying that it must be run with ``--index``, and a reply which is not
 ``complete`` adds a note that some stacks may be missing.
+
+An AI app
+~~~~~~~~~
+
+``paperman --mcp`` (``mcpserver.cpp``) lets an AI app search (see
+:doc:`mcp`). It is given requests with the Model Context Protocol, a line of
+JSON each, and does them with ``AskTools`` (``asktools.cpp``), as **Ask about
+papers** does. ``AskTools`` is what leaves out the folders which the user does
+not want looked in, so anything new which lets a model look at the papers
+should go through it.
+
+It uses the same index as the desktop. An app starts it for every session,
+whether or not the papers come into it, so it does not open the index until
+the first request which needs it. It makes a whole pass then, and on a later
+request if 15 minutes have gone by, but none while it is idle.
 
 The app and the command line
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
