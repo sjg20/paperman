@@ -2759,9 +2759,46 @@ AskPane *Desktopwidget::askPane (QString &why)
                             ? question.left (57) + "..." : question))
          emit newContents (tr ("The stacks found are not there any more"));
    });
+   pane->setChanger ([this, root] (QList<Asker::Change> &changes) {
+      return makeChanges (root, changes);
+   });
+
+   // whatever moves a stack, the pane can still lead to it
+   connect (_contents, &Desktopmodel::stackMoved, pane,
+            [pane, root] (const QString &from, const QString &to) {
+      const QString top = root + "/";
+      const QString was = QDir::cleanPath (from), now = QDir::cleanPath (to);
+
+      if (was.startsWith (top) && now.startsWith (top))
+         pane->stackMoved (was.mid (top.size ()), now.mid (top.size ()));
+   });
    connect (pane, &AskPane::left, this, &Desktopwidget::focusStacks);
    _asks [root] = pane;
    return pane;
+   }
+
+
+QString Desktopwidget::makeChanges (const QString &root,
+                                    QList<Asker::Change> &changes)
+   {
+   QList<StackMove> moves;
+   QString error;
+   const QString top = root + "/";
+
+   for (const Asker::Change &change : changes)
+      moves << StackMove {top + change.stack, top + change.to};
+   changes.clear ();
+   if (_main->isScanning ())
+      return tr ("This has to wait until the scan is over");
+
+   // the assistant suggested these, and the user agreed to them
+   ActivityBy by (_contents->getUndoStack (), Activity::W_assistant);
+
+   _contents->fileStacks (moves, &error);
+   for (const StackMove &move : moves)
+      changes << Asker::Change {move.from.mid (top.size ()),
+                                move.to.mid (top.size ()), QString ()};
+   return error;
    }
 
 

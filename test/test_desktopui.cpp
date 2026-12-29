@@ -5490,6 +5490,53 @@ void TestDesktopUi::testAskPane()
    emit pane->showStacks({"no such.max"}, "More?", true);
    QCOMPARE(view->model()->rowCount(view->rootIndex()), 2);
 
+   /* changes which the user agrees to are made as one step, by the
+      assistant, and the stacks stay on the screen. The search for names
+      knows of them at once */
+   QList<Asker::Change> changes {{other, "main/named.max", ""},
+                                 {"gone.max", "a.max", ""}};
+   QUndoStack *undo = model->getUndoStack();
+   const int steps = undo->count();
+   QSignalSpy moved(model, &Desktopmodel::stackMoved);
+   auto known = [&](const QString &words) {
+      QStringList stacks;
+      AskSource::Search search;
+
+      search.words = words;
+      pane->asker()->source()->findNames(search, this,
+         [&stacks](const AskSource::Results &results) {
+         for (const AskSource::Hit &hit : results.hits)
+            stacks << hit.stack;
+      });
+      return stacks;
+   };
+
+   QVERIFY(known("other").contains(other));
+   QVERIFY(!desktop->makeChanges(root, changes).isEmpty());
+   QCOMPARE(changes.size(), 1);
+   QCOMPARE(changes[0].to, QString("main/named.max"));
+   QVERIFY(QFile::exists(root + "/main/named.max"));
+   QCOMPARE(moved.count(), 1);
+   QCOMPARE(undo->count(), steps + 1);
+   QCOMPARE(view->model()->rowCount(view->rootIndex()), 2);
+   view->selectAll();
+   QVERIFY(desktop->lookingAt(root).selected.contains("main/named.max"));
+   QCOMPARE(known("named"), QStringList("main/named.max"));
+   QVERIFY(!known("other").contains(other));
+   if (ActivityLog::enabled())
+      {
+      QList<Activity> acts;
+
+      QVERIFY(!ActivityLog(root).read(acts));
+      QVERIFY(!acts.isEmpty());
+      QCOMPARE(acts.last().action, Activity::A_move);
+      QCOMPARE(acts.last().who, Activity::W_assistant);
+      QCOMPARE(acts.last().from, other);
+      }
+   undo->undo();
+   QVERIFY(QFile::exists(root + "/" + other));
+   QCOMPARE(moved.count(), 2);
+
    // Escape goes back to the stacks, then to the folder
    QTest::keyClick(question, Qt::Key_Escape);
    QVERIFY(view->hasFocus() || me.focusWidget() == view);

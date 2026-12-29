@@ -4,6 +4,7 @@
 #include <QJsonArray>
 #include <QDialogButtonBox>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSignalSpy>
@@ -1430,4 +1431,137 @@ void TestAsker::testPaneShows()
    // Escape goes back to the papers
    QTest::keyClick(question, Qt::Key_Escape);
    QCOMPARE(left.count(), 1);
+}
+
+
+void TestAsker::testPaneChanges()
+{
+   const QString boiler = "home/boiler service.max";
+   const QString scan = "home/scan1.max", other = "home/scan2.max";
+   Setup s({suggest("By year", {{boiler, "", "medical"}, {scan, "", "medical"},
+                                {other, "", "medical"}})});
+
+   s.source->_pages[scan] = QStringList("A letter");
+   s.source->_pages[other] = QStringList("Another");
+
+   AskPane pane([&] { return s.asker.data(); }, "papers");
+   auto *offer = pane.findChild<QFrame *>("askChanges");
+   auto *list = pane.findChild<QListWidget *>("askChangeList");
+   auto *do_it = pane.findChild<QPushButton *>("askDoIt");
+   auto *cancel = pane.findChild<QPushButton *>("askCancel");
+   auto *log = pane.findChild<QTextBrowser *>("askLog");
+   QSignalSpy open(&pane, &AskPane::openPage);
+   QSignalSpy show(&pane, &AskPane::showStacks);
+   QList<QStringList> made;
+   QString error;
+   int most = 9;
+
+   QVERIFY(offer && list && do_it && cancel && log);
+   pane.setPrepare([&](Asker *asker) {
+      asker->setView(Asker::View {"home", false, s.source->_pages.keys(), -1});
+   });
+   pane.setChanger([&](QList<Asker::Change> &changes) {
+      changes = changes.mid(0, most);
+      made << listed(changes);
+
+      // as the desktop does, while it is at it
+      for (const Asker::Change &change : changes)
+         pane.stackMoved(change.stack, change.to);
+      return error;
+   });
+   pane.resize(300, 600);
+   pane.show();
+   QVERIFY(offer->isHidden());
+
+   // what is the same for all is only said once
+   pane.ask("File these");
+   QVERIFY(!offer->isHidden());
+   QCOMPARE(offer->findChild<QLabel *>()->text(),
+            QString("Move to medical?"));
+   QCOMPARE(list->count(), 3);
+   QCOMPARE(list->item(0)->text(), QString("boiler service"));
+   QCOMPARE(do_it->text(), QString("Do it (3)"));
+   QVERIFY(made.isEmpty());
+
+   // each can be looked at
+   emit list->itemActivated(list->item(1));
+   QCOMPARE(open.count(), 1);
+   QCOMPARE(open[0][0].toString(), scan);
+
+   // if this is not the time, the list stays
+   most = 0;
+   error = "Not now";
+   do_it->click();
+   QVERIFY(!offer->isHidden());
+   QCOMPARE(pane.findChild<QLabel *>("askStatus")->text(), error);
+   QCOMPARE(list->count(), 3);
+
+   // only what is ticked is done, and it says what was
+   most = 9;
+   error.clear();
+   made.clear();
+   list->item(1)->setCheckState(Qt::Unchecked);
+   QCOMPARE(do_it->text(), QString("Do it (2)"));
+   do_it->click();
+   QCOMPARE(made, QList<QStringList>({
+      {boiler + ">medical/boiler service.max",
+       other + ">medical/scan2.max"}}));
+   QVERIFY(offer->isHidden());
+   QVERIFY(pane.transcript().contains("By year\nDone for 2 stacks. Edit > "
+                                      "Undo puts this back. Show them"));
+   emit log->anchorClicked(QUrl("stacks:0"));
+   QCOMPARE(show.last()[0].toStringList(),
+            QStringList({"medical/boiler service.max", "medical/scan2.max"}));
+   QCOMPARE(show.last()[1].toString(), QString("File these"));
+
+   // the links follow if it is undone
+   pane.stackMoved("medical/scan2.max", other);
+   emit log->anchorClicked(QUrl("stacks:0"));
+   QCOMPARE(show.last()[0].toStringList(),
+            QStringList({"medical/boiler service.max", other}));
+
+   // the model hears what was done, and what is wrong is not offered
+   s.backend->_replies << suggest("One", {{scan, "Letter", ""},
+                                          {other, "", "gone"}})
+                       << suggest("Two", {{scan, "Letter", ""},
+                                          {other, "", "gone"}});
+   made.clear();
+   pane.ask("Name them");
+   QVERIFY(s.prompts.last().contains("stacks are now:\n- " + boiler));
+   QCOMPARE(list->item(0)->text(), QString("scan1 \u2192 Letter"));
+   QCOMPARE(list->item(1)->text(),
+            QString("scan2 \u2192 gone (there is no folder gone)"));
+   QVERIFY(!(list->item(1)->flags() & Qt::ItemIsEnabled));
+   QCOMPARE(do_it->text(), QString("Do it (1)"));
+
+   // nor is one which has moved since
+   pane.stackMoved(scan, "home/mine.max");
+   QCOMPARE(list->item(0)->text(),
+            QString("scan1 \u2192 Letter (changed since)"));
+   QVERIFY(!do_it->isEnabled());
+   cancel->click();
+   QVERIFY(offer->isHidden());
+   QVERIFY(made.isEmpty());
+   QVERIFY(pane.transcript().contains("Two\nNothing was changed."));
+
+   // newer changes take the place of older ones; Return does not agree to them
+   s.backend->_replies << suggest("Three", {{other, "First", ""}})
+                       << suggest("Four", {{other, "Second", "medical"}});
+   pane.ask("Name it");
+   QCOMPARE(offer->findChild<QLabel *>()->text(), QString("Rename this?"));
+   QCOMPARE(do_it->text(), QString("Do it"));
+   QTest::keyClick(pane.findChild<QLineEdit *>("askQuestion"),
+                   Qt::Key_Return);
+   QVERIFY(made.isEmpty());
+   pane.ask("Not that");
+   QVERIFY(s.prompts.last().contains("have not said yet"));
+   QCOMPARE(list->count(), 1);
+   QCOMPARE(offer->findChild<QLabel *>()->text(),
+            QString("Move to medical with this name?"));
+   QCOMPARE(list->item(0)->text(), QString("scan2 \u2192 Second"));
+   QVERIFY(pane.transcript().contains("Three\nNothing was changed."));
+   do_it->click();
+   QCOMPARE(made, QList<QStringList>({{other + ">medical/Second.max"}}));
+   QVERIFY(pane.transcript().contains("Four\nDone. Edit > Undo puts this "
+                                      "back. Show it"));
 }

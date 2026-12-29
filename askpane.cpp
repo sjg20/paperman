@@ -21,15 +21,15 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
  Public License can be found in the /usr/share/common-licenses/GPL file.
 */
 
-#include <QDialogButtonBox>
-#include <QFileInfo>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFileInfo>
+#include <QFrame>
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollBar>
@@ -58,6 +58,44 @@ AskPane::AskPane (const Maker &maker, const QString &where, QWidget *parent)
    _log->setOpenLinks (false);
    connect (_log, &QTextBrowser::anchorClicked, this, &AskPane::followLink);
    layout->addWidget (_log, 1);
+
+   _offer = new QFrame (this);
+   _offer->setObjectName ("askChanges");
+   _offer->setFrameShape (QFrame::StyledPanel);
+   _offer->hide ();
+
+   QVBoxLayout *offer = new QVBoxLayout (_offer);
+
+   offer->setContentsMargins (4, 4, 4, 4);
+   _offer_title = new QLabel (_offer);
+   _offer_title->setTextFormat (Qt::PlainText);
+   _offer_title->setWordWrap (true);
+   offer->addWidget (_offer_title);
+   _offer_list = new QListWidget (_offer);
+   _offer_list->setObjectName ("askChangeList");
+   _offer_list->setWordWrap (true);
+   _offer_list->setToolTip (tr ("Double-click a stack to see it"));
+   connect (_offer_list, &QListWidget::itemChanged, this,
+            &AskPane::countTicks);
+   connect (_offer_list, &QListWidget::itemActivated, this,
+            [this] (QListWidgetItem *item) {
+      emit openPage (_changes [_offer_list->row (item)].stack, 0);
+   });
+   offer->addWidget (_offer_list);
+
+   QHBoxLayout *choose = new QHBoxLayout;
+   QPushButton *cancel = new QPushButton (tr ("Cancel"), _offer);
+
+   choose->addStretch (1);
+   _do_it = new QPushButton (_offer);
+   _do_it->setObjectName ("askDoIt");
+   connect (_do_it, &QPushButton::clicked, this, &AskPane::doChanges);
+   choose->addWidget (_do_it);
+   cancel->setObjectName ("askCancel");
+   connect (cancel, &QPushButton::clicked, this, &AskPane::dropChanges);
+   choose->addWidget (cancel);
+   offer->addLayout (choose);
+   layout->addWidget (_offer);
 
    _status = new QLabel (this);
    _status->setObjectName ("askStatus");
@@ -188,8 +226,9 @@ void AskPane::keyPressEvent (QKeyEvent *event)
 void AskPane::showIntro ()
    {
    _log->setHtml ("<p>" + tr ("Ask a question, or ask for papers to be found "
-      "and shown. It can be about the folder you are in or the stacks you "
-      "have selected.").toHtmlEscaped () + "</p><p>"
+      "and shown, named or filed. It can be about the folder you are in or "
+      "the stacks you have selected. Nothing is changed until you agree.")
+         .toHtmlEscaped () + "</p><p>"
       + tr ("Your question, the names of folders and of stacks which may "
             "help, which stacks are selected, and the text of pages in them "
             "are sent to the AI model.").toHtmlEscaped () + "</p>");
@@ -284,6 +323,7 @@ void AskPane::ask (const QString &question)
    _status->setText (tr ("Thinking..."));
    if (_prepare)
       _prepare (_asker);
+   _asker->setSuggest (_changer != nullptr);
    _asker->ask (question);
    }
 
@@ -359,6 +399,7 @@ void AskPane::showEntries (bool scroll)
             .arg (i).arg (entry.question.toHtmlEscaped (), entry.answer);
       if (entry.answer.isEmpty ())
          continue;
+      html += entry.outcome;
 
       // what else there is to see, on a line of its own
       const QString details = detailsHtml (entry);
@@ -425,7 +466,9 @@ void AskPane::showAnswer (const Asker::Answer &answer)
          links << pageLink (entry.sources.last (), tr ("%1, page %2")
                                .arg (name).arg (source.page + 1));
       }
-   if (!links.isEmpty ())
+
+   // changes are listed below, so that the answer need not lead to them
+   if (!links.isEmpty () && answer.changes.isEmpty ())
       {
       int more = answer.sources.size () - links.size ();
 
@@ -447,7 +490,7 @@ void AskPane::showAnswer (const Asker::Answer &answer)
               answer.show.size () == 1
                  ? tr ("Show the stack found")
                  : tr ("Show the %1 stacks found").arg (answer.show.size ()));
-   else if (from.size () > 1)
+   else if (from.size () > 1 && answer.changes.isEmpty ())
       entry.stacks_link = stacksLink (from, question,
                                       tr ("Show these stacks"));
 
@@ -459,8 +502,218 @@ void AskPane::showAnswer (const Asker::Answer &answer)
             + "</i></p>";
    entry.number = answer.number;
    finished (html);
+   if (!answer.changes.isEmpty ())
+      offerChanges (answer);
    if (!answer.show.isEmpty ())
       emit showStacks (answer.show, question, false);
+   }
+
+
+/** the name of a stack as the user sees it, from its path */
+static QString stackName (const QString &path)
+   {
+   return QFileInfo (path).completeBaseName ();
+   }
+
+
+//! the folder a stack is in, from its path; empty for the top
+static QString folderOf (const QString &path)
+   {
+   return path.section ('/', 0, -2);
+   }
+
+
+void AskPane::offerChanges (const Asker::Answer &answer)
+   {
+   QSet<QString> folders;
+   bool named = false, stays = false;
+
+   // these take the place of any from before
+   dropChanges ();
+   _changes = answer.changes;
+   _offered = answer.number;
+   for (const Asker::Change &change : _changes)
+      {
+      named |= stackName (change.stack) != stackName (change.to);
+      stays |= folderOf (change.stack) == folderOf (change.to);
+      folders << folderOf (change.to);
+      }
+
+   // say in the title what is the same for all, rather than on each line
+   auto folderName = [] (const QString &folder) {
+      return folder.isEmpty () ? tr ("the top folder") : folder;
+   };
+   bool one_folder = !stays && folders.size () == 1;
+   bool one = _changes.size () == 1;
+
+   if (one_folder)
+      _offer_title->setText ((!named ? tr ("Move to %1?")
+         : one ? tr ("Move to %1 with this name?")
+         : tr ("Move to %1 with these names?")).arg (
+                                 folderName (*folders.begin ())));
+   else if (named && stays && folders.size () == 1)
+      _offer_title->setText (one ? tr ("Rename this?") : tr ("Rename these?"));
+   else
+      _offer_title->setText (tr ("Make these changes?"));
+
+   QSignalBlocker block (_offer_list);
+
+   _offer_list->clear ();
+   for (const Asker::Change &change : _changes)
+      {
+      QString was = stackName (change.stack), text = was;
+      QString name = stackName (change.to), folder = folderOf (change.to);
+      bool moves = folder != folderOf (change.stack) && !one_folder;
+
+      if (name != was)
+         text = tr ("%1 \u2192 %2").arg (was, name);
+      if (moves)
+         text = name == was ? tr ("%1 \u2192 %2").arg (was, folderName (folder))
+                            : tr ("%1, in %2").arg (text, folderName (folder));
+      if (!change.problem.isEmpty ())
+         text = tr ("%1 (%2)").arg (text, change.problem);
+
+      QListWidgetItem *item = new QListWidgetItem (text, _offer_list);
+
+      item->setToolTip (tr ("%1\nto %2").arg (change.stack, change.to));
+      item->setCheckState (change.problem.isEmpty () ? Qt::Checked
+                                                     : Qt::Unchecked);
+      if (!change.problem.isEmpty ())
+         item->setFlags (item->flags () & ~(Qt::ItemIsUserCheckable
+                                            | Qt::ItemIsEnabled));
+      }
+   _offer->show ();
+
+   // just as tall as it needs to be, up to a point
+   int height = 2 * _offer_list->frameWidth ();
+   int most = max_lines * fontMetrics ().lineSpacing ();
+
+   for (int i = 0; i < _offer_list->count () && height < most; i++)
+      height += _offer_list->sizeHintForRow (i);
+   _offer_list->setFixedHeight (qMin (height, most));
+   countTicks ();
+   }
+
+
+void AskPane::countTicks ()
+   {
+   int count = 0;
+
+   for (int i = 0; i < _offer_list->count (); i++)
+      count += _offer_list->item (i)->checkState () == Qt::Checked;
+   _do_it->setText (_changes.size () > 1 ? tr ("Do it (%1)").arg (count)
+                                         : tr ("Do it"));
+   _do_it->setEnabled (count > 0);
+   }
+
+
+void AskPane::doChanges ()
+   {
+   QList<Asker::Change> changes;
+   const QList<Asker::Change> offered = _changes;
+
+   for (int i = 0; i < _offer_list->count (); i++)
+      if (_offer_list->item (i)->checkState () == Qt::Checked)
+         changes << _changes [i];
+
+   const int wanted = changes.size ();
+
+   if (!wanted || !_changer)
+      return;
+
+   /* the stacks are about to move, which is no reason to say that the
+      changes offered to them are out of date */
+   _changes.clear ();
+
+   const QString error = _changer (changes);
+
+   // leave the list there if this is just not the time
+   if (changes.isEmpty ())
+      {
+      _changes = offered;
+      _status->setText (error.isEmpty () ? tr ("Nothing could be changed")
+                                         : error);
+      return;
+      }
+
+   QStringList stacks;
+   QString question;
+   QString outcome = changes.size () < wanted
+      ? tr ("Done for %1 of %2.").arg (changes.size ()).arg (wanted)
+      : wanted == 1 ? tr ("Done.") : tr ("Done for %1 stacks.").arg (wanted);
+
+   if (!error.isEmpty ())
+      outcome += " " + error + ".";
+   outcome += " " + tr ("Edit > Undo puts this back.");
+   for (const Asker::Change &change : changes)
+      stacks << change.to;
+   for (const Entry &entry : _entries)
+      if (entry.number == _offered)
+         question = entry.question;
+
+   QString link = stacksLink (stacks, question,
+                              stacks.size () == 1 ? tr ("Show it")
+                                                  : tr ("Show them"));
+
+   closeChanges (changes, "<p>" + outcome.toHtmlEscaped () + " " + link
+                             + "</p>");
+   }
+
+
+void AskPane::dropChanges ()
+   {
+   if (_offered)
+      closeChanges (QList<Asker::Change> (),
+                    "<p>" + tr ("Nothing was changed.").toHtmlEscaped ()
+                       + "</p>");
+   }
+
+
+void AskPane::closeChanges (const QList<Asker::Change> &done,
+                            const QString &outcome)
+   {
+   _asker->changesDone (_offered, done);
+   for (Entry &entry : _entries)
+      if (entry.number == _offered)
+         entry.outcome = outcome;
+   _offered = 0;
+   _changes.clear ();
+   _offer->hide ();
+   showEntries (false);
+   if (!_asker->busy ())
+      showWarning ();
+   }
+
+
+void AskPane::stackMoved (const QString &from, const QString &to)
+   {
+   for (Asker::Source &source : _links)
+      if (source.stack == from)
+         source.stack = to;
+   for (Stacks &stacks : _stacks)
+      for (QString &stack : stacks.stacks)
+         if (stack == from)
+            stack = to;
+
+   // what was suggested for it may not make sense now
+   for (int i = 0; i < _changes.size (); i++)
+      {
+      QListWidgetItem *item = _offer_list->item (i);
+
+      if (_changes [i].stack != from)
+         continue;
+      _changes [i].stack = to;
+      if (!_changes [i].problem.isEmpty ())
+         continue;
+      _changes [i].problem = tr ("changed since");
+      item->setText (tr ("%1 (%2)").arg (item->text (),
+                                         _changes [i].problem));
+      item->setCheckState (Qt::Unchecked);
+      item->setFlags (item->flags () & ~(Qt::ItemIsUserCheckable
+                                         | Qt::ItemIsEnabled));
+      }
+   if (_asker)
+      _asker->stackMoved (from, to);
    }
 
 
