@@ -33,10 +33,12 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 */
 
 
+#include <QDir>
 #include <QFileInfo>
 
 #include "desktopmodel.h"
 #include "desktopundo.h"
+#include "dirmodel.h"
 #include "file.h"
 #include "pagecover.h"
 #include "utils.h"
@@ -376,6 +378,47 @@ void Desktopmodel::moveToDir (QModelIndexList &list, QModelIndex parent, QString
       _undo->push (op);
       trashlist = op->trashlist ();
       }
+   }
+
+
+int Desktopmodel::fileStacks (QList<StackMove> &moves, QString *error)
+   {
+   QList<StackMove> todo;
+   QString why;
+
+   if (_scan_desk)
+      why = tr ("Stacks cannot be changed while scanning");
+   else
+      for (const StackMove &move : moves)
+         {
+         const QString from = QDir::cleanPath (move.from);
+         const QString to = QDir::cleanPath (move.to);
+         const QString folder = QFileInfo (to).path ();
+
+         if (from == to)
+            continue;
+         if (Dirmodel::isServerPath (from) || Dirmodel::isServerPath (to))
+            why = tr ("Stacks on a server cannot be changed in this way");
+         else if (!QFileInfo (from).isFile ())
+            why = tr ("There is no stack at %1 any more").arg (from);
+         else if (!QFileInfo (folder).isDir ())
+            why = tr ("There is no folder %1").arg (folder);
+         else
+            todo << StackMove {from, to};
+         }
+   moves.clear ();
+   if (!todo.isEmpty ())
+      {
+      UCFileStacks *cmd = new UCFileStacks (this, todo);
+
+      _undo->push (cmd);
+      moves = cmd->moves ();
+      if (!cmd->error ().isEmpty ())
+         why = cmd->error ();
+      }
+   if (error)
+      *error = why;
+   return moves.size ();
    }
 
 

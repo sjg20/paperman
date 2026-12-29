@@ -247,6 +247,40 @@ private:
    };
 
 
+/** give stacks other names, folders, or both. This records the full path of
+each stack rather than which desk it is on, so that it works whatever is being
+shown, and stacks in several folders can be changed at once. To undo, each is
+given its old path again, starting with the last */
+
+class UCFileStacks : public Desktopundocmd
+   {
+public:
+   UCFileStacks (Desktopmodel *model, const QList<StackMove> &moves);
+   void redo() override;
+   void undo() override;
+   QList<Activity> activity () const override;
+
+   /** what was done, with the path each stack got. This does not have any
+       which could not be done */
+   QList<StackMove> moves () const;
+
+   //! why something could not be done the last time, if so
+   QString error () const { return _error; }
+
+private:
+   /** do each of a list of moves, taking out any which cannot be done
+
+      \returns the error from the first which cannot */
+   err_info *doMoves (QList<StackMove> &moves);
+
+   QList<StackMove> _todo;    //!< to do next, by redo() or undo()
+   QList<StackMove> _done;    //!< what was done last
+   QString _error;
+   err_info _err;             //!< the same, as complain() wants it
+   bool _first = true;        //!< this has not been done yet
+   };
+
+
 /** move a group of stacks. We record the filenames of the deleted items
 since the model indexes may change. We also record the original position
 and the new position to support undo / redo */

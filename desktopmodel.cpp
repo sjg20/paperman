@@ -742,6 +742,9 @@ QString Desktopmodel::activityRoot (const QString &dir)
    QModelIndex parent = deskFromDirname (dir);
    Desk *desk = parent.isValid () ? getDesk (parent) : nullptr;
 
+   // a change can be made in a folder which has not been shown
+   if (!desk && _dirmodel && !Dirmodel::isServerPath (dir))
+      return _dirmodel->rootForPath (QDir::cleanPath (dir));
    if (!desk || desk->isRemote () || isRemoteDir (dir))
       return QString ();
    return desk->rootDir ();

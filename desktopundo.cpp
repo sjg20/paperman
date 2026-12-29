@@ -454,6 +454,98 @@ void UCRestoreStack::undo (void)
    }
 
 
+UCFileStacks::UCFileStacks (Desktopmodel *model,
+                            const QList<StackMove> &moves)
+      : Desktopundocmd (model), _todo (moves)
+   {
+   bool names = true;
+
+   for (const StackMove &move : moves)
+      names &= QFileInfo (move.from).path () == QFileInfo (move.to).path ();
+   if (moves.size () == 1)
+      setText (names ? QApplication::translate ("UCFileStacks", "Rename stack")
+                     : QApplication::translate ("UCFileStacks", "File stack"));
+   else
+      setText ((names
+         ? QApplication::translate ("UCFileStacks", "Rename stacks (%1)")
+         : QApplication::translate ("UCFileStacks", "File stacks (%1)"))
+               .arg (moves.size ()));
+   }
+
+
+QList<StackMove> UCFileStacks::moves () const
+   {
+   return _done;
+   }
+
+
+QList<Activity> UCFileStacks::activity () const
+   {
+   QList<Activity> acts;
+
+   for (const StackMove &move : _done)
+      {
+      QFileInfo from (move.from), to (move.to);
+      Activity act = entry (from.path () == to.path () ? Activity::A_rename
+                               : Activity::A_move, to.path (), to.fileName ());
+
+      act.from = move.from;
+      acts << act;
+      }
+   return acts;
+   }
+
+
+err_info *UCFileStacks::doMoves (QList<StackMove> &moves)
+   {
+   QList<StackMove> back;
+
+   _done.clear ();
+   _error.clear ();
+   for (StackMove move : moves)
+      {
+      err_info *err = _model->opFileStack (move);
+
+      if (err)
+         {
+         if (_error.isEmpty ())
+            {
+            // the next error is put in the same place, so keep a copy
+            _err = *err;
+            _error = err->errstr;
+            }
+         continue;
+         }
+      _done << move;
+
+      // the last to be done is the first to be put back
+      back.prepend (StackMove {move.to, move.from, move.pos});
+      }
+   moves = back;
+   return _error.isEmpty () ? nullptr : &_err;
+   }
+
+
+void UCFileStacks::redo (void)
+   {
+   err_info *err = doMoves (_todo);
+
+   // whoever asked for this says what went wrong the first time
+   if (err && !_first)
+      complain (err);
+   _first = false;
+   }
+
+
+void UCFileStacks::undo (void)
+   {
+   err_info *err = doMoves (_todo);
+
+   if (err)
+      complain (err);
+   }
+
+
 UCMove::UCMove (Desktopmodel *model, QModelIndexList &list, QModelIndex &parent,
       QList<QPoint> &oldpos, QList<QPoint> &newpos, bool nudge)
       : Desktopundocmd (model), _nudge (nudge)

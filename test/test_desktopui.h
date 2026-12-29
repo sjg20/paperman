@@ -140,6 +140,10 @@ private slots:
    //! Ctrl-S opens the folder search, which finds a stack by name
    void testSearchSameName();
    void testUndoDeleteAfterSearch();
+
+   //! stacks in several folders can be named and moved as one step, whatever
+   //! is being shown
+   void testFileStacks();
    void testSearchKey();
 
    //! Test searching for text on the stacks' pages

@@ -48,6 +48,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include <QUrl>
 
 #include "blockwatch.h"
+#include "desklayout.h"
 #include "desktopmodel.h"
 #include "desk.h"
 #include "file.h"
@@ -535,6 +536,186 @@ err_info *Desktopmodel::opUntrashStacks (QStringList &trashlist, QModelIndex par
    removeFilesFromDesk (src, trashlist);
 
    return e;
+   }
+
+
+void Desktopmodel::showMoved (const QString &path, const QPoint &pos,
+                              int pagenum)
+   {
+   QFileInfo fi (path);
+   QModelIndex parent = deskFromDirname (fi.path ());
+   int row;
+
+   // with its folder not loaded, there is just the record of its layout
+   if (!parent.isValid ())
+      {
+      DeskLayout layout (fi.path ());
+
+      if (pos != pos_at_end && layout.read ())
+         {
+         layout.setPos (fi.fileName (), pos);
+         layout.write ();
+         }
+      return;
+      }
+
+   Desk *desk = getDesk (parent);
+
+   if (desk->findFile (fi.fileName (), row))
+      return;
+   desk->advance ();
+
+   File *fnew = desk->createFile (desk->dir (), fi.fileName ());
+
+   // a JPEG stack's other pages are files of their own
+   fnew->gatherPages ();
+   desk->newFile (fnew);
+   if (pos != pos_at_end)
+      fnew->setPos (pos);
+   fnew->setPagenum (pagenum);
+
+   QList<File *> flist {fnew};
+
+   insertRows (flist, parent);
+   }
+
+
+err_info *Desktopmodel::opFileStack (StackMove &move)
+   {
+   const QString from = QDir::cleanPath (move.from);
+   const QFileInfo was (from), want (QDir::cleanPath (move.to));
+   const QString dir = was.path (), dest = want.path ();
+   const bool same = dir == dest;
+   QPoint pos = pos_at_end;     // where it was
+   int pagenum = 0;
+
+   if (!was.isFile ())
+      return err_make (ERRFN, ERR_cannot_open_file1, qPrintable (from));
+   if (!QFileInfo (dest).isDir ())
+      return err_make (ERRFN, ERR_directory_not_found1, qPrintable (dest));
+
+   /* the stack as it is on the disk, with every file it is held in: one
+      which is shown may not have been looked through yet */
+   File::e_type type = File::typeFromName (was.fileName ());
+   std::unique_ptr<File> disk (File::createFile (dir + "/", was.fileName (),
+                                                 nullptr, type));
+
+   disk->gatherPages ();
+
+   const QStringList names = disk->files ();
+   QString ext, base = removeExtension (want.fileName (), ext);
+   QString stem, page_ext;
+   int page;
+   bool taken = false;
+
+   // a JPEG stack's name does not include the number of its page
+   if (type == File::Type_jpeg
+       && File::decodePageNumber (want.fileName (), stem, page, page_ext))
+      base = stem;
+
+   // see if there is one there with the name wanted, as moveFiles() gives it
+   for (const QString &name : names)
+      {
+      QString file = type == File::Type_jpeg
+            && File::decodePageNumber (name, stem, page, page_ext)
+         ? QString ("%1" UTIL_PAGE_PREFIX "%2.%3").arg (base).arg (page + 1)
+              .arg (page_ext)
+         : base + ext;
+
+      taken |= QFileInfo::exists (dest + "/" + file);
+      }
+   if (taken)
+      base = util_findNextFilename (base, dest + "/", ext);
+   disk.reset ();
+
+   // each desk which has it: its folder's, and the results of a search
+   QList<File *> files;
+
+   for (Desk *desk : _desks)
+      for (File *f : desk->files ())
+         if (f->filename () == was.fileName ()
+             && QDir::cleanPath (f->pathname ()) == from)
+            files << f;
+
+   QStringList moved;
+
+      {
+      // the render thread may be reading from it
+      QMutexLocker locker (&_imageMutex);
+
+      for (File *f : files)
+         CALL (f->release ());
+      CALL (File::moveFiles (names, dir, dest, base, false, moved));
+
+      // a JPEG stack knows the name of each page, so is made again below
+      if (type != File::Type_jpeg)
+         for (File *f : files)
+            if (same || f->desk ()->isResults ())
+               f->movedTo (dest + "/", moved.first ());
+      }
+
+   move.to = dest + "/" + moved.first ();
+
+   bool loaded = false;
+
+   for (File *f : files)
+      {
+      Desk *desk = f->desk ();
+      QModelIndex parent = index (_desks.indexOf (desk), 0, QModelIndex ());
+      int row = desk->files ().indexOf (f);
+
+      if (!desk->isResults ())
+         {
+         loaded = true;
+         pos = f->pos ();
+         pagenum = f->pagenum ();
+         if (!same)
+            {
+            removeRows (row, 1, parent);
+            continue;
+            }
+         }
+      if (type != File::Type_jpeg)
+         {
+         buildItem (index (row, 0, parent));
+         desk->dirty ();
+         continue;
+         }
+
+      File *fnew = desk->createFile (dest + "/", moved.first ());
+
+      fnew->gatherPages ();
+      fnew->setPos (f->pos ());
+      fnew->setPagenum (f->pagenum ());
+      removeRows (row, 1, parent);
+      desk->insertAt (row, fnew);
+      beginInsertRows (parent, row, row);
+      desk->updateRowCount ();
+      endInsertRows ();
+      buildItem (index (row, 0, parent));
+      }
+
+   // where a folder is not loaded, there is just the record of its layout
+   if (!loaded)
+      {
+      DeskLayout layout (dir);
+
+      if (layout.read ())
+         {
+         if (!layout.pos (was.fileName (), &pos))
+            pos = pos_at_end;
+         if (same)
+            {
+            layout.rename (was.fileName (), moved.first ());
+            layout.write ();
+            }
+         }
+      }
+   if (!same)
+      showMoved (move.to, move.pos, pagenum);
+   move.pos = pos;
+   emit stackMoved (from, move.to);
+   return NULL;
    }
 
 
