@@ -80,6 +80,9 @@ private slots:
 
    //! It shows papers which were asked for, and brings them back
    void testPaneShows();
+
+   //! It lists changes suggested, and makes only those the user agrees to
+   void testPaneChanges();
 };
 
 #endif

@@ -29,9 +29,11 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 
 #include "asker.h"
 
+class QFrame;
 class QKeyEvent;
 class QLabel;
 class QLineEdit;
+class QListWidget;
 class QPushButton;
 class QTextBrowser;
 class QTimer;
@@ -46,7 +48,11 @@ class QUrl;
     the pages, with the words which show it, any facts which were kept with
     the papers read for it, and what was looked for and read to find it, so
     that the user can see what the model was told. If papers were asked for
-    they are shown with the other stacks, and a link brings them back */
+    they are shown with the other stacks, and a link brings them back.
+
+    If new names or folders are suggested for some stacks, these are listed
+    above the question box, each with a tick. Nothing is changed until the
+    user says to, and then only those which are ticked */
 class AskPane : public QWidget
    {
    Q_OBJECT
@@ -58,6 +64,13 @@ public:
    //! gets it ready for a question
    typedef std::function<void (Asker *asker)> Prepare;
 
+   /** changes some stacks, as the user has agreed
+
+      \param changes  what to do. Returns what was done, with the path each
+                      stack got; empty if nothing was
+      \returns why something could not be done, or empty if all was */
+   typedef std::function<QString (QList<Asker::Change> &changes)> Changer;
+
    /** \param maker    makes what answers the questions, which this takes
                         over. It starts to go through the papers when made,
                         so this waits until the user turns to the question
@@ -68,6 +81,16 @@ public:
 
    //! set what is called just before each question is asked
    void setPrepare (const Prepare &prepare) { _prepare = prepare; }
+
+   //! set what changes stacks; without this, no changes are offered
+   void setChanger (const Changer &changer) { _changer = changer; }
+
+   /** a stack has moved, or has another name, whoever did it, so anything
+       here which leads to it must follow
+
+      \param from  the path it had, below the top of the repository
+      \param to    the path it has now */
+   void stackMoved (const QString &from, const QString &to);
 
    //! what answers the questions, made now if it has not been
    Asker *asker ();
@@ -85,6 +108,9 @@ public:
 
    //! the most pages linked to below an answer; the rest are in the details
    static constexpr int max_links = 4;
+
+   //! the most lines of the list of changes seen at once
+   static constexpr int max_lines = 10;
 
    //! how often to bring the warning up to date, in milliseconds
    static constexpr int refresh_ms = 1000;
@@ -129,6 +155,12 @@ private slots:
                   const QString &error);
    void followLink (const QUrl &url);
 
+   //! do the changes which are ticked
+   void doChanges ();
+
+   //! the user does not want the changes
+   void dropChanges ();
+
 private:
    //! a question, and what came of it
    struct Entry
@@ -136,6 +168,7 @@ private:
       QString question;
       QString answer;          //!< the answer or why there is none, as HTML
       QString stacks_link;     //!< a link which shows its stacks, if any
+      QString outcome;         //!< what came of the changes suggested, if any
       QStringList steps;       //!< what was looked for and read
       QList<int> sources;      //!< the pages it comes from, by link number
       bool show_details = false; //!< show those, 'kept' and 'steps'
@@ -178,6 +211,19 @@ private:
    //! the question being answered now has an answer, or will have none
    void finished (const QString &html);
 
+   //! list some changes for the user to agree to
+   void offerChanges (const Asker::Answer &answer);
+
+   /** put away the list of changes
+
+      \param done     what was done, empty if nothing was
+      \param outcome  what to say of it below the answer */
+   void closeChanges (const QList<Asker::Change> &done,
+                      const QString &outcome);
+
+   //! say on the button how many changes are ticked
+   void countTicks ();
+
    //! stacks which a link shows, and what they were found for
    struct Stacks
       {
@@ -187,11 +233,18 @@ private:
 
    Maker _maker;
    Prepare _prepare;
+   Changer _changer;
    Asker *_asker = nullptr;       //!< nullptr until it is needed
    QTextBrowser *_log;
    QLabel *_status;
    QLineEdit *_question;
    QPushButton *_button;
+   QFrame *_offer;                //!< shown while there are changes to agree to
+   QLabel *_offer_title;
+   QListWidget *_offer_list;      //!< a row for each of _changes
+   QPushButton *_do_it;
+   QList<Asker::Change> _changes; //!< the changes offered
+   int _offered = 0;              //!< the number of the answer they are from
    QTimer *_refresh;              //!< runs while there is a warning to update
    QList<Asker::Source> _links;   //!< what the links open, by number
    QList<Stacks> _stacks;         //!< what the links show, by number

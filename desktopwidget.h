@@ -347,6 +347,15 @@ public:
    int showStacks (const QString &root, const QStringList &stacks,
                    const QString &question);
 
+   /** give stacks the names and folders which the assistant suggested, once
+       the user has agreed. This is one step to undo
+
+      \param root     the top of the repository, which is on this computer
+      \param changes  what to do, with paths below that. Returns what was
+                      done, with the path each stack got
+      \returns why something could not be done, or empty if all was */
+   QString makeChanges (const QString &root, QList<Asker::Change> &changes);
+
    /** get what the user is looking at, for a question about it
 
       \param root  the top of the repository which the question is about */
