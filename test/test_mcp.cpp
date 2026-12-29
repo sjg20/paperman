@@ -3,6 +3,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
+#include <QSet>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -491,7 +492,7 @@ void TestMcp::testCancel()
    s.call("list_folder", {});
    s.source->_later = true;
 
-   // two at once are each answered
+   // two at once are each answered, in whichever order they are ready
    s.call("read_pages", {{"stack", "top.max"}});
    int first = s.id;
    QVERIFY(s.lines.isEmpty());
@@ -499,8 +500,12 @@ void TestMcp::testCancel()
    s.call("read_pages", {{"stack", "home/boiler.max"}});
    QTRY_COMPARE(s.lines.size(), 2);
    QVERIFY(!s.server.busy());
-   QCOMPARE(QJsonDocument::fromJson(s.lines[0]).object()["id"].toInt(),
-            first);
+
+   QSet<int> ids;
+
+   for (const auto &line : s.lines)
+      ids << QJsonDocument::fromJson(line).object()["id"].toInt();
+   QCOMPARE(ids, QSet<int>({first, s.id}));
 
    // one which is given up on is not
    s.call("read_pages", {{"stack", "top.max"}});
