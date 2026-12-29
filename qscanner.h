@@ -832,6 +832,12 @@ signals: // Signals
   /** signal that an option value has changed */
   void signalSetOption(int);
 
+  /** the back end refused to set an option
+
+      \param num     the option
+      \param status  why, as a SANE_Status */
+  void signalOptionRefused(int num, int status);
+
   /** signal that a scan is complete */
   void signalScanDone();
 

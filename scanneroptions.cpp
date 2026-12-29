@@ -45,6 +45,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include "devicesettings.h"
 #include "qscanner.h"
 #include "scanneroptions.h"
+#include "scanstatus.h"
 #include "help.h"
 
 // where the open groups are kept, by title
@@ -125,8 +126,10 @@ ScannerOptions::ScannerOptions(QScanner *scanner, QWidget *parent)
       if (isVisible())
          refresh();
    });
+   connect(scanner, &QScanner::signalOptionRefused, this,
+           &ScannerOptions::showRefused);
    connect(scanner, &QScanner::signalPendingDone, this, [this]() {
-      _status->hide();
+      asked();
       if (isVisible())
          refresh();
    });
@@ -857,6 +860,7 @@ void ScannerOptions::apply(Row &row)
 
    int opt = row.opt;
 
+   asking(opt);
    switch (row.kind)
    {
    case Check:
@@ -896,8 +900,39 @@ void ScannerOptions::chooseAuto(Row &row)
 {
    if (_updating)
       return;
+   asking(row.opt);
    _scanner->setAuto(row.opt);
    applied();
+}
+
+
+void ScannerOptions::asking(int opt)
+{
+   // this stays until it is done, which during a scan is at the end of it
+   _asked << opt;
+   _refused = false;
+}
+
+
+void ScannerOptions::asked()
+{
+   _asked.clear();
+   _status->setVisible(_refused);
+}
+
+
+void ScannerOptions::showRefused(int opt, int status)
+{
+   /* the control goes back to what the scanner has, so say why. Where
+      several are set at once, the first says enough. The program sets some
+      itself, which may not be there to set, and that is no concern here */
+   if (_refused || (!_asked.contains(opt) && !_asked.contains(-1)))
+      return;
+   _refused = true;
+   _status->setText(tr("The scanner did not take the change to %1. %2")
+                       .arg(_scanner->getOptionTitle(opt),
+                            ScanStatus::text(SANE_Status(status))));
+   _status->show();
 }
 
 
@@ -913,6 +948,7 @@ void ScannerOptions::applied()
 
    /* the panel shows some of these, and the scanner may have changed
       others to suit */
+   asked();
    _scanner->reloadOptions();
    if (!isVisible())
       refresh();
@@ -921,7 +957,10 @@ void ScannerOptions::applied()
 
 void ScannerOptions::revert()
 {
+   asking(-1);
    _scanner->setOptionsByName(_opened);
+   if (!_scanner->isScanning())
+      asked();
    if (!isVisible())
       refresh();
 }
@@ -929,7 +968,10 @@ void ScannerOptions::revert()
 
 void ScannerOptions::scannerDefaults()
 {
+   asking(-1);
    _scanner->setOptionsByName(_scanner->defaults());
+   if (!_scanner->isScanning())
+      asked();
    if (!isVisible())
       refresh();
 }
@@ -974,7 +1016,12 @@ void ScannerOptions::showEvent(QShowEvent *event)
    QDialog::showEvent(event);
    build();
    if (!event->spontaneous() && !_scanner->isScanning())
+   {
       _opened = _scanner->settings();
+      _asked.clear();
+      _refused = false;
+      _status->hide();
+   }
    refresh();
 }
 

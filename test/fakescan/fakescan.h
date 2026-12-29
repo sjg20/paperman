@@ -184,6 +184,12 @@ int fakescan_press (const char *name);
     \param count   how many reads fail */
 void fakescan_miss_buttons (int count);
 
+/** Refuse to change any setting, with SANE_STATUS_DEVICE_BUSY, as a real
+    back end does if it takes a scan which failed to be still going on
+
+    \param refuse  1 to refuse, 0 to take them again */
+void fakescan_refuse (int refuse);
+
 /** What the front end has asked of the scanner since the last reset, a
     line for each call which changed something or which failed, oldest
     first. Two calls made at once on one handle, which a real back end
