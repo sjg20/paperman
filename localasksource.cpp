@@ -119,6 +119,37 @@ QString LocalAskSource::realStack (const QString &path)
    }
 
 
+bool LocalAskSource::isThere (const QString &stack) const
+   {
+   return QFileInfo (_root + "/" + stack).isFile ();
+   }
+
+
+bool LocalAskSource::isFolder (const QString &path)
+   {
+   if (path.isEmpty ())
+      return true;
+   for (const QString &part : path.split ('/'))
+      if (part.isEmpty () || part.startsWith ('.'))
+         return false;
+
+   // it must really be in the repository, as in realStack()
+   QFileInfo fi (_root + "/" + path);
+
+   return fi.isDir () && fi.canonicalFilePath ().startsWith (
+                            QFileInfo (_root).canonicalFilePath () + "/");
+   }
+
+
+void LocalAskSource::stackMoved (const QString &from, const QString &to)
+   {
+   if (!_index)
+      return;
+   _index->stackChanged (from);
+   _index->stackChanged (to);
+   }
+
+
 QStringList LocalAskSource::folders ()
    {
    QSet<QString> seen;
@@ -245,6 +276,8 @@ void LocalAskSource::findText (const Search &search, QObject *, Found found)
       {
       Hit hit;
 
+      if (!isThere (stack.path))
+         continue;
       hit.stack = stack.path;
       hit.pages = stack.pages;
       hit.about = stack.snippet;
@@ -360,6 +393,8 @@ void LocalAskSource::findFacts (const FactsQuery &query, int max, QObject *,
          {
          Hit hit;
 
+         if (!isThere (item.filepath))
+            continue;
          hit.stack = item.filepath;
          hit.facts = item.facts.toLine ();
          results.hits << hit;
