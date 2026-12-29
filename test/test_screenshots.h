@@ -50,6 +50,9 @@ private slots:
    //! The pane which answers questions, with papers it was asked for
    void testAskPane();
 
+   //! The same with names and folders which it suggests for some scans
+   void testAskChanges();
+
    //! The scan panel, and the folders it suggests scanning into
    void testScanPanel();
 

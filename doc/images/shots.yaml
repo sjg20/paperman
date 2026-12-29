@@ -80,6 +80,10 @@ shots:
     made: test
     test: testAskPane
     shows: ['@window', askpane.cpp, '@papers']
+  ask-changes.png:
+    made: test
+    test: testAskChanges
+    shows: [askpane.cpp, '@papers']
   go-to-folder.png:
     made: test
     test: testGoToFolder

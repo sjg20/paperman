@@ -368,6 +368,10 @@ What is sent for each stack is the text of its first pages, as for a
 name, with the stack's name, today's date and the names of the folders
 offered. Nothing is sent unless you choose **Suggest folder...**.
 
+To say how papers are to be named or where they are to go, or to deal with
+papers in several folders at once, ask in the pane instead: see
+:ref:`file-by-asking`.
+
 Dates
 -----
 

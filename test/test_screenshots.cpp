@@ -8,12 +8,14 @@
 #include <QContextMenuEvent>
 #include <QDir>
 #include <QMenu>
+#include <QPushButton>
 #include <QPrinter>
 #include <QRegularExpression>
 #include <QToolButton>
 #include <QFile>
 #include <QElapsedTimer>
 #include <QFileInfo>
+#include <QFrame>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -419,6 +421,27 @@ void TestScreenshots::testGoToFolder ()
    QVERIFY (seen);
    }
 
+/** make a command which answers as the assistant's does, and always says the
+    same, so that the picture is the same and no model is asked
+
+   \param dir     where to put it
+   \param answer  what it says
+   \returns the command, or empty if it cannot be made */
+static QString answerWith (const QTemporaryDir &dir, const QJsonObject &answer)
+   {
+   QFile file (dir.path () + "/answer");
+   QJsonObject reply {{"structured_output", answer}};
+
+   if (!file.open (QIODevice::WriteOnly))
+      return QString ();
+   file.write ("#!/bin/sh\ncat >/dev/null\ncat <<'EOF'\n"
+               + QJsonDocument (reply).toJson () + "\nEOF\n");
+   file.close ();
+   return file.setPermissions (QFile::ReadOwner | QFile::ExeOwner)
+      ? file.fileName () : QString ();
+   }
+
+
 void TestScreenshots::testAskPane ()
    {
 #ifdef Q_OS_WIN
@@ -432,31 +455,24 @@ void TestScreenshots::testAskPane ()
    me.resize (1700, 900);
    settle ();
 
-   /* the answer is always the same, so that the picture is, and no model is
-      asked. It is given as the assistant's command gives one */
    QTemporaryDir tmp;
-   QFile file (tmp.path () + "/answer");
    QJsonArray bills;
 
    for (const char *month : {"10oct", "09sep", "08aug", "07jul", "06jun",
                              "05may", "04apr", "03mar", "02feb", "01jan"})
       bills << QString ("bills/2026/%1/power bill.max").arg (month);
 
-   QJsonObject reply {{"structured_output", QJsonObject {
+   QString command = answerWith (tmp, {
       {"answer", "These are your 10 power bills from Juniper Valley "
                  "Electric for 2026, the latest first."},
-      {"show", bills}}}};
+      {"show", bills}});
 
-   QVERIFY (file.open (QIODevice::WriteOnly));
-   file.write ("#!/bin/sh\ncat >/dev/null\ncat <<'EOF'\n"
-               + QJsonDocument (reply).toJson () + "\nEOF\n");
-   file.close ();
-   QVERIFY (file.setPermissions (QFile::ReadOwner | QFile::ExeOwner));
+   QVERIFY (!command.isEmpty ());
 
    auto restore = qScopeGuard ([] { QSettings ().remove ("assistant"); });
 
    Assistant::setEnabled (true);
-   Assistant::setCommand (file.fileName ());
+   Assistant::setCommand (command);
 
    AskPane *pane = me.showAsk ();
 
@@ -474,6 +490,68 @@ void TestScreenshots::testAskPane ()
    view->setCurrentIndex (view->model ()->index (0, 0, view->rootIndex ()));
    settle ();
    save (&me, "ask-pane");
+   me.findChild<QDockWidget *> ("askDock")->close ();
+   }
+
+void TestScreenshots::testAskChanges ()
+   {
+#ifdef Q_OS_WIN
+   QSKIP ("the scripted answer needs a shell");
+#endif
+   Mainwindow me;
+
+   // three scans which have just their dates for names, all selected
+   open (&me, "inbox", QString ());
+   if (QTest::currentTestFailed ())
+      return;
+   me.resize (1700, 560);
+   settle ();
+
+   Desktopview *view = me.getDesktop ()->getView ();
+   QStringList names;
+
+   for (int i = 0; i < view->model ()->rowCount (view->rootIndex ()); i++)
+      names << view->model ()->index (i, 0, view->rootIndex ())
+                  .data (Desktopmodel::Role_filename).toString ();
+   names.sort ();
+   QCOMPARE (names.size (), 3);
+
+   auto change = [&] (int num, const char *name, const char *folder) {
+      return QJsonObject {{"stack", "inbox/" + names [num]}, {"name", name},
+                          {"folder", folder}};
+   };
+   QTemporaryDir tmp;
+   QString command = answerWith (tmp, {
+      {"answer", "These go by what each one says and how the papers in each "
+                 "folder are named."},
+      {"changes", QJsonArray {
+         change (0, "dental check-up oct26", "medical"),
+         change (1, "library overdue notice oct26", "letters"),
+         change (2, "recycling rules", "house")}}});
+
+   QVERIFY (!command.isEmpty ());
+
+   auto restore = qScopeGuard ([] { QSettings ().remove ("assistant"); });
+
+   Assistant::setEnabled (true);
+   Assistant::setCommand (command);
+
+   AskPane *pane = me.showAsk ();
+
+   QVERIFY (pane);
+   QTRY_VERIFY_WITH_TIMEOUT (pane->asker ()->source ()->warning ().isEmpty (),
+                             60000);
+   view->selectAll ();
+   settle ();
+   pane->ask ("Name these and file them where they belong");
+   QTRY_VERIFY_WITH_TIMEOUT (!pane->asker ()->busy (), 30000);
+
+   auto *offer = pane->findChild<QFrame *> ("askChanges");
+
+   QVERIFY (offer && !offer->isHidden ());
+   settle ();
+   save (me.findChild<QDockWidget *> ("askDock"), "ask-changes");
+   pane->findChild<QPushButton *> ("askCancel")->click ();
    me.findChild<QDockWidget *> ("askDock")->close ();
    }
 
