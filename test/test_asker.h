@@ -46,6 +46,10 @@ private slots:
    //! It can say which papers to show, which a later question can be about
    void testShow();
 
+   //! It can suggest names and folders, which are checked, and is told what
+   //! came of them
+   void testChanges();
+
    //! It has only so many turns, and is told when it is the last
    void testLimits();
 

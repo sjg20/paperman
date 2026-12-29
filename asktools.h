@@ -95,6 +95,9 @@ public:
    //! the folders in the repository, the ones nearest the top first
    virtual QStringList folders () = 0;
 
+   //! whether there is a folder at a path, which is empty for the top
+   virtual bool isFolder (const QString &path);
+
    //! every stack in the repository
    virtual QStringList stacks () { return QStringList (); }
 
@@ -146,6 +149,11 @@ public:
 
       \returns why it cannot be kept, or empty if ok */
    virtual QString setGuide (const QString &text);
+
+   /** a stack has moved, or has another name, so look for it at its new
+       path. These are both paths below the top of the repository, though
+       either may be hidden, such as in the trash */
+   virtual void stackMoved (const QString &from, const QString &to);
 
    /** some of the stacks in the repository, by their paths, chosen to show
        what is in each folder */
@@ -241,8 +249,8 @@ public:
    void findFacts (const QJsonObject &request, QObject *context, Done done);
 
    /** say what is in a folder: the folders below it, however far down, and
-       the stacks in it. For the top of the repository this starts with what
-       the user has written about the filing
+       the stacks in it, which can then be read. For the top of the repository
+       this starts with what the user has written about the filing
 
       \param request  may have 'folder' */
    Result list (const QJsonObject &request);

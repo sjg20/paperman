@@ -45,6 +45,13 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
     search or for the text of pages of a stack which a search has found, so
     nothing written on a page can make it do more than that.
 
+    If the user asks for papers to be named or filed, the model can suggest
+    this too, if whoever uses this can do it (see setSuggest()). It is no more
+    than a list which goes with the answer: whoever shows it asks the user,
+    does what they agree to, and says so with changesDone(). Each change is
+    checked first. If there is something wrong with one then the model is
+    told, once, so that it can put it right.
+
     With its answer the model also says what each paper it read is: who it
     is from, its date and so on. These facts are kept with those stacks which
     have none, so that a later question can find them by it.
@@ -66,11 +73,21 @@ public:
       QString quote;    //!< words on the page which show it, if any do
       };
 
+   /** a new name, a new folder, or both, which is suggested for a stack.
+       The paths are below the top of the repository */
+   struct Change
+      {
+      QString stack;    //!< the stack
+      QString to;       //!< the path it is to have
+      QString problem;  //!< why it cannot have that, empty if it can
+      };
+
    struct Answer
       {
       QString text;
       QList<Source> sources;
       QStringList show;    //!< the stacks to show, if some were asked for
+      QList<Change> changes;  //!< what is suggested, if that was asked for
       QStringList read;    //!< each stack whose pages were sent
       int number = 0;      //!< which answer this is, counting from 1
       };
@@ -94,6 +111,9 @@ public:
    //! the most searches, and stacks read, for each time it is asked
    static constexpr int max_searches = 8;
    static constexpr int max_stacks = 8;
+
+   //! the most stacks which it can suggest changes to
+   static constexpr int max_changes = 100;
 
    //! the most text sent of what was found, after which it has to answer
    static constexpr int max_found_chars = 150000;
@@ -134,6 +154,9 @@ public:
    static bool keepFactsSetting ();
    static void setKeepFactsSetting (bool keep);
 
+   //! whether it can suggest changes to stacks, which it cannot at first
+   void setSuggest (bool suggest) { _suggest = suggest; }
+
    /** say what the user is looking at, which goes with each question asked
        from now on. What is in a folder left out is not mentioned */
    void setView (const View &view) { _view = view; }
@@ -151,6 +174,18 @@ public:
    void draftGuide (QObject *context,
                     std::function<void (const QString &guide,
                                         const QString &error)> done);
+
+   /** say what the user decided about the changes suggested in an answer, so
+       that the next question can follow on from it
+
+      \param number  the number of the answer
+      \param done    what was done, with the path each stack got; empty if
+                     the user did not want them */
+   void changesDone (int number, const QList<Change> &done);
+
+   /** a stack has moved, or has another name, whoever did it. The paths are
+       below the top of the repository */
+   void stackMoved (const QString &from, const QString &to);
 
    //! give up on the question being answered, if any
    void stop ();
@@ -220,21 +255,49 @@ private:
    void keepFacts (const QJsonArray &given, int number,
                    const QHash<QString, QHash<int, QString> > &sent);
 
+   /** check the changes which the model suggests
+
+      \param given  what it gave
+      \param wrong  returns what is wrong with them, for the model, with a
+                    line for each
+      \returns the changes, without any which would do nothing, or are to a
+               stack which it has not been told of */
+   QList<Change> checkChanges (const QJsonArray &given, QString &wrong);
+
    //! what was asked for in @p slot is done, and @p text says what it found
    void done (int slot, const QString &text);
 
-   void finish (const QJsonObject &reply);
+   void finish (const QJsonObject &reply, const QList<Change> &changes);
    void fail (const QString &error);
 
    std::unique_ptr<AssistantBackend> _backend;
    std::unique_ptr<AskSource> _source;
    AskTools _tools;
-   QList<QPair<QString, QString> > _history;   //!< questions and answers
+
+   //! a question which has been answered
+   struct Asked
+      {
+      QString question;
+      QString answer;       //!< what was said and shown
+      int number;           //!< the number of the answer
+      bool pending;         //!< it suggests changes which are not settled
+      bool settled;         //!< it did, and the user has decided
+      QList<Change> done;   //!< those which were made, with where each stack
+                            //!< is now, as they may be undone
+      };
+
+   //! say what came of the changes suggested in an answer, for the model
+   static QString outcomeText (const Asked &before);
+
+   QList<Asked> _history;
 
    QString _question;
    View _view;                   //!< what the user is looking at
-   QStringList _shown;           //!< the stacks last shown to them
+   QStringList _shown;           //!< the stacks last shown to them, or
+                                 //!< last changed
+   bool _corrected = false;      //!< told what is wrong with its changes
    bool _keep_facts = true;
+   bool _suggest = false;
    int _answers = 0;             //!< how many answers there have been
    int _turn = 0;                //!< how many times the model has been asked
    QString _found;               //!< what has been found so far

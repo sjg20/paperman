@@ -96,6 +96,8 @@ public:
    //! the files, leaving out those in hidden folders, such as the trash
    QStringList stacks () override;
    QString realStack (const QString &path) override;
+   bool isFolder (const QString &path) override;
+   void stackMoved (const QString &from, const QString &to) override;
    void findNames (const Search &search, QObject *context,
                    Found found) override;
    void findText (const Search &search, QObject *context,
@@ -112,6 +114,10 @@ public:
    QStringList examples () override;
 
 private:
+   /** whether a stack which the index has is still there: the index takes a
+       moment to hear of one which has moved */
+   bool isThere (const QString &stack) const;
+
    //! where the user's notes about the filing are kept
    QString guidePath () const;
 

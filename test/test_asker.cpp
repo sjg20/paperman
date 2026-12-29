@@ -127,6 +127,14 @@ public:
 
    QString warning() override { return _warning; }
 
+   QStringList stacks() override { return _pages.keys(); }
+
+   void stackMoved(const QString &from, const QString &to) override
+   {
+      *_log << "moved " + from + "|" + to;
+      _pages[to] = _pages.take(from);
+   }
+
    QString _warning;
    QStringList *_log = nullptr;
    bool _keep = true;
@@ -480,6 +488,150 @@ void TestAsker::testShow()
 }
 
 
+//! an answer which suggests changes, each a stack, a name and a folder
+static QJsonObject suggest(const QString &answer,
+                           const QList<QStringList> &changes)
+{
+   QJsonObject obj = say(answer);
+   QJsonArray list;
+
+   for (const QStringList &change : changes)
+      list << QJsonObject {{"stack", change[0]}, {"name", change[1]},
+                           {"folder", change[2]}};
+   obj["changes"] = list;
+   return obj;
+}
+
+
+//! changes as text, each with why it cannot be made, if so
+static QStringList listed(const QList<Asker::Change> &changes)
+{
+   QStringList list;
+
+   for (const Asker::Change &change : changes)
+      list << change.stack + ">" + change.to
+                 + (change.problem.isEmpty() ? "" : "!");
+   return list;
+}
+
+
+void TestAsker::testChanges()
+{
+   const QString boiler = "home/boiler service.max";
+   const QString scan = "home/scan1.max", photo = "home/photo_p1.jpg";
+   const QStringList all {boiler, scan, photo};
+   const QList<QJsonObject> replies {suggest("By what each is", {
+               {boiler, "Service: 2024.max", ""}, {scan, "", "home/old/"},
+               {photo, "Boiler", "/"}, {scan, "Twice", ""}})};
+   Setup s(replies);
+
+   s.source->_pages[scan] = QStringList("A letter");
+   s.source->_pages[photo] = QStringList("");
+   s.asker->setView(Asker::View {"home", false, all, -1});
+
+   // not unless there is something to do it
+   s.asker->ask("Tidy these up");
+   QVERIFY(s.answer.changes.isEmpty());
+   s.asker->setSuggest(true);
+   s.backend->_replies << replies;
+   s.prompts.clear();
+   s.answers = 0;
+
+   // a name is made fit for a file, and keeps its extension
+   s.asker->ask("Tidy these up");
+   QCOMPARE(s.prompts.size(), 1);
+   QCOMPARE(s.answers, 1);
+   QCOMPARE(listed(s.answer.changes),
+            QStringList({boiler + ">home/Service 2024.max",
+                         scan + ">home/old/scan1.max",
+                         photo + ">Boiler.jpg"}));
+
+   // it knows what it suggested, though not what they think of it
+   s.backend->_replies << say("Yes");
+   s.asker->ask("Are you sure?");
+   QVERIFY(s.prompts.last().contains(
+      "Your answer: By what each is\nYou suggested these changes:\n- "
+      + boiler + " -> home/Service 2024.max\n- "));
+   QVERIFY(s.prompts.last().contains("have not said yet"));
+
+   // then what was done, and it can go on to what they are called now
+   const QString now = "home/Service 2024.max";
+
+   s.asker->changesDone(2, {{boiler, now, ""}});
+   s.asker->stackMoved(boiler, now);
+   QCOMPARE(s.log.last(), "moved " + boiler + "|" + now);
+   s.asker->setView(Asker::View {"home", false, {}, -1});
+   s.backend->_replies << suggest("Moved on", {{now, "", "medical"}});
+   s.asker->ask("Put it in medical");
+   QVERIFY(!s.prompts.last().contains("have not said yet"));
+   QVERIFY(s.prompts.last().contains("They agreed, and these stacks are "
+                "now:\n- " + boiler + " -> " + now + "\n\n"));
+   QCOMPARE(listed(s.answer.changes),
+            QStringList(now + ">medical/Service 2024.max"));
+   s.asker->changesDone(s.answer.number, {});
+   s.backend->_replies << say("Fine");
+   s.asker->ask("No, leave it");
+   QVERIFY(s.prompts.last().contains("They did not want these changes"));
+
+   // it knows if they have been undone since
+   s.asker->stackMoved(now, boiler);
+   s.backend->_replies << say("Yes");
+   s.asker->ask("Is it as it was?");
+   QVERIFY(!s.prompts.last().contains(" -> " + now + "\n\n"));
+   QVERIFY(s.prompts.last().contains("have undone them since, so each is "
+                                     "where it was:\n- " + boiler + "\n\n"));
+   s.asker->stackMoved(boiler, now);
+
+   /* it is told once what is wrong with its changes, and the user sees only
+      what it then says */
+   const int asked = s.prompts.size(), answers = s.answers;
+   const QList<QStringList> wrong {
+      {scan, "", "nowhere"}, {photo, "", ""}, {now, "scan1", ""},
+      {"home/no such.max", "a", ""}, {"medical/blood test.max", "", "home"}};
+
+   s.asker->setView(Asker::View {"home", false, {scan, photo, now}, -1});
+   s.backend->_replies << suggest("One", wrong) << suggest("Two", wrong);
+   s.asker->ask("Tidy these up");
+   QCOMPARE(s.prompts.size(), asked + 2);
+   QCOMPARE(s.answers, answers + 1);
+   QCOMPARE(s.answer.text, QString("Two"));
+
+   const QString told = s.prompts.last();
+
+   QVERIFY(told.contains("- " + scan + ": there is no folder nowhere\n"));
+   QVERIFY(told.contains("- " + now + ": there is a stack called " + scan
+                         + " already\n"));
+   QVERIFY(told.contains("- home/no such.max: no search has found"));
+   QVERIFY(told.contains("- medical/blood test.max: no search has found"));
+   QCOMPARE(listed(s.answer.changes), QStringList({scan + ">nowhere/scan1.max!",
+                                                   now + ">" + scan + "!"}));
+
+   // two cannot have one name, nor can one go to a folder which is left out
+   s.asker->setExcluded({"medical"});
+   s.backend->_replies << suggest("One", {{scan, "same", ""},
+                                          {now, "same", ""},
+                                          {scan, "other", ""}})
+                       << suggest("Two", {{scan, "", "medical"}});
+   s.asker->ask("Tidy these up");
+   QVERIFY(s.prompts.last().contains("called home/same.max already"));
+   QCOMPARE(listed(s.answer.changes),
+            QStringList(scan + ">medical/scan1.max!"));
+
+   // it can look in a folder, and change what is there
+   s.asker->setView(Asker::View {"home", false, {}, -1});
+   s.asker->setExcluded({"medical", "home/old"});
+   s.backend->_replies << QJsonObject {{"list", QJsonArray {"home", "medical"}}}
+                       << suggest("", {{scan, "Letter", ""}});
+   s.asker->ask("Name what is in home");
+   QVERIFY(s.prompts.last().contains("=== list: home ===\nStacks:\n- "));
+   QVERIFY(s.prompts.last().contains("=== list: medical ===\n(there is no"));
+   QVERIFY(!s.prompts.last().contains("blood"));
+   QCOMPARE(listed(s.answer.changes),
+            QStringList(scan + ">home/Letter.max"));
+   QVERIFY(!s.answer.text.isEmpty());
+}
+
+
 void TestAsker::testFollowOn()
 {
    Setup s({say("In May 2024"), find("boiler", ""), say("In 2022")});
@@ -681,6 +833,21 @@ void TestAsker::testLocalSource()
    QVERIFY(!max.load());
    QVERIFY(!max.getPageOcr(0, ocr));
    QVERIFY(ocr.isEmpty());
+
+   // a folder need not have anything in it, but must be in the repository
+   QVERIFY(QDir().mkpath(root + "/empty"));
+   for (const char *folder : {"", "home", "home/old", "empty"})
+      QVERIFY2(source.isFolder(folder), folder);
+   for (const char *folder : {"..", ".x", "home/..", "/etc", "nowhere",
+                              "home/Boiler Service.max"})
+      QVERIFY2(!source.isFolder(folder), folder);
+
+   // a stack which moves is soon found by its text where it now is
+   QVERIFY(QFile::rename(root + "/" + files[1], root + "/empty/bill.max"));
+   QCOMPARE(text("invoice"), 0);
+   source.stackMoved(files[1], "empty/bill.max");
+   QTRY_VERIFY(text("invoice") == 1
+               && results.hits[0].stack == "empty/bill.max");
 }
 
 

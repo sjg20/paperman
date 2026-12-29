@@ -34,6 +34,17 @@ QString AskSource::setGuide (const QString &)
    }
 
 
+bool AskSource::isFolder (const QString &path)
+   {
+   return path.isEmpty () || folders ().contains (path);
+   }
+
+
+void AskSource::stackMoved (const QString &, const QString &)
+   {
+   }
+
+
 void AskSource::findFacts (const FactsQuery &, int, QObject *, Found found)
    {
    found (Results ());
@@ -387,9 +398,13 @@ AskTools::Result AskTools::list (const QJsonObject &request)
 
    add ("Folders", folders);
    add ("Stacks", stacks);
+   for (const QString &path : stacks.mid (0, max_listed))
+      addKnown (path);
    if (folders.isEmpty () && stacks.isEmpty ())
       text += "(nothing found)\n";
    result.text = text;
+   result.step = folder.isEmpty () ? QObject::tr ("Looked at the folders")
+                                   : QObject::tr ("Looked in %1").arg (folder);
    return result;
    }
 
