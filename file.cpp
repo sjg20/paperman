@@ -875,7 +875,8 @@ err_info *File::moveFiles (const QStringList &names, const QString &fromDir,
          QString stem, ext;
          int pagenum;
 
-         if (decodePageNumber (name, stem, pagenum, ext))
+         if (typeFromName (name) == Type_jpeg
+             && decodePageNumber (name, stem, pagenum, ext))
             to = QString ("%1" UTIL_PAGE_PREFIX "%2.%3").arg (base)
                   .arg (pagenum + 1).arg (ext);
          else
