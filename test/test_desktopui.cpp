@@ -1744,6 +1744,9 @@ void TestDesktopUi::testUndoDeleteAfterSearch()
    QVERIFY(QFile::copy(testSrc + "/testfile.max",
                        path + "/main/one/findme.max"));
 
+   // only a JPEG stack has page numbers in its files' names
+   QVERIFY(QFile::copy(testSrc + "/testfile.max", path + "/scan_p2.max"));
+
    Desktopwidget *desktop = me.getDesktop();
    QVERIFY(!desktop->addDir(path));
    model = desktop->getModel();
@@ -1771,6 +1774,12 @@ void TestDesktopUi::testUndoDeleteAfterSearch()
    model->getUndoStack()->undo();
    QCOMPARE(model->rowCount(root), count);
    QVERIFY(QFile::exists(path + "/testfile.max"));
+
+   list = {model->index("scan_p2.max", root)};
+   model->trashStacks(list, root);
+   QVERIFY(!QFile::exists(path + "/scan_p2.max"));
+   model->getUndoStack()->undo();
+   QVERIFY(QFile::exists(path + "/scan_p2.max"));
 
    // in the results, which have no folder of their own
    const QString found = path + "/main/one/findme.max";
