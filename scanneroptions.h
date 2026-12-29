@@ -27,6 +27,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include <QDialog>
 #include <QList>
 #include <QMap>
+#include <QSet>
 #include <QString>
 
 class QCheckBox;
@@ -165,6 +166,15 @@ private:
 
    //! the scanner has a new setting: show what it did with it
    void applied();
+
+   //! a change is about to be made here, to an option or, if -1, to any
+   void asking(int opt);
+
+   //! the scanner has been given the changes made here
+   void asked();
+
+   //! say that the scanner did not take a change, and why
+   void showRefused(int opt, int status);
    void showHelp(const Row &row);
    void openGroup(Group *group, bool open);
    QString formatWord(int opt, int value) const;
@@ -182,6 +192,12 @@ private:
    QLineEdit *_find;
    QLabel *_help;
    QLabel *_status;
+
+   //! the options which the scanner is to change for this, -1 for any
+   QSet<int> _asked;
+
+   //! the scanner refused one of those, which _status says
+   bool _refused = false;
    QPushButton *_revert;
    QPushButton *_defaults;
    QString _filter;

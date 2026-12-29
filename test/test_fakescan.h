@@ -68,6 +68,9 @@ public:
        fakescan_miss_buttons() */
    static void missButtons (int count);
 
+   //! have it refuse to change any setting, see fakescan_refuse()
+   static void refuse (bool refuse);
+
    /** \returns what the front end asked of the scanner, a call a line */
    static QStringList log (void);
 

@@ -57,6 +57,7 @@ struct Backdoor
    void (*setSideTime) (int);
    int (*press) (const char *);
    void (*missButtons) (int);
+   void (*refuse) (int);
    const char *(*log) (void);
    int (*count) (const char *);
    int (*stall) (const char *, int, int);
@@ -125,6 +126,7 @@ bool Fakescan::setup (void)
    backdoor.press = (int (*) (const char *))dlsym (handle, "fakescan_press");
    backdoor.missButtons = (void (*) (int))
       dlsym (handle, "fakescan_miss_buttons");
+   backdoor.refuse = (void (*) (int))dlsym (handle, "fakescan_refuse");
    backdoor.log = (const char *(*) (void))dlsym (handle, "fakescan_log");
    backdoor.count = (int (*) (const char *))dlsym (handle, "fakescan_count");
    backdoor.stall = (int (*) (const char *, int, int))
@@ -134,6 +136,7 @@ bool Fakescan::setup (void)
    ready = backdoor.reset && backdoor.loadSheet && backdoor.sheetsLeft
          && backdoor.setBacking && backdoor.addFault && backdoor.clear
          && backdoor.setSideTime && backdoor.press && backdoor.missButtons
+         && backdoor.refuse
          && backdoor.log
          && backdoor.count && backdoor.stall && backdoor.listing
          && backdoor.power;
@@ -227,6 +230,12 @@ void Fakescan::press (const char *name)
 {
    QCOMPARE (backdoor.press (name), 0);
 }
+
+
+void Fakescan::refuse (bool refuse)
+   {
+   backdoor.refuse (refuse);
+   }
 
 
 void Fakescan::missButtons (int count)

@@ -184,6 +184,7 @@ struct Machine
    bool wedged = false;               //!< not answering at all
    int busy_ms = -1;                  //!< busy, taking this long to say so
    QSet<QString> pressed;             //!< buttons not yet seen
+   bool refuse = false;               //!< no setting can be changed
    int button_misses = 0;             //!< button reads still to fail
    QHash<QString, Stall> stalls;      //!< calls which hang, by name
    int stall_gen = 0;                 //!< goes up as stalls are cleared
@@ -1564,6 +1565,15 @@ static SANE_Status set_option (Scanner *s, SANE_Int option, void *val,
    }
 
 
+//! whether fakescan_refuse() has been asked for
+static bool refusing (void)
+   {
+   QMutexLocker locker (&machine.lock);
+
+   return machine.refuse;
+   }
+
+
 EXPORT SANE_Status sane_fakefujitsu_control_option (SANE_Handle handle,
       SANE_Int option, SANE_Action action, void *val, SANE_Int *info)
    {
@@ -1603,7 +1613,7 @@ EXPORT SANE_Status sane_fakefujitsu_control_option (SANE_Handle handle,
             }
 
          // nothing can be changed part-way through a batch
-         if (s->state != Scanner::IDLE)
+         if (s->state != Scanner::IDLE || refusing ())
             return SANE_STATUS_DEVICE_BUSY;
          if (!SANE_OPTION_IS_SETTABLE (opt->cap)
              || !SANE_OPTION_IS_ACTIVE (opt->cap))
@@ -2003,6 +2013,7 @@ EXPORT void fakescan_reset (void)
    machine.off = machine.off_by_file = false;
    machine.pressed.clear ();
    machine.button_misses = 0;
+   machine.refuse = false;
    machine.log.clear ();
    machine.counts.clear ();
    }
@@ -2120,6 +2131,14 @@ EXPORT void fakescan_miss_buttons (int count)
    QMutexLocker locker (&machine.lock);
 
    machine.button_misses = qMax (count, 0);
+   }
+
+
+EXPORT void fakescan_refuse (int refuse)
+   {
+   QMutexLocker locker (&machine.lock);
+
+   machine.refuse = refuse;
    }
 
 

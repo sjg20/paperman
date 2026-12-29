@@ -161,6 +161,9 @@ private slots:
 
    //! A change in the option window during a scan waits for its end
    void testOptionsWhileScanning();
+
+   //! The option window says so if the scanner refuses a change
+   void testOptionsRefused();
 };
 
 #endif // TEST_QSCANNER_H

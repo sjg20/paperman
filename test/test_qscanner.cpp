@@ -2971,3 +2971,59 @@ void TestQscanner::testOptionsWhileScanning()
    QCOMPARE (scanner.xResolutionDpi (), 200);
    QCOMPARE (res->value (), 200);
 }
+
+
+void TestQscanner::testOptionsRefused()
+{
+   QScanner scanner;
+
+   if (!Fakescan::available ())
+      QSKIP ("needs the fake scanner, to refuse a change");
+   if (!openForOptions (scanner))
+      QSKIP (NO_SCANNER);
+
+   ScannerOptions dlg (&scanner, 0);
+   dlg.show ();
+
+   QSpinBox *res = qobject_cast<QSpinBox *> (
+      dlg.editorFor (SANE_NAME_SCAN_RESOLUTION));
+   QVERIFY (res);
+
+   auto said = [&dlg] {
+      for (const QLabel *label : dlg.findChildren<QLabel *> ())
+         if (!label->isHidden () && label->text ().contains ("did not take"))
+            return label->text ();
+      return QString ();
+   };
+   QSignalSpy refused (&scanner, &QScanner::signalOptionRefused);
+   const int was = scanner.xResolutionDpi ();
+
+   // it goes back to what the scanner has, and says why
+   Fakescan::refuse (true);
+   res->setValue (200);
+   QCOMPARE (refused.count (), 1);
+   QCOMPARE (scanner.xResolutionDpi (), was);
+   QCOMPARE (res->value (), was);
+   QVERIFY2 (said ().contains ("busy"), qPrintable (said ()));
+
+   // which is no longer said once one is taken
+   Fakescan::refuse (false);
+   res->setValue (200);
+   QCOMPARE (scanner.xResolutionDpi (), 200);
+   QCOMPARE (said (), QString ());
+   QCOMPARE (refused.count (), 1);
+
+   // nor if it is something else which changes a setting
+   Fakescan::refuse (true);
+   scanner.setWord (scanner.findOption (SANE_NAME_SCAN_RESOLUTION), 150);
+   QCOMPARE (refused.count (), 2);
+   QCOMPARE (said (), QString ());
+
+   // nor when the window is opened again
+   res->setValue (300);
+   QVERIFY (!said ().isEmpty ());
+   dlg.hide ();
+   dlg.show ();
+   QCOMPARE (said (), QString ());
+   Fakescan::refuse (false);
+}

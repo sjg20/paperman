@@ -816,8 +816,13 @@ SANE_Status QScanner::setOption (int num, void *v, bool automatic)
    else
       status = do_sane_control_option (mDeviceHandle, num,
                                        SANE_ACTION_SET_VALUE, v, &info);
+   if (status != SANE_STATUS_GOOD)
+      qInfo () << "scanner: cannot set" << getOptionName (num) << ":"
+               << sane_strstatus (status);
    if (mEmitSignals)
       {
+      if (status != SANE_STATUS_GOOD)
+         emit signalOptionRefused (num, status);
       if (info & SANE_INFO_INEXACT)
          emit signalInfoInexact (num);
       if (info & SANE_INFO_RELOAD_PARAMS)
