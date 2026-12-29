@@ -111,6 +111,10 @@ folder** goes back. The link under the answer brings them up again, and the
 next question can be about them, such as *which of these was the most
 expensive?*
 
+Ask for papers to be named or filed too, such as *name these by who they
+are from and the month*, or *file the scans in the inbox*. See
+:ref:`file-by-asking`.
+
 The pane takes its room from the page view, so the stacks stay as they
 are. Drag its edge to make it wider, or its title to put it on the other
 side or in a window of its own. **Escape** goes back to the stacks. It is
@@ -129,9 +133,43 @@ An answer takes several steps, which the pane shows as they are done:
 - This goes on until the model can answer, or has been asked six times.
   **Stop** gives up.
 
-The model can only ask for a search, or for the pages of a stack which one
-has found or which you have selected. It cannot change what is on a page,
-or a stack's name or place, or see anything else on the computer.
+The model can only ask for a search, for what is in a folder, or for the
+pages of a stack which it has been told of. It cannot see anything else on
+the computer, nor change anything itself: names and folders are only
+suggested, and are for you to agree to.
+
+.. _file-by-asking:
+
+Naming and filing by asking
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Ask in the pane for papers to be renamed, moved, or both. They can be the
+stacks you have selected, those just found, or any others which you can
+describe, in any folder. The model reads them and suggests what to do,
+going by how the papers in each folder are named.
+
+.. image:: images/ask-changes.png
+   :alt: Three scans with a name and a folder suggested for each, and buttons to agree
+
+Nothing is changed until you say so:
+
+- Clear the tick beside anything you do not want, then press **Do it**.
+  **Cancel** leaves everything as it is.
+- Double-click a line to look at the stack first. Hold the mouse over it to
+  see the folders in full.
+- To have something else suggested, say what: *put the year first*, or *the
+  second one is Laura's*.
+- One which cannot be done says why, such as that there is no such folder.
+
+All of it is one step for **Edit > Undo**. If a folder has a stack with the
+same name, the one which moves there gets a number after its name. **View >
+Activity** lists each change as the assistant's, and can put it back later.
+
+It cannot delete papers, make folders, or split or join stacks. Papers on a
+server cannot be changed in this way yet.
+
+What is kept and sent
+~~~~~~~~~~~~~~~~~~~~~
 
 With the answer, the model says what each paper it read is: what kind of
 document, who it is from, its date, its main amount and so on. Paperman
