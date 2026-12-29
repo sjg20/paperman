@@ -107,6 +107,18 @@ typedef struct pagepos_info
 static constexpr QPoint pos_at_end = QPoint (-1, -1);
 
 
+/** a stack to be given another name, another folder, or both. Each is a
+    full path, so the folders need not be shown */
+struct StackMove
+   {
+   QString from;      //!< where the stack is
+   QString to;        //!< where it is to go, or once done, where it went:
+                      //!< the name is changed if there is one there already
+   QPoint pos = pos_at_end;   //!< its place on the desk of the folder it goes
+                              //!< to, or once done, the place it had
+   };
+
+
 /** implements an item model, which contains a number of thumbnails representing
 paper stacks */
 
@@ -117,6 +129,7 @@ class Desktopmodel : public QAbstractItemModel
    // allow the undo classes to access our state and in particular the opXXX functions
    friend class UCTrashStacks;
    friend class UCRestoreStack;
+   friend class UCFileStacks;
    friend class UCMove;
    friend class UCDuplicate;
    friend class UCAddFiles;
@@ -439,6 +452,13 @@ public:
       function handle that. It simply removes the files from the desk */
    void removeFilesFromDesk (QString dir, QStringList &fnamelist);
 
+   /** show a stack in its new folder, if that is loaded
+
+      \param path     the full path of the stack
+      \param pos      where to put it, or pos_at_end
+      \param pagenum  the page to show */
+   void showMoved (const QString &path, const QPoint &pos, int pagenum);
+
    /** find the desk for a folder, as deskFromDirname() does
 
       \param dir  the folder
@@ -698,6 +718,18 @@ public:
    void moveToDir (QModelIndexList &list, QModelIndex parent, QString &dir, 
          QStringList &trashlist, bool copy = false);
 
+   /** give stacks other names, folders, or both, as one step. Supports undo
+
+      This goes by the path of each stack, so that it can be in any folder
+      in a repository on this computer, whatever is being shown. Whatever
+      shows the stack goes on doing so, under its new name.
+
+      \param moves  what to do. Returns what was done, leaving out any which
+                    could not be
+      \param error  returns why something could not be done, if so
+      \returns the number of stacks changed */
+   int fileStacks (QList<StackMove> &moves, QString *error);
+
    /** change directory. Supports undo
 
       The root directory is used to set up a trash directory for the model.
@@ -949,6 +981,13 @@ protected:
       \returns      error, or NULL if none */
    err_info *opUntrashStacks (QStringList &trashlist, QModelIndex parent, QStringList &filenames,
          QList<pagepos_info> *pagepos, QString &src, bool copy);
+
+   /** give a stack another name, folder, or both
+
+      \param move  what to do. This returns the path which the stack gets, and
+                   the place it had on its desk
+      \returns     error, or NULL if none */
+   err_info *opFileStack (StackMove &move);
 
    /** move a list of stacks to the given positions
 

@@ -249,6 +249,13 @@ void File::updateFilename (const QString &fname)
    }
 
 
+void File::movedTo (const QString &dir, const QString &fname)
+   {
+   _dir = dir;
+   updateFilename (fname);
+   }
+
+
 QString File::typeName (e_type type)
    {
    return QString ("Other,Max,PDF,JPEG").section (',', type, type);

@@ -310,6 +310,9 @@ void TestActivityLog::testDescribe()
    act = entry(Activity::A_move, "bills/2026/power.max", "power.max");
    QCOMPARE(act.describe(),
             QString("Moved 'power' from the top folder to bills/2026"));
+   act.from = "inbox/scan1.max";
+   QCOMPARE(act.describe(),
+            QString("Moved 'scan1' from inbox to bills/2026 as 'power'"));
 
    act = entry(Activity::A_scan, "inbox/scan1.max");
    act.count = 1;

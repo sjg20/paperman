@@ -931,6 +931,12 @@ public:
 
    void updateFilename (const QString &fname);
 
+   /** note that the stack's file is now somewhere else
+
+      \param dir    the folder it is in, ending with a slash
+      \param fname  the name it has there */
+   void movedTo (const QString &dir, const QString &fname);
+
    Desk *desk (void);
    void setDesk (Desk *desk);
 

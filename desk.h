@@ -286,6 +286,10 @@ public:
 
    File *takeAt (int row);
 
+   /** put a stack in the desk at a given place in its list, where it is to
+       have the position it was given */
+   void insertAt (int row, File *file);
+
    /** similar to the above but also returns the file position */
    File *findFile (QString fileName, int &pos);
 

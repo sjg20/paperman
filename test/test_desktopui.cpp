@@ -41,6 +41,7 @@
 
 #include "desktopdelegate.h"
 #include "desktopdetails.h"
+#include "desklayout.h"
 #include "desktopmodel.h"
 #include "desktopundo.h"
 #include "desktopview.h"
@@ -1812,6 +1813,189 @@ void TestDesktopUi::testUndoDeleteAfterSearch()
    model->getUndoStack()->undo();
    QVERIFY(QFile::exists(found));
    QVERIFY(!QFile::exists(path + "/other/findme.max"));
+}
+
+
+/* Stacks can be given names and folders by their paths, in one step, with
+   what shows them kept up to date, whether their folders are loaded or not */
+void TestDesktopUi::testFileStacks()
+{
+   Desktopmodel *model;
+   Mainwindow me;
+   auto path = setupRepo();
+   const QString one = path + "/main/one/", other = path + "/other/";
+
+   QVERIFY(QFile::copy(testSrc + "/testfile.max", one + "findme.max"));
+   QVERIFY(QFile::copy(testSrc + "/testfile.max", one + "findtoo_p2.max"));
+   QVERIFY(QFile::copy(testSrc + "/greyscale_gradient.jpg",
+                       one + "photo_p1.jpg"));
+   QVERIFY(QFile::copy(testSrc + "/greyscale_gradient.jpg",
+                       one + "photo_p2.jpg"));
+   QVERIFY(QFile::copy(testSrc + "/testfile.max", other + "taken.max"));
+
+   // a folder which is not shown has just the record of its layout
+   DeskLayout layout(one);
+
+   layout.setPos("findme.max", QPoint(321, 123));
+   layout.setPos("findtoo_p2.max", QPoint(654, 456));
+   QVERIFY(layout.write());
+
+   Desktopwidget *desktop = me.getDesktop();
+   QVERIFY(!desktop->addDir(path));
+   model = desktop->getModel();
+   me.resize(1024, 768);
+   me.show();
+   QVERIFY(QTest::qWaitForWindowExposed(&me));
+   QTest::qWait(50);
+
+   // show some stacks from other folders
+   Desktopview *view = desktop->getView();
+   QModelIndex folder = view->rootIndexSource();
+   QPersistentModelIndex top(model->index("testfile.max", folder));
+   const int count = model->rowCount(folder);
+
+   QVERIFY(top.isValid());
+   const QPoint pos = top.data(Desktopmodel::Role_position).toPoint();
+
+   desktop->startSearch(path, "find");
+   desktop->specialView("Showing the results of folder search");
+
+   QModelIndex root = view->rootIndexSource();
+   QCOMPARE(model->rowCount(root), 2);
+   QPersistentModelIndex found(model->index("findme.max", root));
+
+   auto pathOf = [](const QModelIndex &ind) {
+      return QDir::cleanPath(ind.data(Desktopmodel::Role_pathname)
+                                .toString());
+   };
+   auto tidy = [](const QList<StackMove> &moves) {
+      QStringList list;
+
+      for (const StackMove &move : moves)
+         list << QFileInfo(move.to).fileName();
+      return list;
+   };
+   QUndoStack *undo = model->getUndoStack();
+   const int steps = undo->count();
+   QString error;
+
+   // nothing is done if nothing can be
+   QList<StackMove> moves {{path + "/testfile.max", path + "/none/a.max"},
+                           {path + "/gone.max", path + "/a.max"},
+                           {one + "findme.max", one + "findme.max"}};
+
+   QCOMPARE(model->fileStacks(moves, &error), 0);
+   QVERIFY(!error.isEmpty());
+   QVERIFY(moves.isEmpty());
+   QCOMPARE(undo->count(), steps);
+
+   // a new name, a new folder, both, and names which have to change
+   moves = {{path + "/testfile.max", path + "/renamed.max"},
+            {one + "findme.max", other + "findme.max"},
+            {one + "findtoo_p2.max", other + "taken.max"},
+            {one + "photo_p1.jpg", other + "beach.jpg"}};
+   QSignalSpy moved(model, &Desktopmodel::stackMoved);
+
+   QCOMPARE(model->fileStacks(moves, &error), 4);
+   QCOMPARE(error, QString());
+   QCOMPARE(undo->count(), steps + 1);
+   QCOMPARE(moved.count(), 4);
+
+   const QString uniq = tidy(moves)[2];
+
+   QVERIFY2(uniq != "taken.max" && uniq.startsWith("taken"),
+            qPrintable(uniq));
+   QCOMPARE(tidy(moves), QStringList({"renamed.max", "findme.max", uniq,
+                                      "beach_p1.jpg"}));
+
+   auto check = [&](bool done) {
+      const QStringList before {path + "/testfile.max", one + "findme.max",
+         one + "findtoo_p2.max", one + "photo_p1.jpg", one + "photo_p2.jpg"};
+      const QStringList after {path + "/renamed.max", other + "findme.max",
+         other + uniq, other + "beach_p1.jpg", other + "beach_p2.jpg"};
+
+      for (int i = 0; i < before.size(); i++) {
+         QVERIFY2(QFile::exists(before[i]) == !done, qPrintable(before[i]));
+         QVERIFY2(QFile::exists(after[i]) == done, qPrintable(after[i]));
+      }
+      QVERIFY(QFile::exists(other + "taken.max"));
+
+      // the folder and the results go on showing them, in the same places
+      QVERIFY(top.isValid() && found.isValid());
+      QCOMPARE(pathOf(top), done ? after[0] : before[0]);
+      QCOMPARE(top.data(Desktopmodel::Role_position).toPoint(), pos);
+      QCOMPARE(model->rowCount(folder), count);
+      QCOMPARE(pathOf(found), done ? after[1] : before[1]);
+      QCOMPARE(model->rowCount(root), 2);
+      QVERIFY(!model->getFile(found)->load());
+      QVERIFY(model->getFile(found)->pagecount() > 0);
+   };
+
+   check(true);
+   undo->undo();
+   check(false);
+   undo->redo();
+   check(true);
+
+   // the record says what was done, though the folders were not loaded
+   QList<Activity> acts;
+
+   QVERIFY(!ActivityLog(path).read(acts));
+   if (ActivityLog::enabled()) {
+      bool said = false;
+
+      for (const Activity &act : acts)
+         said |= act.action == Activity::A_move
+                 && act.from == "main/one/findme.max"
+                 && act.path == "other/findme.max";
+      QVERIFY(said);
+   }
+
+   // put them back once their folder is loaded, where they were
+   undo->undo();
+   check(false);
+   desktop->exitSearch();
+   QVERIFY(desktop->showStack(one + "findme.max", 0));
+
+   QModelIndex shown = view->rootIndexSource();
+   auto placeOf = [&](const QString &name) {
+      return model->index(name, shown).data(Desktopmodel::Role_position)
+                .toPoint();
+   };
+
+   QCOMPARE(placeOf("findme.max"), QPoint(321, 123));
+   QCOMPARE(placeOf("findtoo_p2.max"), QPoint(654, 456));
+
+   // from a folder which is loaded, to one which is and one which is not
+   const int here = model->rowCount(shown);
+
+   moves = {{one + "findme.max", path + "/up.max"},
+            {one + "findtoo_p2.max", other + "across.max"}};
+   QCOMPARE(model->fileStacks(moves, &error), 2);
+   QCOMPARE(model->rowCount(shown), here - 2);
+   QVERIFY(model->index("up.max", model->deskFromDirname(path)).isValid());
+   undo->undo();
+   QCOMPARE(model->rowCount(shown), here);
+   QVERIFY(!model->index("up.max", model->deskFromDirname(path)).isValid());
+   QCOMPARE(placeOf("findme.max"), QPoint(321, 123));
+   QCOMPARE(placeOf("findtoo_p2.max"), QPoint(654, 456));
+
+   // a JPEG stack which is shown knows the names of its files
+   QPersistentModelIndex photo(model->index("photo_p1.jpg", shown));
+
+   QVERIFY(photo.isValid());
+   moves = {{one + "photo_p1.jpg", one + "beach.jpg"}};
+   QCOMPARE(model->fileStacks(moves, &error), 1);
+   QCOMPARE(model->rowCount(shown), here);
+
+   QModelIndex beach = model->index("beach_p1.jpg", shown);
+
+   QVERIFY(beach.isValid());
+   QCOMPARE(model->getFile(beach)->files(),
+            QStringList({"beach_p1.jpg", "beach_p2.jpg"}));
+   undo->undo();
+   QVERIFY(model->index("photo_p1.jpg", shown).isValid());
+   QVERIFY(QFile::exists(one + "photo_p2.jpg"));
 }
 
 

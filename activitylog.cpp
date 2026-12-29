@@ -225,6 +225,10 @@ QString Activity::describe () const
       case A_rename :
          return tr ("Renamed '%1' to '%2'").arg (leaf (from)).arg (name);
       case A_move :
+         // the assistant can give a stack another name as it is moved
+         if (leaf (from) != name)
+            return tr ("Moved '%1' from %2 to %3 as '%4'").arg (leaf (from))
+               .arg (folder (from)).arg (folder (path)).arg (name);
          return tr ("Moved '%1' from %2 to %3").arg (name)
             .arg (folder (from)).arg (folder (path));
       case A_trash :

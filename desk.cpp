@@ -905,6 +905,13 @@ File *Desk::takeAt (int row)
    }
 
 
+void Desk::insertAt (int row, File *file)
+   {
+   dirty ();
+   _files.insert (row, file);
+   }
+
+
 File *Desk::findFile (QString fileName)
    {
    QString base, ext;

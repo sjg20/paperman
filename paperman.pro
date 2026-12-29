@@ -141,6 +141,7 @@ HEADERS += desktopwidget.h \
    foldersel.h \
    mainwidget.h \
    desk.h \
+   desklayout.h \
    measure.h \
    pagewidget.h \
    qscanner.h \
@@ -240,6 +241,7 @@ SOURCES += desktopwidget.cpp \
    folderlist.cpp \
    mainwidget.cpp \
    desk.cpp \
+   desklayout.cpp \
    maxview.cpp \
    measure.cpp \
    pagewidget.cpp \
@@ -437,7 +439,6 @@ test {
       viewerdoc.cpp \
       viewerpages.cpp \
       viewerwindow.cpp \
-      desklayout.cpp \
       searchserver.cpp \
       demoserver.cpp \
       frontserver.cpp \
@@ -494,7 +495,6 @@ test {
       viewerwindow.h \
       test/fakescan/fakescan.h \
       test/scansettings.h \
-      desklayout.h \
       searchserver.h \
       demoserver.h \
       frontserver.h \
