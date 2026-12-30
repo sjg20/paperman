@@ -112,7 +112,8 @@ next question can be about them, such as *which of these was the most
 expensive?*
 
 Ask for papers to be named or filed too, such as *name these by who they
-are from and the month*, or *file the scans in the inbox*. See
+are from and the month*, or *file the scans in the inbox*. It can split a
+pile of papers, put pages together and throw things away as well. See
 :ref:`file-by-asking`.
 
 The pane takes its room from the page view, so the stacks stay as they
@@ -135,8 +136,8 @@ An answer takes several steps, which the pane shows as they are done:
 
 The model can only ask for a search, for what is in a folder, or for the
 pages of a stack which it has been told of. It cannot see anything else on
-the computer, nor change anything itself: names and folders are only
-suggested, and are for you to agree to.
+the computer, nor change anything itself: whatever it would do is only
+suggested, and is for you to agree to.
 
 .. _file-by-asking:
 
@@ -147,6 +148,18 @@ Ask in the pane for papers to be renamed, moved, or both. They can be the
 stacks you have selected, those just found, or any others which you can
 describe, in any folder. The model reads them and suggests what to do,
 going by how the papers in each folder are named.
+
+You can also ask it to:
+
+- make a folder, such as *make a folder for the 2027 tax papers*. It also
+  suggests one if you ask for papers to be filed and there is nowhere for
+  them to go.
+- split a stack, such as *this is a pile of letters: split it up and file
+  each one*. It reads the pages to see where each document starts.
+- put stacks together, such as *these are three parts of the same report*.
+  Their pages go in the order listed.
+- throw papers away, such as *delete the blank ones*. They go to the trash,
+  from where they can be put back. It cannot delete anything for good.
 
 .. image:: images/ask-changes.png
    :alt: Three scans with a name and a folder suggested for each, and buttons to agree
@@ -160,13 +173,18 @@ Nothing is changed until you say so:
 - To have something else suggested, say what: *put the year first*, or *the
   second one is Laura's*.
 - One which cannot be done says why, such as that there is no such folder.
+- A stack which is to be split lists the pages which go into each new one.
+- A new folder has a tick of its own. Clear it, and nothing is put there.
 
 All of it is one step for **Edit > Undo**. If a folder has a stack with the
-same name, the one which moves there gets a number after its name. **View >
-Activity** lists each change as the assistant's, and can put it back later.
+same name, the one which moves there gets a number after its name. A folder
+which was made goes again too, unless something else is in it by then. **View
+> Activity** lists each change as the assistant's, and can put back a stack
+which was moved, renamed or deleted later on.
 
-It cannot delete papers, make folders, or split or join stacks. Papers on a
-server cannot be changed in this way yet.
+A PDF or a Paperman stack takes pages from any type of file, but a JPEG stack
+takes only those of another. Papers on a server cannot be changed in this way
+yet.
 
 What is kept and sent
 ~~~~~~~~~~~~~~~~~~~~~

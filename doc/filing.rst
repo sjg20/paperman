@@ -332,6 +332,9 @@ What is sent is the start of the text of every page of the stack, and the
 names of up to twenty other stacks in its folder. Nothing is sent unless
 you choose **Split into documents...**.
 
+To divide a pile and file each document as one step, ask in the pane
+instead: see :ref:`file-by-asking`.
+
 Suggesting a folder
 ~~~~~~~~~~~~~~~~~~~
 
