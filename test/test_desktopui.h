@@ -144,6 +144,10 @@ private slots:
    //! stacks in several folders can be named and moved as one step, whatever
    //! is being shown
    void testFileStacks();
+
+   //! pages taken out of a stack get the name asked for, if it is free
+   void testUnstackNames();
+
    void testSearchKey();
 
    //! Test searching for text on the stacks' pages

@@ -1999,6 +1999,100 @@ void TestDesktopUi::testFileStacks()
 }
 
 
+void TestDesktopUi::testUnstackNames()
+{
+   Desktopmodel *model;
+   Mainwindow me;
+   auto path = setupRepo();
+   const QString one = path + "/main/one/";
+
+   for (const char *name : {"bill", "bill jan", "find", "find later"})
+      QVERIFY(QFile::copy(testSrc + "/testfile.max", one + name + ".max"));
+   for (const char *name : {"photo_p1", "photo_p2", "photograph_p1"})
+      QVERIFY(QFile::copy(testSrc + "/greyscale_gradient.jpg",
+                          one + name + ".jpg"));
+
+   Desktopwidget *desktop = me.getDesktop();
+   QVERIFY(!desktop->addDir(path));
+   model = desktop->getModel();
+   me.resize(1024, 768);
+   me.show();
+   QVERIFY(QTest::qWaitForWindowExposed(&me));
+   QTest::qWait(50);
+   QVERIFY(desktop->showStack(one + "bill.max", 0));
+
+   Desktopview *view = desktop->getView();
+   QModelIndex folder = view->rootIndexSource();
+   QUndoStack *undo = model->getUndoStack();
+   // only the stacks, since on Windows the .paperdesk file is not hidden
+   auto files = [&] {
+      return QDir(one).entryList({"*.max", "*.jpg"}, QDir::Files);
+   };
+   auto bytesOf = [](const QString &pathname) {
+      QFile file(pathname);
+
+      return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+   };
+   const QStringList before = files();
+
+   // a stack comes back with its own name, though others start with it
+   QModelIndexList list {model->index("bill.max", folder)};
+
+   QVERIFY(list[0].isValid());
+   model->stackItems(model->index("bill jan.max", folder), list, nullptr, 0);
+   QVERIFY(!files().contains("bill.max"));
+   undo->undo();
+   QCOMPARE(files(), before);
+
+   list = {model->index("photo_p1.jpg", folder)};
+   QVERIFY(list[0].isValid());
+   model->stackItems(model->index("photograph_p1.jpg", folder), list, nullptr,
+                     0);
+   QVERIFY(!files().contains("photo_p1.jpg"));
+   undo->undo();
+   QCOMPARE(files(), before);
+
+   // one which is taken is still not used
+   QModelIndex ind = model->index("bill.max", folder);
+   const QByteArray jan = bytesOf(one + "bill jan.max");
+
+   QVERIFY(model->splitStack(ind, {1, 2}, {"bill jan", "fresh"}, QString()));
+   QCOMPARE(files().size(), before.size() + 2);
+   QVERIFY(files().contains("fresh.max"));
+   QCOMPARE(bytesOf(one + "bill jan.max"), jan);
+   undo->undo();
+   QCOMPARE(files(), before);
+
+   // nor among the results of a search, which are in no folder
+   const QByteArray later = bytesOf(one + "find later.max");
+
+   desktop->startSearch(path, "find.max");
+   desktop->specialView("Showing the results of folder search");
+   ind = model->index("find.max", view->rootIndexSource());
+   QVERIFY(ind.isValid());
+   QVERIFY(model->splitStack(ind, {1}, {"find later"}, QString()));
+   QCOMPARE(files().size(), before.size() + 1);
+   QCOMPARE(bytesOf(one + "find later.max"), later);
+
+   // each copy goes in the stack's folder, beside any there already
+   const int count = files().size();
+
+   ind = model->index("find.max", view->rootIndexSource());
+   list = {ind};
+   model->duplicate(list, view->rootIndexSource());
+   QCOMPARE(files().size(), count + 1);
+
+   const QByteArray copy = bytesOf(one + "find_copy.max");
+
+   QVERIFY(!copy.isEmpty());
+   ind = model->index("find.max", view->rootIndexSource());
+   list = {ind};
+   model->duplicate(list, view->rootIndexSource());
+   QCOMPARE(files().size(), count + 2);
+   QCOMPARE(bytesOf(one + "find_copy.max"), copy);
+}
+
+
 // Keep some words with a page of a stack, as OCR would
 static void sayOnPage(const QString &dir, const QString &fname, int pagenum,
                       const QString &text)

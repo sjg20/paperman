@@ -931,6 +931,18 @@ public:
 
    void updateFilename (const QString &fname);
 
+#ifndef QT_NO_WIDGETS
+   /** find a name which no stack has, for one which is to go beside this one.
+       This looks in the stack's own folder, even if it is shown among the
+       results of a search, whose desk has none
+
+      \param name  the name wanted, without an extension
+      \param ext   the extension, with its dot
+      \returns the name to use, without its extension */
+   QString nextFilename (const QString &name,
+                         const QString &ext = QString ()) const;
+#endif
+
    /** note that the stack's file is now somewhere else
 
       \param dir    the folder it is in, ending with a slash
