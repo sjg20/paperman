@@ -1517,7 +1517,7 @@ err_info *Desk::deleteFromDir (QString &src, QString &trashname)
 
    if (!file.remove ())
       return err_make (ERRFN, ERR_could_not_remove_file1,
-                path.toLatin1 ().constData ());
+                qPrintable (path));
    return NULL;
    }
 
@@ -1586,7 +1586,7 @@ err_info *Desk::addPaperstack (const QString &stack_name, File *&fnew, int &item
    fname = findNextFilename (name);
    if (fname.isNull ())
       return err_make (ERRFN, ERR_no_unique_filename1,
-                stack_name.toLatin1 ().constData ());
+                qPrintable (stack_name));
 //   memtest ("3");
 
    // compress the pages from the stack into a file

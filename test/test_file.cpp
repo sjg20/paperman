@@ -49,6 +49,84 @@ QString TestFile::copyFixture(const QString &name, const QString &destDir)
    return dst;
 }
 
+void TestFile::testAccentedNames()
+{
+   QTemporaryDir tmp;
+   QVERIFY(tmp.isValid());
+
+   /* a system can have a code page which lacks some characters, and poppler
+      goes by that, so the PDF has only an accent */
+   const QString accent = QString::fromUtf8("Caf\xc3\xa9");
+   const QString other = QString::fromUtf8("\xce\xa9 \xe6\x97\xa5\xe6\x9c\xac");
+
+   if (QFile::decodeName(QFile::encodeName(accent)) != accent)
+      QSKIP("this system cannot name a file with an accent");
+
+   const QString dir = tmp.path() + "/" + accent + "/";
+   QVERIFY(QDir().mkpath(dir));
+
+   bool wide = true;
+#ifndef Q_OS_WIN
+   wide = QFile::decodeName(QFile::encodeName(other)) == other;
+#endif
+   const QString max_name = (wide ? other : accent) + ".max";
+   const QString pdf_name = accent + ".pdf";
+
+   QVERIFY(QFile::copy(testSrc + "/testfile.max", dir + max_name));
+   QVERIFY(QFile::copy(testSrc + "/testpdf.pdf", dir + pdf_name));
+
+   Filemax plain(testSrc + "/", "testfile.max", nullptr);
+   Filemax max(dir, max_name, nullptr);
+
+   QVERIFY(!plain.load());
+   err_info *err = max.load();
+   QVERIFY2(!err, err ? err->errstr : "");
+   QCOMPARE(max.pagecount(), plain.pagecount());
+
+   // one can be made there too, and is where it says
+   Filemax made(dir, accent + " new.max", nullptr);
+
+   QVERIFY(!made.create());
+   QVERIFY(!made.stackItem(&max));
+   QVERIFY(QFile::exists(dir + accent + " new.max"));
+
+   Filemax again(dir, accent + " new.max", nullptr);
+
+   QVERIFY(!again.load());
+   QCOMPARE(again.pagecount(), plain.pagecount());
+
+   // a PDF is read by one library, and changed by another
+   Filepdf pdf(dir, pdf_name, nullptr);
+
+   err = pdf.load();
+   QVERIFY2(!err, err ? err->errstr : "");
+
+   const int pages = pdf.pagecount();
+
+   QVERIFY(pages > 1);
+
+   QBitArray gone(pages);
+   QByteArray info;
+   int count;
+
+   gone.setBit(0);
+   err = pdf.removePages(gone, info, count);
+   QVERIFY2(!err, err ? err->errstr : "");
+
+   Filepdf less(dir, pdf_name, nullptr);
+
+   QVERIFY(!less.load());
+   QCOMPARE(less.pagecount(), pages - 1);
+
+   // a message gives the name as it is
+   Filemax lost(dir, "none.max", nullptr);
+
+   err = lost.load();
+   QVERIFY(err);
+   QVERIFY2(QString::fromLocal8Bit(err->errstr).contains(accent),
+            err->errstr);
+}
+
 void TestFile::testTypeFromName()
 {
    QCOMPARE(File::typeFromName("scan.max"), File::Type_max);

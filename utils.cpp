@@ -1819,6 +1819,17 @@ bool utilSetDirGroup(const QString& dirname)
 #endif
 }
 
+FILE *utilOpenFile(const QString& path, const char *mode)
+{
+#ifdef Q_OS_WIN
+    // fopen() there takes only the characters of the system's code page
+    return _wfopen(QDir::toNativeSeparators(path).toStdWString().c_str(),
+                   QString::fromLatin1(mode).toStdWString().c_str());
+#else
+    return fopen(QFile::encodeName(path).constData(), mode);
+#endif
+}
+
 bool utilSetGroup(const QString& fname)
 {
 #ifdef Q_OS_WIN

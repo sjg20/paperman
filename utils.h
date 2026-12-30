@@ -35,6 +35,8 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #define __utils_h
 
 
+#include <cstdio>
+
 #include <QList>
 #include <QLoggingCategory>
 #include <QString>
@@ -415,6 +417,14 @@ QStringList utilYearFolders(const QDate& date, const QStringList& matches);
  * A warning is shown if the type is not supported
  */
 bool utilDropSupported(QDropEvent *event, const QStringList& allowedTypes);
+
+/**
+ * @brief Open a file, as fopen() does, whatever characters its path has
+ * @param path  Path of the file
+ * @param mode  As for fopen()
+ * @return the file, or nullptr if it cannot be opened
+ */
+FILE *utilOpenFile(const QString& path, const char *mode);
 
 /**
  * @brief Scan a directory to discover files and subdirectories

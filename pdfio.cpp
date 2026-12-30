@@ -425,7 +425,7 @@ err_info *Pdfio::find_page (int pagenum, std::unique_ptr<Poppler::Page> &page)
    {
    if (!_pop)
       return err_make (ERRFN, ERR_file_is_not_open1,
-                       _pathname.toLatin1 ().constData());
+                       qPrintable (_pathname));
 #if QT_VERSION >= 0x060000
    page = _pop->page (pagenum);
 #else
@@ -438,6 +438,17 @@ err_info *Pdfio::find_page (int pagenum, std::unique_ptr<Poppler::Page> &page)
    }
 
 #endif
+
+
+/** a path as PoDoFo takes it: later versions want UTF-8 on any system */
+static QByteArray pdfPath (const QString &path)
+   {
+#if PODOFO_VERSION_MAJOR > 0 || PODOFO_VERSION_MINOR >= 10
+   return path.toUtf8 ();
+#else
+   return QFile::encodeName (path);
+#endif
+   }
 
 
 /* poppler and PoDoFo each read the file, how much of it being up to
@@ -467,11 +478,11 @@ err_info *Pdfio::open (void)
 #endif
    if (!_pop)
       return err_make (ERRFN, ERR_cannot_open_file1,
-                       _pathname.toLatin1 ().constData());
+                       qPrintable (_pathname));
    noteRead (_pathname);
    if (_pop->isLocked ())
       return err_make (ERRFN, ERR_cannot_open_document_as_it_is_locked1,
-                       _pathname.toLatin1 ().constData());
+                       qPrintable (_pathname));
    _ours = _pop->info ("Creator") == CREATOR;
 #endif
    PoDoFo::PdfMemDocument *doc = 0;
@@ -479,7 +490,7 @@ err_info *Pdfio::open (void)
    try
       {
       doc = new PdfMemDocument ();
-      doc->Load (_pathname.toLatin1 ().constData());
+      doc->Load (pdfPath (_pathname).constData ());
       noteRead (_pathname);
       }
    catch (const PdfError &eCode)
@@ -529,9 +540,9 @@ err_info *Pdfio::close (void)
    try
       {
 #ifdef PODOFO_1X
-      _doc->Save (tmpname.toLatin1 ().constData());
+      _doc->Save (pdfPath (tmpname).constData ());
 #else
-      _doc->Write (tmpname.toLatin1 ().constData());
+      _doc->Write (pdfPath (tmpname).constData ());
 #endif
       }
    catch (const PdfError &eCode)

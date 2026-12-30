@@ -994,7 +994,7 @@ err_info *File::unstackItems (int pagenum, int pagecount, bool remove,
 
    if (pagename.isNull ())
       return err_make (ERRFN, ERR_no_unique_filename1,
-                       fname.toLatin1 ().constData());
+                       qPrintable (fname));
 
    // get unique filename
    uniq = newStackName (pagename, _type);
