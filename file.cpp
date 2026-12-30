@@ -797,6 +797,13 @@ err_info *File::copyFile (QString from, QString to)
 
 
 #ifndef QT_NO_WIDGETS
+QString File::nextFilename (const QString &name, const QString &ext) const
+   {
+   return _desk->findNextFilename (name, _desk->isResults () ? _dir
+                                                             : QString (), ext);
+   }
+
+
 err_info *File::rename (QString &fname, bool auto_rename)
    {
    QString oldname, newname, name, ext;
@@ -809,8 +816,7 @@ err_info *File::rename (QString &fname, bool auto_rename)
       ext = fi.suffix ();
 
       // the name is all of it but the extension, dots included
-      name = _desk->findNextFilename (fi.completeBaseName (), QString(),
-                                      "." + ext);
+      name = nextFilename (fi.completeBaseName (), "." + ext);
       if (name.isNull ())
          return err_make (ERRFN, ERR_no_unique_filename1, qPrintable (fname));
       name += "." + ext;
@@ -969,6 +975,30 @@ err_info *File::stackItem (File *src)
 
 
 #ifndef QT_NO_WIDGETS
+/** whether a stack in a directory has a name, given without its extension */
+static bool nameTaken (const QString &dir, const QString &name,
+                       File::e_type type)
+   {
+   if (type != File::Type_jpeg)
+      return QFileInfo::exists (dir + name + File::typeExt (type));
+
+   // each file of a JPEG stack has the number of its page too
+   for (const QString &file : QDir (dir).entryList (QDir::Files))
+      {
+      QString base, ext;
+      int page;
+
+      if (File::typeFromName (file) != File::Type_jpeg)
+         continue;
+      if (!File::decodePageNumber (file, base, page, ext))
+         base = removeExtension (file, ext);
+      if (base == name)
+         return true;
+      }
+   return false;
+   }
+
+
 err_info *File::unstackItems (int pagenum, int pagecount, bool remove,
                QString fname, File *&dest, int &itemnum, int seq)
    {
@@ -985,12 +1015,27 @@ err_info *File::unstackItems (int pagenum, int pagecount, bool remove,
    if (fname.isEmpty ())
       fname = pageTitle (pagenum);
    else if (typeFromName (fname) != Type_other)
-      fname = removeExtension (fname, ext);
+      {
+      QString base;
+      int page;
+
+      // the name of a JPEG stack has the number of its first page
+      if (_type == Type_jpeg && decodePageNumber (fname, base, page, ext))
+         fname = base;
+      else
+         fname = removeExtension (fname, ext);
+      }
    if (fname.isEmpty ())
       fname = pagecount == 1
          ? QString ("%1_page_%2").arg (stackLeaf ()).arg (pagenum + 1)
          : QString ("%1_pages_%2_to_%3").arg (stackLeaf ()).arg (pagenum + 1).arg (pagenum + pagecount);
-   QString pagename = _desk->findNextFilename (fname);
+
+   /* findNextFilename() takes any stack which starts with the name to have
+      it, so use the name as it is if none does */
+   QString pagename = fname;
+
+   if (_desk->isRemote () || nameTaken (_dir, fname, _type))
+      pagename = nextFilename (fname);
 
    if (pagename.isNull ())
       return err_make (ERRFN, ERR_no_unique_filename1,
@@ -1705,7 +1750,7 @@ err_info *File::duplicateAny (File::e_type type, int odd_even, Operation &op, Fi
    QString ext = typeExt (type);
    if (ext.isEmpty ())
       ext = _ext;
-   uniq = _desk->findNextFilename (stackLeaf () + "_copy", QString(), ext);
+   uniq = nextFilename (stackLeaf () + "_copy", ext);
 
    return duplicateToDesk (_desk, type, uniq, odd_even, op, fnew);
    }
@@ -1716,9 +1761,8 @@ err_info *File::duplicateAdjusted (ImageAdjust::e_adjust adjust, Operation &op,
                                    File *&fnew)
    {
    QString suffix = ImageAdjust::suffix (adjust);
-   QString uniq = _desk->findNextFilename (stackLeaf () + suffix, QString(),
-                                           _ext);
-   QString dir = _desk->dir ();
+   QString uniq = nextFilename (stackLeaf () + suffix, _ext);
+   QString dir = _desk->isResults () ? _dir : _desk->dir ();
    e_type type = _type;
 
    fnew = createFile (dir, newStackName (uniq, type), _desk, type);
@@ -2025,8 +2069,8 @@ err_info *File::unfoldBooklet (Operation &op, File *&fnew)
    Desk *desk = _desk;
    e_type type = Type_max;
    QString ext = typeExt (type);
-   QString uniq = desk->findNextFilename (_leaf + "_unfold", QString (), ext);
-   QString dir = desk->dir ();
+   QString uniq = nextFilename (_leaf + "_unfold", ext);
+   QString dir = desk->isResults () ? _dir : desk->dir ();
 
    CALL (unfoldBookletTo (dir + uniq + ext, op, fnew, desk));
    desk->newFile (fnew, this, 1);
