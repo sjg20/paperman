@@ -422,6 +422,47 @@ int Desktopmodel::fileStacks (QList<StackMove> &moves, QString *error)
    }
 
 
+bool Desktopmodel::makeFolders (const QStringList &paths, QString *error)
+   {
+   QStringList todo;
+   QString why;
+
+   for (const QString &path : paths)
+      {
+      const QString want = QDir::cleanPath (path);
+      const QString root = _dirmodel && !Dirmodel::isServerPath (want)
+                              ? _dirmodel->rootForPath (want) : QString ();
+      QStringList missing;
+
+      if (root.isEmpty ())
+         {
+         why = tr ("The folder %1 cannot be made").arg (want);
+         continue;
+         }
+
+      // each one on the way to it, from the top
+      for (QString dir = want; dir.size () > root.size ()
+              && !QFileInfo (dir).isDir (); dir = QFileInfo (dir).path ())
+         missing.prepend (dir);
+      for (const QString &dir : missing)
+         if (!todo.contains (dir))
+            todo << dir;
+      }
+   if (!todo.isEmpty ())
+      {
+      UCMakeFolders *cmd = new UCMakeFolders (this, todo);
+
+      _undo->push (cmd);
+      for (const QString &dir : todo)
+         if (!cmd->made ().contains (dir) && why.isEmpty ())
+            why = tr ("The folder %1 cannot be made").arg (dir);
+      }
+   if (error)
+      *error = why;
+   return why.isEmpty ();
+   }
+
+
 void Desktopmodel::changeDir (QString dirPath, QString rootPath,
          bool allow_undo)
    {

@@ -2093,6 +2093,105 @@ void TestDesktopUi::testUnstackNames()
 }
 
 
+void TestDesktopUi::testMakeFolders()
+{
+   Desktopmodel *model;
+   Mainwindow me;
+   auto path = setupRepo();
+
+   Desktopwidget *desktop = me.getDesktop();
+   QVERIFY(!desktop->addDir(path));
+   model = desktop->getModel();
+   me.resize(1024, 768);
+   me.show();
+   QVERIFY(QTest::qWaitForWindowExposed(&me));
+   QTest::qWait(50);
+
+   Dirmodel *dirs = desktop->getDirmodel();
+   QVERIFY(dirs);
+
+   QPersistentModelIndex main(dirs->index(path + "/main"));
+   QPersistentModelIndex two(dirs->index(path + "/main/two"));
+   QUndoStack *undo = model->getUndoStack();
+   const int steps = undo->count();
+   QSignalSpy reset(dirs, &QAbstractItemModel::modelReset);
+   QString error;
+
+   auto names = [&]() {
+      QStringList list;
+
+      for (int i = 0; i < dirs->rowCount(main); i++)
+         list << dirs->index(i, 0, main).data().toString();
+      return list;
+   };
+
+   QVERIFY(two.isValid());
+   QCOMPARE(names(), QStringList({"one", "two"}));
+
+   // one which is there, and one which cannot be
+   QVERIFY(model->makeFolders({path + "/main/one"}, &error));
+   QCOMPARE(undo->count(), steps);
+   QVERIFY(!model->makeFolders({QDir::tempPath() + "/outside"}, &error));
+   QVERIFY(!error.isEmpty());
+   QCOMPARE(undo->count(), steps);
+
+   // those on the way are made too, each once
+   QVERIFY(model->makeFolders({path + "/main/tax/2026/", path + "/main/tax/2025"},
+                              &error));
+   QCOMPARE(error, QString());
+   QCOMPARE(undo->count(), steps + 1);
+   QVERIFY(QDir(path + "/main/tax/2026").exists());
+   QVERIFY(QDir(path + "/main/tax/2025").exists());
+   QCOMPARE(names(), QStringList({"one", "tax", "two"}));
+   QCOMPARE(dirs->rowCount(dirs->index(path + "/main/tax")), 2);
+
+   // the tree is not thrown away, so what is open stays open
+   QCOMPARE(reset.count(), 0);
+   QCOMPARE(two.data().toString(), QString("two"));
+   QCOMPARE(two.row(), 2);
+
+   if (ActivityLog::enabled()) {
+      QList<Activity> acts;
+      QStringList made;
+
+      QVERIFY(!ActivityLog(path).read(acts));
+      for (const Activity &act : acts)
+         if (act.action == Activity::A_folder_new)
+            made << act.path;
+      QCOMPARE(made, QStringList({"main/tax", "main/tax/2026",
+                                  "main/tax/2025"}));
+   }
+
+   // a stack which goes there comes back first
+   QList<StackMove> moves {{path + "/testfile.max",
+                            path + "/main/tax/2026/testfile.max"}};
+
+   QCOMPARE(model->fileStacks(moves, &error), 1);
+   QVERIFY(desktop->showStack(path + "/main/tax/2026/testfile.max", 0));
+   QVERIFY(desktop->showStack(path + "/testpdf.pdf", 0));
+   while (undo->index() > steps)
+      undo->undo();
+   QVERIFY(QFile::exists(path + "/testfile.max"));
+   QVERIFY(!QDir(path + "/main/tax").exists());
+   QCOMPARE(names(), QStringList({"one", "two"}));
+   QCOMPARE(two.row(), 1);
+   QCOMPARE(reset.count(), 0);
+
+   undo->redo();
+   undo->redo();
+   QVERIFY(QFile::exists(path + "/main/tax/2026/testfile.max"));
+   QCOMPARE(names(), QStringList({"one", "tax", "two"}));
+
+   // a folder with something else in it is left alone
+   QVERIFY(QFile::copy(testSrc + "/testfile.max",
+                       path + "/main/tax/2025/mine.max"));
+   undo->undo();
+   undo->undo();
+   QVERIFY(QFile::exists(path + "/main/tax/2025/mine.max"));
+   QVERIFY(!QDir(path + "/main/tax/2026").exists());
+}
+
+
 // Keep some words with a page of a stack, as OCR would
 static void sayOnPage(const QString &dir, const QString &fname, int pagenum,
                       const QString &text)

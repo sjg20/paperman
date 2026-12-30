@@ -580,6 +580,27 @@ void Desktopmodel::showMoved (const QString &path, const QPoint &pos,
    }
 
 
+bool Desktopmodel::opMakeFolder (const QString &path)
+   {
+   return _dirmodel && _dirmodel->makeFolder (path);
+   }
+
+
+bool Desktopmodel::opRemoveFolder (const QString &path)
+   {
+   if (!_dirmodel || QDir::cleanPath (_dirPath) == path)
+      return false;
+
+   /* it may have been shown since it was made. Its desk stays, with nothing
+      on it, in case the folder is made again */
+   QModelIndex ind = deskFromDirname (path);
+
+   if (ind.isValid ())
+      getDesk (ind)->flush ();
+   return _dirmodel->removeFolder (path);
+   }
+
+
 err_info *Desktopmodel::opFileStack (StackMove &move)
    {
    const QString from = QDir::cleanPath (move.from);

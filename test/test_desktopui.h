@@ -148,6 +148,8 @@ private slots:
    //! pages taken out of a stack get the name asked for, if it is free
    void testUnstackNames();
 
+   //! folders can be made, and undone, with the tree staying as it is
+   void testMakeFolders();
    void testSearchKey();
 
    //! Test searching for text on the stacks' pages

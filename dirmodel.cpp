@@ -38,6 +38,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include "backendstats.h"
 #include "blockwatch.h"
 #include "clientconf.h"
+#include "desklayout.h"
 #include "localbackend.h"
 #include "remotebackend.h"
 #include "qmimedata.h"
@@ -312,6 +313,35 @@ bool Diritem::addFileToCache(const QString &dirPath,
    }
 
    return true;
+}
+
+void Diritem::noteFolder(const QString &path, bool there)
+{
+   if (!_dir_cache || dynamic_cast<RemoteBackend *>(backend()))
+      return;
+
+   const QFileInfo fi(path);
+   const QString name = fi.fileName();
+   TreeItem *above = fi.path() == _dir ? _dir_cache
+         : _dir_cache->findItemW(fi.path().mid(_dir.size() + 1));
+
+   if (!above || (above->child(name) != nullptr) == there)
+      return;
+   if (there) {
+      TreeItem *child = new TreeItem({name}, above);
+
+      child->setDir(true);
+      above->appendChild(child);
+   } else {
+      foreach (TreeItem *child, above->takeChildren()) {
+         if (child->dirName() == name)
+            delete child;
+         else
+            above->appendChild(child);
+      }
+   }
+   if (!utilWriteTree(dirCacheFilename(), _dir_cache))
+      qInfo() << "Failed to write cache";
 }
 
 Dirmodel::Dirmodel (QObject * parent)
@@ -617,6 +647,118 @@ bool Dirmodel::rmdir(const QModelIndex &index)
 
    QDir dir;
    return dir.rmdir(path);
+}
+
+
+Diritem *Dirmodel::localItem(const QString &path) const
+{
+   const QString root = rootForPath(path);
+
+   for (Diritem *item : _item)
+      if (!root.isEmpty() && item->dir() == root
+          && !dynamic_cast<RemoteBackend *>(item->backend()))
+         return item;
+   return nullptr;
+}
+
+
+DirNode *Dirmodel::listedNode(const QString &path) const
+{
+   const Diritem *item = localItem(path);
+   DirNode *node = item ? item->node() : nullptr;
+
+   if (!node)
+      return nullptr;
+   foreach (const QString &name, path.mid(item->dir().size())
+                                    .split('/', Qt::SkipEmptyParts)) {
+      DirNode *found = nullptr;
+
+      for (DirNode *child : node->children)
+         if (child->name == name)
+            found = child;
+      if (!found)
+         return nullptr;
+      node = found;
+   }
+   return node;
+}
+
+
+bool Dirmodel::makeFolder(const QString &path)
+{
+   const QFileInfo fi(path);
+   Diritem *item = localItem(path);
+
+   if (!item || !QFileInfo(fi.path()).isDir() || !QDir().mkdir(path))
+      return false;
+   utilSetDirGroup(path);
+   item->noteFolder(path, true);
+
+   // one which has not been listed finds it when it is
+   DirNode *node = listedNode(fi.path());
+
+   if (!node || !node->populated || listedNode(path))
+      return true;
+
+   // the folders are in order of name, as populateNode() has them
+   int row = 0;
+
+   while (row < node->children.size()
+          && node->children[row]->name < fi.fileName())
+      row++;
+
+   DirNode *child = new DirNode;
+
+   child->name = fi.fileName();
+   child->fullPath = path;
+   child->parent = node;
+   child->populated = true;      // there is nothing in it
+   child->backend = node->backend;
+   child->repoName = node->repoName;
+   beginInsertRows(indexForNode(node), row, row);
+   node->children.insert(row, child);
+   for (int i = row; i < node->children.size(); i++)
+      node->children[i]->row = i;
+   node->loadFailed = false;
+   endInsertRows();
+   return true;
+}
+
+
+bool Dirmodel::removeFolder(const QString &path)
+{
+   QDir dir(path);
+   Diritem *item = localItem(path);
+   const QStringList left = dir.entryList(QDir::AllEntries | QDir::Hidden
+                                          | QDir::System
+                                          | QDir::NoDotAndDotDot);
+
+   if (!item || !dir.exists() || item->dir() == path)
+      return false;
+   for (const QString &name : left)
+      if (name != DeskLayout::fileName())
+         return false;
+   if (!left.isEmpty() && !dir.remove(DeskLayout::fileName()))
+      return false;
+   if (!QDir().rmdir(path))
+      return false;
+   item->noteFolder(path, false);
+
+   DirNode *node = listedNode(path);
+
+   if (!node)
+      return true;
+
+   DirNode *above = node->parent;
+
+   beginRemoveRows(indexForNode(above), node->row, node->row);
+   above->children.remove(node->row);
+   for (int i = node->row; i < above->children.size(); i++)
+      above->children[i]->row = i;
+   deleteChildren(node);
+   delete node;
+   endRemoveRows();
+   return true;
 }
 
 

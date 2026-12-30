@@ -134,6 +134,16 @@ public:
    bool addFileToCache(const QString &dirPath, const QString &filename);
 
    /**
+    * @brief Note in the cache that an empty folder was made or removed
+    * @param path   Full path of the folder
+    * @param there  true if it was made, false if it was removed
+    *
+    * This does nothing if the cache has not been read, since the folder is
+    * found when it is
+    */
+   void noteFolder(const QString &path, bool there);
+
+   /**
     * @brief Bring the cache up to date with what is on disk
     * @param dirPath  Full path of the folder to look in
     *
@@ -390,6 +400,25 @@ public:
    bool rmdir(const QModelIndex &index);
 
    /**
+    * @brief Make a folder, in one which is there, showing it in the tree
+    * @param path  Full path of the folder
+    * @return true if it was made
+    *
+    * Nothing else in the tree changes, so whatever is open or selected stays
+    * so. This is for a repository on this computer. It does not record the
+    * change, unlike mkdir(), since that is for whatever does it
+    */
+   bool makeFolder(const QString &path);
+
+   /**
+    * @brief Remove a folder which has nothing in it but Paperman's record of
+    *        its layout, taking it out of the tree
+    * @param path  Full path of the folder
+    * @return true if it was removed
+    */
+   bool removeFolder(const QString &path);
+
+   /**
     * @brief Invalidate cached directory contents so they are re-scanned
     * @param parent  Model index of directory to refresh
     */
@@ -627,6 +656,13 @@ private:
     * @return DirNode pointer, or _invisibleRoot if invalid index
     */
    DirNode *nodeFromIndex(const QModelIndex &index) const;
+
+   //! the repository on this computer which a path is in, nullptr if none
+   Diritem *localItem(const QString &path) const;
+
+   /** the node for a folder in a repository on this computer, or nullptr if
+       the tree has not listed the one it is in, which this does not do */
+   DirNode *listedNode(const QString &path) const;
 
    /**
     * @brief Get a model index for a DirNode

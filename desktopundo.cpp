@@ -454,6 +454,43 @@ void UCRestoreStack::undo (void)
    }
 
 
+UCMakeFolders::UCMakeFolders (Desktopmodel *model, const QStringList &paths)
+      : Desktopundocmd (model), _paths (paths)
+   {
+   setText (paths.size () == 1
+      ? QApplication::translate ("UCMakeFolders", "Make folder")
+      : QApplication::translate ("UCMakeFolders", "Make folders (%1)")
+           .arg (paths.size ()));
+   }
+
+
+QList<Activity> UCMakeFolders::activity () const
+   {
+   QList<Activity> acts;
+
+   for (const QString &path : _made)
+      acts << entry (Activity::A_folder_new, QFileInfo (path).path (),
+                     QFileInfo (path).fileName ());
+   return acts;
+   }
+
+
+void UCMakeFolders::redo (void)
+   {
+   _made.clear ();
+   for (const QString &path : _paths)
+      if (_model->opMakeFolder (path))
+         _made << path;
+   }
+
+
+void UCMakeFolders::undo (void)
+   {
+   for (int i = _made.size () - 1; i >= 0; i--)
+      _model->opRemoveFolder (_made [i]);
+   }
+
+
 UCFileStacks::UCFileStacks (Desktopmodel *model,
                             const QList<StackMove> &moves)
       : Desktopundocmd (model), _todo (moves)
