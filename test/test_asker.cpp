@@ -1722,3 +1722,129 @@ void TestAsker::testPaneChanges()
    QVERIFY(pane.transcript().contains("Four\nDone. Edit > Undo puts this "
                                       "back. Show it"));
 }
+
+
+void TestAsker::testPaneArrange()
+{
+   const QString batch = "home/batch.max", a = "home/a.max", b = "home/b.max";
+   auto part = [](int page, const char *name, const char *folder) {
+      return QJsonObject {{"page", page}, {"name", name}, {"folder", folder}};
+   };
+   const QJsonObject splits {{"stack", batch}, {"parts", QJsonArray {
+      part(1, "", ""), part(3, "Letter", "tax"), part(4, "Card", "")}}};
+   const QJsonObject all {
+      {"answer", "By what each is"},
+      {"new_folders", QJsonArray {"tax", "pets"}},
+      {"splits", QJsonArray {splits}},
+      {"changes", QJsonArray {QJsonObject {{"stack", a}, {"name", "Vet"},
+                                           {"folder", "pets"}}}},
+      {"trash", QJsonArray {b}}};
+   Setup s({read(batch, {1}), all});
+
+   s.source->_pages[batch] = QStringList {"One", "Two", "Three", "Four"};
+   s.source->_pages[a] = s.source->_pages[b] = QStringList("Text");
+
+   AskPane pane([&] { return s.asker.data(); }, "papers");
+   auto *offer = pane.findChild<QFrame *>("askChanges");
+   auto *list = pane.findChild<QListWidget *>("askChangeList");
+   auto *do_it = pane.findChild<QPushButton *>("askDoIt");
+   QSignalSpy open(&pane, &AskPane::openPage);
+   QSignalSpy show(&pane, &AskPane::showStacks);
+   QList<Asker::Change> made;
+
+   pane.setPrepare([&](Asker *asker) {
+      asker->setView(Asker::View {"home", false, {batch, a, b}, -1});
+   });
+   pane.setChanger([&](QList<Asker::Change> &changes) {
+      made = changes;
+      return QString();
+   });
+   pane.show();
+   pane.ask("Tidy up");
+   QVERIFY(!offer->isHidden());
+   QCOMPARE(offer->findChild<QLabel *>()->text(),
+            QString("Make these changes?"));
+   QCOMPARE(list->count(), 5);
+   QCOMPARE(list->item(0)->text(), QString("New folder tax"));
+   QCOMPARE(list->item(2)->text(),
+            QString("batch \u2192 3 stacks\n   pages 1-2: batch\n"
+                    "   page 3: Letter, in tax\n   page 4: Card"));
+   QCOMPARE(list->item(3)->text(), QString("a \u2192 Vet, in pets"));
+   QCOMPARE(list->item(4)->text(), QString("b \u2192 the trash"));
+   QCOMPARE(do_it->text(), QString("Do it (5)"));
+
+   // a folder has no page to look at
+   emit list->itemActivated(list->item(0));
+   QCOMPARE(open.count(), 0);
+   emit list->itemActivated(list->item(4));
+   QCOMPARE(open[0][0].toString(), b);
+
+   // without its folder a stack has nowhere to go, and the other way about
+   auto ticks = [&] {
+      QString str;
+
+      for (int i = 0; i < list->count(); i++)
+         str += list->item(i)->checkState() == Qt::Checked ? 'x' : '-';
+      return str;
+   };
+
+   list->item(0)->setCheckState(Qt::Unchecked);
+   QCOMPARE(ticks(), QString("-x-xx"));
+   list->item(1)->setCheckState(Qt::Unchecked);
+   QCOMPARE(ticks(), QString("----x"));
+   QCOMPARE(do_it->text(), QString("Do it (1)"));
+   list->item(2)->setCheckState(Qt::Checked);
+   QCOMPARE(ticks(), QString("x-x-x"));
+
+   // a folder can be made with nothing to go in it
+   list->item(1)->setCheckState(Qt::Checked);
+   QCOMPARE(ticks(), QString("xxx-x"));
+   list->item(3)->setCheckState(Qt::Checked);
+   list->item(3)->setCheckState(Qt::Unchecked);
+   QCOMPARE(ticks(), QString("xxx-x"));
+
+   // what is shown afterwards is each part, but not what was thrown away
+   do_it->click();
+   QCOMPARE(made.size(), 4);
+   QVERIFY(offer->isHidden());
+   QVERIFY(pane.transcript().contains("Done. Edit > Undo puts this back. "
+                                      "Show them"));
+   emit pane.findChild<QTextBrowser *>("askLog")
+      ->anchorClicked(QUrl("stacks:0"));
+   QCOMPARE(show.last()[0].toStringList(),
+            QStringList({batch, "tax/Letter.max", "home/Card.max"}));
+
+   // the title says what they all are
+   auto offered = [&](const QString &title, const QStringList &lines) {
+      QStringList got;
+
+      QCOMPARE(offer->findChild<QLabel *>()->text(), title);
+      for (int i = 0; i < list->count(); i++)
+         got << list->item(i)->text();
+      QCOMPARE(got, lines);
+   };
+
+   s.backend->_replies = {QJsonObject {{"trash", QJsonArray {a, b}}},
+      QJsonObject {{"new_folders", QJsonArray {"tax/2026"}}},
+      QJsonObject {{"joins", QJsonArray {QJsonObject {
+         {"stacks", QJsonArray {a, b}}, {"name", "Both"},
+         {"folder", "medical"}}}}}};
+   pane.ask("Delete them");
+   offered("Move to the trash?", {"a", "b"});
+   pane.ask("Make one for tax");
+   offered("Make this folder?", {"tax/2026"});
+   do_it->click();
+
+   // there is nothing in it to show
+   const QString said = pane.transcript().section("Make one for tax", 1);
+
+   QVERIFY(said.contains("Done. Edit > Undo puts this back."));
+   QVERIFY2(!said.contains("Show"), qPrintable(said));
+   pane.ask("Put them together");
+   offered("Put these together?", {"a + b \u2192 Both, in medical"});
+
+   // either of them may move meanwhile
+   pane.stackMoved(b, "medical/b.max");
+   QVERIFY(list->item(0)->text().endsWith("(changed since)"));
+   QVERIFY(!do_it->isEnabled());
+}

@@ -75,11 +75,18 @@ AskPane::AskPane (const Maker &maker, const QString &where, QWidget *parent)
    _offer_list->setObjectName ("askChangeList");
    _offer_list->setWordWrap (true);
    _offer_list->setToolTip (tr ("Double-click a stack to see it"));
+
+   // a line can be tall, as it says where each part of a stack goes
+   _offer_list->setVerticalScrollMode (QAbstractItemView::ScrollPerPixel);
    connect (_offer_list, &QListWidget::itemChanged, this,
-            &AskPane::countTicks);
+            &AskPane::tickChanged);
    connect (_offer_list, &QListWidget::itemActivated, this,
             [this] (QListWidgetItem *item) {
-      emit openPage (_changes [_offer_list->row (item)].stack, 0);
+      const QString stack = _changes [_offer_list->row (item)].stack;
+
+      // a folder has none
+      if (!stack.isEmpty ())
+         emit openPage (stack, 0);
    });
    offer->addWidget (_offer_list);
 
@@ -523,59 +530,178 @@ static QString folderOf (const QString &path)
    }
 
 
-void AskPane::offerChanges (const Asker::Answer &answer)
+//! what the user calls a folder, given its path
+static QString folderName (const QString &folder)
    {
+   return folder.isEmpty () ? AskPane::tr ("the top folder") : folder;
+   }
+
+
+/** each path which a stack is to have, with those of any taken out of it */
+static QStringList placesFor (const Asker::Change &change)
+   {
+   QStringList places;
+
+   if (change.kind != Asker::C_folder && change.kind != Asker::C_trash)
+      places << change.to;
+   for (const Asker::Part &part : change.parts)
+      places << part.to;
+   return places;
+   }
+
+
+QString AskPane::offerTitle (bool &one_folder) const
+   {
+   const bool one = _changes.size () == 1;
+   const Asker::e_change kind = _changes.first ().kind;
    QSet<QString> folders;
    bool named = false, stays = false;
+
+   one_folder = false;
+   for (const Asker::Change &change : _changes)
+      {
+      if (change.kind != kind)
+         return tr ("Make these changes?");
+      named |= stackName (change.stack) != stackName (change.to);
+      stays |= folderOf (change.stack) == folderOf (change.to);
+      folders << folderOf (change.to);
+      }
+   switch (kind)
+      {
+      case Asker::C_move :
+         break;
+      case Asker::C_folder :
+         return one ? tr ("Make this folder?") : tr ("Make these folders?");
+      case Asker::C_split :
+         return one ? tr ("Split this stack?") : tr ("Split these stacks?");
+      case Asker::C_join :
+         return tr ("Put these together?");
+      case Asker::C_trash :
+         return tr ("Move to the trash?");
+      }
+
+   // say what is the same for all, rather than on each line
+   one_folder = !stays && folders.size () == 1;
+   if (one_folder)
+      return (!named ? tr ("Move to %1?")
+         : one ? tr ("Move to %1 with this name?")
+         : tr ("Move to %1 with these names?")).arg (
+                                 folderName (*folders.begin ()));
+   if (named && stays && folders.size () == 1)
+      return one ? tr ("Rename this?") : tr ("Rename these?");
+   return tr ("Make these changes?");
+   }
+
+
+QString AskPane::changeLine (const Asker::Change &change, bool one_kind,
+                             bool one_folder)
+   {
+   const QString was = stackName (change.stack);
+   const QString home = folderOf (change.stack);
+
+   // a name, and the folder if it is another
+   auto place = [&home] (const QString &to) {
+      const QString folder = folderOf (to);
+
+      return folder == home ? stackName (to)
+         : tr ("%1, in %2").arg (stackName (to), folderName (folder));
+   };
+
+   switch (change.kind)
+      {
+      case Asker::C_move :
+         break;
+      case Asker::C_folder :
+         return one_kind ? change.to : tr ("New folder %1").arg (change.to);
+      case Asker::C_trash :
+         return one_kind ? was : tr ("%1 \u2192 the trash").arg (was);
+      case Asker::C_split :
+         {
+         QString text = tr ("%1 \u2192 %2 stacks").arg (was)
+                           .arg (change.parts.size () + 1);
+
+         // the pages of each, as far as the next
+         for (int i = 0; i <= change.parts.size (); i++)
+            {
+            int first = i ? change.parts [i - 1].page : 0;
+            int end = i < change.parts.size () ? change.parts [i].page
+                                               : change.pages;
+            const QString to = place (i ? change.parts [i - 1].to
+                                        : change.to);
+
+            text += "\n   " + (end - first == 1
+               ? tr ("page %1: %2").arg (QString::number (end), to)
+               : tr ("pages %1-%2: %3").arg (QString::number (first + 1),
+                                             QString::number (end), to));
+            }
+
+         // there are none if its pages are not known
+         return change.parts.isEmpty () ? was : text;
+         }
+      case Asker::C_join :
+         {
+         QStringList names (was);
+
+         for (const QString &other : change.others)
+            names << stackName (other);
+
+         const int more = names.size () - max_names;
+
+         if (more > 0)
+            names = names.mid (0, max_names) << tr ("%1 more").arg (more);
+         return tr ("%1 \u2192 %2").arg (names.join (" + "),
+                                         place (change.to));
+         }
+      }
+
+   const QString name = stackName (change.to), folder = folderOf (change.to);
+   QString text = name == was ? was : tr ("%1 \u2192 %2").arg (was, name);
+
+   if (folder != home && !one_folder)
+      text = name == was ? tr ("%1 \u2192 %2").arg (was, folderName (folder))
+                         : tr ("%1, in %2").arg (text, folderName (folder));
+   return text;
+   }
+
+
+/** what the user is told of a change when they look closer: the paths */
+static QString changeTip (const Asker::Change &change)
+   {
+   const QStringList from = QStringList (change.stack) + change.others;
+   const QStringList to = placesFor (change);
+
+   if (change.kind == Asker::C_folder)
+      return change.to;
+   return to.isEmpty () ? from.join ('\n')
+      : AskPane::tr ("%1\nto %2").arg (from.join ('\n'), to.join ('\n'));
+   }
+
+
+void AskPane::offerChanges (const Asker::Answer &answer)
+   {
+   bool one_folder, one_kind = true;
 
    // these take the place of any from before
    dropChanges ();
    _changes = answer.changes;
    _offered = answer.number;
+   _offer_title->setText (offerTitle (one_folder));
    for (const Asker::Change &change : _changes)
-      {
-      named |= stackName (change.stack) != stackName (change.to);
-      stays |= folderOf (change.stack) == folderOf (change.to);
-      folders << folderOf (change.to);
-      }
-
-   // say in the title what is the same for all, rather than on each line
-   auto folderName = [] (const QString &folder) {
-      return folder.isEmpty () ? tr ("the top folder") : folder;
-   };
-   bool one_folder = !stays && folders.size () == 1;
-   bool one = _changes.size () == 1;
-
-   if (one_folder)
-      _offer_title->setText ((!named ? tr ("Move to %1?")
-         : one ? tr ("Move to %1 with this name?")
-         : tr ("Move to %1 with these names?")).arg (
-                                 folderName (*folders.begin ())));
-   else if (named && stays && folders.size () == 1)
-      _offer_title->setText (one ? tr ("Rename this?") : tr ("Rename these?"));
-   else
-      _offer_title->setText (tr ("Make these changes?"));
+      one_kind &= change.kind == _changes.first ().kind;
 
    QSignalBlocker block (_offer_list);
 
    _offer_list->clear ();
    for (const Asker::Change &change : _changes)
       {
-      QString was = stackName (change.stack), text = was;
-      QString name = stackName (change.to), folder = folderOf (change.to);
-      bool moves = folder != folderOf (change.stack) && !one_folder;
+      QString text = changeLine (change, one_kind, one_folder);
 
-      if (name != was)
-         text = tr ("%1 \u2192 %2").arg (was, name);
-      if (moves)
-         text = name == was ? tr ("%1 \u2192 %2").arg (was, folderName (folder))
-                            : tr ("%1, in %2").arg (text, folderName (folder));
       if (!change.problem.isEmpty ())
          text = tr ("%1 (%2)").arg (text, change.problem);
 
       QListWidgetItem *item = new QListWidgetItem (text, _offer_list);
 
-      item->setToolTip (tr ("%1\nto %2").arg (change.stack, change.to));
+      item->setToolTip (changeTip (change));
       item->setCheckState (change.problem.isEmpty () ? Qt::Checked
                                                      : Qt::Unchecked);
       if (!change.problem.isEmpty ())
@@ -591,6 +717,50 @@ void AskPane::offerChanges (const Asker::Answer &answer)
    for (int i = 0; i < _offer_list->count () && height < most; i++)
       height += _offer_list->sizeHintForRow (i);
    _offer_list->setFixedHeight (qMin (height, most));
+   countTicks ();
+   }
+
+
+bool AskPane::makesFolder (int row, const QString &folder) const
+   {
+   const Asker::Change &change = _changes [row];
+
+   // the folders on the way to it are made too
+   return change.kind == Asker::C_folder
+      && (change.to == folder || change.to.startsWith (folder + "/"));
+   }
+
+
+void AskPane::tickChanged (QListWidgetItem *item)
+   {
+   const int row = _offer_list->row (item);
+   const bool ticked = item->checkState () == Qt::Checked;
+   QSignalBlocker block (_offer_list);
+
+   // whether a folder will be there, with what is ticked now
+   auto willBe = [this] (const QString &folder) {
+      bool there = _asker->source ()->isFolder (folder);
+
+      for (int i = 0; i < _changes.size (); i++)
+         there |= makesFolder (i, folder)
+                  && _offer_list->item (i)->checkState () == Qt::Checked;
+      return there;
+   };
+
+   if (row < 0 || row >= _changes.size ())
+      return;
+   if (ticked)
+      for (const QString &place : placesFor (_changes [row]))
+         for (int i = 0; i < _changes.size ()
+                         && !willBe (folderOf (place)); i++)
+            if (makesFolder (i, folderOf (place)))
+               _offer_list->item (i)->setCheckState (Qt::Checked);
+   if (!ticked && _changes [row].kind == Asker::C_folder)
+      for (int i = 0; i < _changes.size (); i++)
+         for (const QString &place : placesFor (_changes [i]))
+            if (_changes [i].problem.isEmpty ()
+                && !willBe (folderOf (place)))
+               _offer_list->item (i)->setCheckState (Qt::Unchecked);
    countTicks ();
    }
 
@@ -638,25 +808,32 @@ void AskPane::doChanges ()
 
    QStringList stacks;
    QString question;
+   bool moves = true;
+
+   for (const Asker::Change &change : changes)
+      {
+      moves &= change.kind == Asker::C_move;
+      stacks << placesFor (change);
+      }
+
    QString outcome = changes.size () < wanted
       ? tr ("Done for %1 of %2.").arg (changes.size ()).arg (wanted)
-      : wanted == 1 ? tr ("Done.") : tr ("Done for %1 stacks.").arg (wanted);
+      : wanted == 1 || !moves ? tr ("Done.")
+      : tr ("Done for %1 stacks.").arg (wanted);
 
    if (!error.isEmpty ())
       outcome += " " + error + ".";
    outcome += " " + tr ("Edit > Undo puts this back.");
-   for (const Asker::Change &change : changes)
-      stacks << change.to;
    for (const Entry &entry : _entries)
       if (entry.number == _offered)
          question = entry.question;
 
-   QString link = stacksLink (stacks, question,
-                              stacks.size () == 1 ? tr ("Show it")
-                                                  : tr ("Show them"));
+   // there is nothing to show of a folder with nothing in it
+   QString link = stacks.isEmpty () ? QString ()
+      : " " + stacksLink (stacks, question, stacks.size () == 1
+                             ? tr ("Show it") : tr ("Show them"));
 
-   closeChanges (changes, "<p>" + outcome.toHtmlEscaped () + " " + link
-                             + "</p>");
+   closeChanges (changes, "<p>" + outcome.toHtmlEscaped () + link + "</p>");
    }
 
 
@@ -699,10 +876,14 @@ void AskPane::stackMoved (const QString &from, const QString &to)
    for (int i = 0; i < _changes.size (); i++)
       {
       QListWidgetItem *item = _offer_list->item (i);
+      const int other = _changes [i].others.indexOf (from);
 
-      if (_changes [i].stack != from)
+      if (_changes [i].stack != from && other == -1)
          continue;
-      _changes [i].stack = to;
+      if (other != -1)
+         _changes [i].others [other] = to;
+      else
+         _changes [i].stack = to;
       if (!_changes [i].problem.isEmpty ())
          continue;
       _changes [i].problem = tr ("changed since");
@@ -714,6 +895,13 @@ void AskPane::stackMoved (const QString &from, const QString &to)
       }
    if (_asker)
       _asker->stackMoved (from, to);
+   }
+
+
+void AskPane::stackChanged (const QString &stack)
+   {
+   if (_asker)
+      _asker->stackChanged (stack);
    }
 
 

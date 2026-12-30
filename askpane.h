@@ -34,6 +34,7 @@ class QKeyEvent;
 class QLabel;
 class QLineEdit;
 class QListWidget;
+class QListWidgetItem;
 class QPushButton;
 class QTextBrowser;
 class QTimer;
@@ -50,9 +51,11 @@ class QUrl;
     that the user can see what the model was told. If papers were asked for
     they are shown with the other stacks, and a link brings them back.
 
-    If new names or folders are suggested for some stacks, these are listed
-    above the question box, each with a tick. Nothing is changed until the
-    user says to, and then only those which are ticked */
+    If something is suggested, such as new names or folders for some stacks,
+    or to split one, this is listed above the question box, each thing with a
+    tick. Nothing is changed until the user says to, and then only those which
+    are ticked. A folder which is to be made has a tick of its own, which
+    goes with those of what is to go in it */
 class AskPane : public QWidget
    {
    Q_OBJECT
@@ -91,6 +94,9 @@ public:
       \param from  the path it had, below the top of the repository
       \param to    the path it has now */
    void stackMoved (const QString &from, const QString &to);
+
+   //! a stack has other pages now, or has come or gone, whoever did it
+   void stackChanged (const QString &stack);
 
    //! what answers the questions, made now if it has not been
    Asker *asker ();
@@ -223,6 +229,28 @@ private:
 
    //! say on the button how many changes are ticked
    void countTicks ();
+
+   /** the tick of a change has been set or cleared. If this leaves something
+       with no folder to go to, or a folder is needed, do the same for that */
+   void tickChanged (QListWidgetItem *item);
+
+   //! whether a change is to a folder which is not there, for others to need
+   bool makesFolder (int row, const QString &folder) const;
+
+   //! the most stacks named when several are to be put together
+   static constexpr int max_names = 6;
+
+   //! what a list of changes is called, as a question
+   QString offerTitle (bool &one_folder) const;
+
+   /** what the user is told of a change
+
+      \param change      the change
+      \param one_kind    all in the list are of the same kind, which the title
+                         says
+      \param one_folder  the title says which folder they go to */
+   static QString changeLine (const Asker::Change &change, bool one_kind,
+                              bool one_folder);
 
    //! stacks which a link shows, and what they were found for
    struct Stacks
