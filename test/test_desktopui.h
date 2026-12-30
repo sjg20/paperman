@@ -150,6 +150,9 @@ private slots:
 
    //! folders can be made, and undone, with the tree staying as it is
    void testMakeFolders();
+
+   //! stacks anywhere can be split, put together and moved to the trash
+   void testArrangeFiles();
    void testSearchKey();
 
    //! Test searching for text on the stacks' pages

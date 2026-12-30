@@ -318,6 +318,14 @@ File::e_type File::typeFromName (const QString &fname)
    }
 
 
+bool File::canJoin (const QString &dest, const QString &fname)
+   {
+   e_type type = typeFromName (dest);
+
+   return type == Type_max || type == Type_pdf || type == typeFromName (fname);
+   }
+
+
 static QStringList env_names = QString ("from,to,subject,notes").split (',');
 
 

@@ -269,9 +269,10 @@ private:
    };
 
 
-/** give stacks other names, folders, or both. This records the full path of
-each stack rather than which desk it is on, so that it works whatever is being
-shown, and stacks in several folders can be changed at once. To undo, each is
+/** give stacks other names, folders, or both, one of which can be the trash.
+This records the full path of each stack rather than which desk it is on, so
+that it works whatever is being shown, and stacks in several folders can be
+changed at once. To undo, each is
 given its old path again, starting with the last */
 
 class UCFileStacks : public Desktopundocmd
@@ -290,6 +291,9 @@ public:
    QString error () const { return _error; }
 
 private:
+   //! whether a stack with this path is in the trash
+   static bool isTrash (const QString &path);
+
    /** do each of a list of moves, taking out any which cannot be done
 
       \returns the error from the first which cannot */
@@ -488,6 +492,9 @@ public:
    void redo() override;
    void undo() override;
    QList<Activity> activity () const override;
+   /** the filenames of the new stacks, once made, which for a local desk is
+       at once */
+   const QStringList &newnames () const { return *_newnames; }
 private:
    QString _dir;           //!< desk directory
    QString _filename;      //!< the filename of the stack divided

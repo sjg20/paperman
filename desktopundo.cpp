@@ -497,9 +497,18 @@ UCFileStacks::UCFileStacks (Desktopmodel *model,
    {
    bool names = true;
 
+   bool trash = !moves.isEmpty ();
+
    for (const StackMove &move : moves)
+      {
       names &= QFileInfo (move.from).path () == QFileInfo (move.to).path ();
-   if (moves.size () == 1)
+      trash &= isTrash (move.to);
+      }
+   if (trash)
+      setText (QApplication::translate ("UCDeleteStacks",
+                                        "Delete stacks (%1)")
+                  .arg (moves.size ()));
+   else if (moves.size () == 1)
       setText (names ? QApplication::translate ("UCFileStacks", "Rename stack")
                      : QApplication::translate ("UCFileStacks", "File stack"));
    else
@@ -507,6 +516,13 @@ UCFileStacks::UCFileStacks (Desktopmodel *model,
          ? QApplication::translate ("UCFileStacks", "Rename stacks (%1)")
          : QApplication::translate ("UCFileStacks", "File stacks (%1)"))
                .arg (moves.size ()));
+   }
+
+
+bool UCFileStacks::isTrash (const QString &path)
+   {
+   return QFileInfo (QFileInfo (path).path ()).fileName ()
+             == ActivityLog::trashName ();
    }
 
 
@@ -523,6 +539,18 @@ QList<Activity> UCFileStacks::activity () const
    for (const StackMove &move : _done)
       {
       QFileInfo from (move.from), to (move.to);
+
+      if (isTrash (move.to))
+         {
+         // where it was, and its name there, so that it can be put back
+         Activity act = entry (Activity::A_trash, from.path (),
+                               from.fileName ());
+
+         act.kept = to.fileName ();
+         acts << act;
+         continue;
+         }
+
       Activity act = entry (from.path () == to.path () ? Activity::A_rename
                                : Activity::A_move, to.path (), to.fileName ());
 
@@ -1314,6 +1342,7 @@ void UCSplitStack::redo (void)
             if (made.isValid () && !facts.value (i).isEmpty ())
                model->opSetFacts (made, facts.value (i));
             }
+         model->renewCopies (dir, QStringList (fname) + *newnames);
          done (err);
       });
    });
@@ -1328,8 +1357,12 @@ void UCSplitStack::undo (void)
    int first = _first;
    auto newnames = _newnames;
 
-   queue (dir, [=] (Desktopmodel::OpDone done) {
+   queue (dir, [=] (Desktopmodel::OpDone over) {
       QString path = dir;
+      auto done = [=] (err_info *err) {
+         model->renewCopies (dir, QStringList (fname) + *newnames);
+         over (err);
+      };
       QModelIndex parent = model->deskFromDirname (path);
       QModelIndex ind = model->index (fname, parent);
       QModelIndexList pages = model->listFromFilenames (*newnames, parent);
@@ -1469,8 +1502,14 @@ void UCStackStacks::redo (void)
    auto copies = _copies;
    auto trashed = _trashed;
 
-   queue (dir, [=] (Desktopmodel::OpDone done) {
+   queue (dir, [=] (Desktopmodel::OpDone over) {
       QString path = dir;
+
+      // the results of a search may show these stacks too
+      auto done = [=] (err_info *err) {
+         model->renewCopies (dir, QStringList (destname) + filenames);
+         over (err);
+      };
       QModelIndex parent = model->deskFromDirname (path);
       QModelIndex dest = model->index (destname, parent);
       File *fdest = model->getFile (dest);
@@ -1546,8 +1585,14 @@ void UCStackStacks::undo (void)
    auto copies = _copies;
    auto trashed = _trashed;
 
-   queue (dir, [=] (Desktopmodel::OpDone done) {
+   queue (dir, [=] (Desktopmodel::OpDone over) {
       QString path = dir;
+
+      // the results of a search may show these stacks too
+      auto done = [=] (err_info *err) {
+         model->renewCopies (dir, QStringList (destname) + filenames);
+         over (err);
+      };
       QModelIndex parent = model->deskFromDirname (path);
       QModelIndex dest = model->index (destname, parent);
       QStringList asked = stacked->isEmpty () ? filenames : *stacked;

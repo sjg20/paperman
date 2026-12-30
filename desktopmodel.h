@@ -460,6 +460,31 @@ public:
       \param pagenum  the page to show */
    void showMoved (const QString &path, const QPoint &pos, int pagenum);
 
+   /** look at a stack afresh, in the same place on its desk
+
+      \param desk     the desk
+      \param row      the row of the stack
+      \param dir      the directory it is in now, ending in a slash
+      \param name     its filename now
+      \param pagenum  the page to show */
+   void renewFile (Desk *desk, int row, const QString &dir,
+                   const QString &name, int pagenum);
+
+   /** some stacks have more pages, or fewer, or have gone. Wherever else they
+       are shown than on the desk of their folder, which is in the results of
+       a search, look at them afresh
+
+      \param dir    the folder they are in
+      \param names  their filenames */
+   void renewCopies (const QString &dir, const QStringList &names);
+
+   /** get the desk for a folder in a repository on this computer, loading it
+       if need be. This does not show it
+
+      \param dir  the folder
+      \returns its desk, or an invalid index if it cannot have one */
+   QModelIndex loadDesk (const QString &dir);
+
    /** find the desk for a folder, as deskFromDirname() does
 
       \param dir  the folder
@@ -663,11 +688,14 @@ public:
       \param facts   facts to keep with each stack, if not empty: first
                      those for the stack itself, then for each new stack.
                      A stack which cannot keep facts gets none
+      \param made    if not nullptr, returns the filename of each new stack,
+                     which one on a server does not have yet
       \returns true if the stack is divided, false if it cannot be: the
                 pages given are not as above */
    bool splitStack (QModelIndex &ind, const QList<int> &firsts,
                     const QStringList &names, const QString &name,
-                    const QList<Docfacts> &facts = {});
+                    const QList<Docfacts> &facts = {},
+                    QStringList *made = nullptr);
 
    /** reverse the order of the pages of each stack given, as one step to
        undo. Supports undo
@@ -730,6 +758,34 @@ public:
       \param error  returns why something could not be done, if so
       \returns the number of stacks changed */
    int fileStacks (QList<StackMove> &moves, QString *error);
+
+   /** move stacks to the trash of the repository they are in, as one step.
+       This goes by the path of each, as fileStacks() does. Supports undo
+
+      \param moves  has the path of each as its 'from'. Returns what was done,
+                    with the path which each has in the trash
+      \param error  returns why something could not be done, if so
+      \returns the number of stacks moved */
+   int trashFiles (QList<StackMove> &moves, QString *error);
+
+   /** divide a stack into several, as splitStack() does, given its path. The
+       new stacks are in the same folder. Supports undo
+
+      \param path    the full path of the stack
+      \param firsts  the first page of each new stack, from 0, in order
+      \param names   the name for each, without an extension
+      \param made    returns the full path of each
+      \returns why it could not be done, or empty if it was */
+   QString splitFile (const QString &path, const QList<int> &firsts,
+                      const QStringList &names, QStringList &made);
+
+   /** put stacks together into the first of them, after its own pages and in
+       the order given. Any in another folder is moved into that of the first
+       to do this, as another step. Supports undo
+
+      \param paths  the full path of each stack
+      \returns why it could not be done, or empty if it was */
+   QString joinFiles (const QStringList &paths);
 
    /** make some folders in a repository on this computer, as one step, with
        any which are missing on the way to them. Supports undo
@@ -1644,6 +1700,13 @@ signals:
       \param from  the full path it had
       \param to    the full path it has now */
    void stackMoved (const QString &from, const QString &to);
+
+   /** emitted when a stack on this computer has been split, or put together
+       with others, or one of these undone
+
+      \param path  the full path of a stack which has other pages now, or
+                   which has come or gone */
+   void stackChanged (const QString &path);
 
    /** a scanned stack has been turned into a PDF, which takes its place
 
