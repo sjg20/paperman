@@ -803,7 +803,7 @@ err_info *Filemax::merr_make (const char *func_name, int errnum, ...)
    va_end (ptr);
 
    // the stack's name first, cut short if the whole will not fit
-   QByteArray str = _filename.toLatin1 () + ": " + QByteArray (e->errstr);
+   QByteArray str = _filename.toLocal8Bit () + ": " + QByteArray (e->errstr);
 
    qstrncpy (e->errstr, str.constData (), sizeof (e->errstr));
    err_report (e);
@@ -825,7 +825,7 @@ err_info *Filemax::max_cache_data (cache_info &cache, int pos,
    // read the data
    QMutexLocker locker (&_file_mutex);
    if (!_fin)
-      return err_make (ERRFN, ERR_cannot_open_file1, _pathname.toLatin1().constData());
+      return err_make (ERRFN, ERR_cannot_open_file1, qPrintable (_pathname));
    fseek (_fin, pos, SEEK_SET);
    n = fread (cache.buff.data (), 1, size, _fin);
    IoStats::read (_pathname, n);
@@ -3171,12 +3171,13 @@ err_info *Filemax::ensure_open()
    QMutexLocker locker (&_file_mutex);
 
    if (!_fin) {
-      _fin = fopen (_pathname.toLatin1(), "r+b");
+      _fin = utilOpenFile (_pathname, "r+b");
       if (!_fin) {
          // try read-only
-         _fin = fopen (_pathname.toLatin1(), "rb");
+         _fin = utilOpenFile (_pathname, "rb");
          if (!_fin)
-            return err_make (ERRFN, ERR_cannot_open_file1, _pathname.toLatin1().constData());
+            return err_make (ERRFN, ERR_cannot_open_file1,
+                             qPrintable (_pathname));
       }
       IoStats::opened (_pathname);
    }
@@ -6176,12 +6177,16 @@ err_info *Filemax::load ()  // was desk->ensureMax
    if (!_valid)
       {
       _valid = true;
-      struct stat st;
 
-      if (!stat(_pathname.toLatin1 (), &st))
+      QFileInfo info (_pathname);
+
+      if (info.exists ())
          {
-         _size = st.st_size;
-         _timestamp = QDateTime::fromSecsSinceEpoch(st.st_mtime);
+         _size = info.size ();
+
+         // in whole seconds
+         _timestamp = QDateTime::fromSecsSinceEpoch (
+                                    info.lastModified ().toSecsSinceEpoch ());
          }
 
       err = max_open_file();
@@ -7188,8 +7193,8 @@ err_info *Filemax::remove ()
 #endif
    if (!ok)
       return err_make (ERRFN, ERR_could_not_remove_file2,
-                file.fileName ().toLatin1 ().constData(),
-                file.errorString ().toLatin1 ().constData());
+                qPrintable (file.fileName ()),
+                qPrintable (file.errorString ()));
    return NULL;
    }
 
@@ -7205,14 +7210,12 @@ err_info *Filemax::create (void)
    _signature = 0x46476956;
    _valid = true;
 
-   QByteArray fname = _pathname.toLatin1();
-   _fin = fopen (fname.constData(), "w+b");
+   _fin = utilOpenFile (_pathname, "w+b");
    if (!_fin)
-      return err_make (ERRFN, ERR_cannot_open_file1,
-                       fname.constData());
+      return err_make (ERRFN, ERR_cannot_open_file1, qPrintable (_pathname));
    IoStats::opened (_pathname);
 
-   utilSetGroup(fname.constData());
+   utilSetGroup(_pathname);
 
    debug2 (("page count %d, chunk count %d\n", _pages.size (), _chunks.size ()));
    return NULL;

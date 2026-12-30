@@ -954,8 +954,8 @@ err_info *Filejpegpage::remove (const QString &dir) const
 
    if (file.exists () && !file.remove ())
       return err_make (ERRFN, ERR_could_not_remove_file2,
-                file.fileName ().toLatin1 ().constData(),
-                file.errorString ().toLatin1 ().constData());
+                qPrintable (file.fileName ()),
+                qPrintable (file.errorString ()));
 
    return 0;
 }

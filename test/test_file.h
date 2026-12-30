@@ -15,6 +15,9 @@ private slots:
    //! typeFromName maps extensions (and unknown extensions) to e_type
    void testTypeFromName();
 
+   //! a stack can have any characters in its name, and so can its folder
+   void testAccentedNames();
+
    //! a page's details are read from its own chunk, not by walking them all
    void testImageInfoOneChunk();
 
