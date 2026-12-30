@@ -129,6 +129,7 @@ class Desktopmodel : public QAbstractItemModel
    // allow the undo classes to access our state and in particular the opXXX functions
    friend class UCTrashStacks;
    friend class UCRestoreStack;
+   friend class UCMakeFolders;
    friend class UCFileStacks;
    friend class UCMove;
    friend class UCDuplicate;
@@ -730,6 +731,15 @@ public:
       \returns the number of stacks changed */
    int fileStacks (QList<StackMove> &moves, QString *error);
 
+   /** make some folders in a repository on this computer, as one step, with
+       any which are missing on the way to them. Supports undo
+
+      \param paths  the full path of each. One which is there already is left
+                    as it is
+      \param error  returns why one could not be made, if so
+      \returns true if they are all there now */
+   bool makeFolders (const QStringList &paths, QString *error);
+
    /** change directory. Supports undo
 
       The root directory is used to set up a trash directory for the model.
@@ -988,6 +998,17 @@ protected:
                    the place it had on its desk
       \returns     error, or NULL if none */
    err_info *opFileStack (StackMove &move);
+
+   /** make a folder in a repository on this computer
+
+      \param path  its full path
+      \returns true if it was made, false if it cannot be or is there */
+   bool opMakeFolder (const QString &path);
+
+   /** remove a folder, unless there is something in it or it is shown
+
+      \returns true if it was removed */
+   bool opRemoveFolder (const QString &path);
 
    /** move a list of stacks to the given positions
 

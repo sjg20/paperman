@@ -247,6 +247,28 @@ private:
    };
 
 
+/** make some folders, each in one which is there or is made before it. This
+goes by their paths, so it works whatever is being shown. To undo, those which
+were made are removed, starting with the last, but for one which has something
+in it or is being shown */
+
+class UCMakeFolders : public Desktopundocmd
+   {
+public:
+   UCMakeFolders (Desktopmodel *model, const QStringList &paths);
+   void redo() override;
+   void undo() override;
+   QList<Activity> activity () const override;
+
+   //! the folders made, leaving out any which could not be
+   const QStringList &made () const { return _made; }
+
+private:
+   QStringList _paths;     //!< the folders to make, in order
+   QStringList _made;
+   };
+
+
 /** give stacks other names, folders, or both. This records the full path of
 each stack rather than which desk it is on, so that it works whatever is being
 shown, and stacks in several folders can be changed at once. To undo, each is
