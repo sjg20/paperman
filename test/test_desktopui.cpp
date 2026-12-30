@@ -5879,6 +5879,137 @@ void TestDesktopUi::testAskPane()
 }
 
 
+/* Folders, splits, joins, names and the trash are all done as one step, in
+   folders which are not shown, and undone in the same way */
+void TestDesktopUi::testAskArrange()
+{
+   QModelIndex repo_ind;
+   Desktopmodel *model;
+   Mainwindow me;
+
+   setupShown(&me, model, repo_ind);
+
+   Desktopwidget *desktop = me.getDesktop();
+   const QString root = desktop->getRootDirectory();
+   const QString top = root + "/", one = "main/one/";
+
+   for (const char *name : {"batch", "a", "b", "junk"})
+      QVERIFY(QFile::copy(testSrc + "/testfile.max",
+                          top + one + name + ".max"));
+
+   auto pagesOf = [&](const QString &stack) {
+      QFileInfo fi(top + stack);
+      Filemax max(fi.path() + "/", fi.fileName(), nullptr);
+
+      return fi.exists() && !max.load() ? max.pagecount() : -1;
+   };
+   auto files = [&] {
+      QStringList list;
+      QDirIterator it(root, {"*.max"}, QDir::Files,
+                      QDirIterator::Subdirectories);
+
+      while (it.hasNext())
+         list << it.next().mid(top.size());
+      list.sort();
+      return list;
+   };
+   const QStringList before = files();
+   const int pages = pagesOf(one + "batch.max");
+
+   QVERIFY(pages > 2);
+
+   Asker::Change folder, split, join, move, junk, gone;
+
+   folder.kind = Asker::C_folder;
+   folder.to = "tax/2026";
+   split.kind = Asker::C_split;
+   split.stack = one + "batch.max";
+   split.to = "tax/first.max";
+   split.pages = pages;
+   split.parts = {{1, "tax/2026/Acme 3.50.max"}, {2, one + "rest.max"}};
+   join.kind = Asker::C_join;
+   join.stack = one + "a.max";
+   join.others = QStringList(one + "b.max");
+   join.to = one + "both.max";
+   move.stack = "testfile.max";
+   move.to = "tax/moved.max";
+   junk.kind = Asker::C_trash;
+   junk.stack = one + "junk.max";
+   gone.kind = Asker::C_split;
+   gone.stack = gone.to = "gone.max";
+   gone.parts = {{1, "x.max"}};
+
+   // nothing to do leaves nothing to undo
+   QList<Asker::Change> changes {gone};
+   QUndoStack *undo = model->getUndoStack();
+   const int steps = undo->count();
+
+   QVERIFY(!desktop->makeChanges(root, changes).isEmpty());
+   QVERIFY(changes.isEmpty());
+   QCOMPARE(undo->count(), steps);
+
+   // one which cannot be done does not stop the others
+   changes = {folder, join, split, gone, move, junk};
+   QVERIFY(desktop->makeChanges(root, changes).contains("gone.max"));
+   QCOMPARE(undo->count(), steps + 1);
+   QCOMPARE(changes.size(), 5);
+   QCOMPARE(changes[0].to, folder.to);
+   QCOMPARE(changes[1].to, join.to);
+   QCOMPARE(changes[2].to, split.to);
+   QCOMPARE(changes[2].parts[0].to, split.parts[0].to);
+   QCOMPARE(changes[2].parts[1].to, split.parts[1].to);
+   QCOMPARE(changes[3].to, move.to);
+   QCOMPARE(changes[4].kind, Asker::C_trash);
+   QCOMPARE(changes[4].to, QString(".maxview-trash/junk.max"));
+
+   auto check = [&] {
+      QCOMPARE(pagesOf(join.to), 2 * pages);
+      QCOMPARE(pagesOf(split.to), 1);
+      QCOMPARE(pagesOf(split.parts[0].to), 1);
+      QCOMPARE(pagesOf(split.parts[1].to), pages - 2);
+      QCOMPARE(pagesOf(move.to), pages);
+      QCOMPARE(pagesOf(".maxview-trash/junk.max"), pages);
+      for (const QString &stack : {split.stack, join.stack, join.others[0],
+                                   move.stack, junk.stack})
+         QVERIFY2(!QFile::exists(top + stack), qPrintable(stack));
+   };
+
+   check();
+   if (ActivityLog::enabled()) {
+      QList<Activity> acts;
+      int count = 0;
+
+      QVERIFY(!ActivityLog(root).read(acts));
+      QVERIFY(!acts.isEmpty());
+
+      const qint64 group = acts.last().group;
+
+      QVERIFY(group);
+      for (const Activity &act : acts) {
+         if (act.id != group && act.group != group)
+            continue;
+         count++;
+         QCOMPARE(act.who, Activity::W_assistant);
+         if (act.id == group)
+            QCOMPARE(act.note, QString("Arrange stacks"));
+      }
+      QVERIFY(count > 6);
+   }
+
+   // it all goes back in one step, and can be done again
+   undo->undo();
+   QCOMPARE(files(), before);
+   QVERIFY(!QDir(top + "tax").exists());
+   QCOMPARE(pagesOf(split.stack), pages);
+   QCOMPARE(pagesOf(join.stack), pages);
+   QCOMPARE(pagesOf(join.others[0]), pages);
+   undo->redo();
+   check();
+   undo->undo();
+   QCOMPARE(files(), before);
+}
+
+
 /* The pane is there again the next time, but does not go through the papers
    until it is used */
 void TestDesktopUi::testAskPaneReopens()

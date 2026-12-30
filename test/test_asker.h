@@ -87,6 +87,9 @@ private slots:
 
    //! It lists changes suggested, and makes only those the user agrees to
    void testPaneChanges();
+
+   //! It says what is to be split, put together, made or thrown away
+   void testPaneArrange();
 };
 
 #endif

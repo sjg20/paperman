@@ -2772,6 +2772,11 @@ AskPane *Desktopwidget::askPane (QString &why)
       if (was.startsWith (top) && now.startsWith (top))
          pane->stackMoved (was.mid (top.size ()), now.mid (top.size ()));
    });
+   connect (_contents, &Desktopmodel::stackChanged, pane,
+            [pane, root] (const QString &path) {
+      if (path.startsWith (root + "/"))
+         pane->stackChanged (path.mid (root.size () + 1));
+   });
    connect (pane, &AskPane::left, this, &Desktopwidget::focusStacks);
    _asks [root] = pane;
    return pane;
@@ -2781,23 +2786,151 @@ AskPane *Desktopwidget::askPane (QString &why)
 QString Desktopwidget::makeChanges (const QString &root,
                                     QList<Asker::Change> &changes)
    {
-   QList<StackMove> moves;
-   QString error;
    const QString top = root + "/";
+   QList<Asker::Change> todo, done;
+   QString error;
+   bool only_moves = true;
 
-   for (const Asker::Change &change : changes)
-      moves << StackMove {top + change.stack, top + change.to};
-   changes.clear ();
+   // keep the first thing which goes wrong
+   auto note = [&error] (const QString &why) {
+      if (error.isEmpty ())
+         error = why;
+   };
+
+   changes.swap (todo);
    if (_main->isScanning ())
       return tr ("This has to wait until the scan is over");
 
-   // the assistant suggested these, and the user agreed to them
-   ActivityBy by (_contents->getUndoStack (), Activity::W_assistant);
+   // what is not there any more is no reason for a step to undo
+   for (int i = todo.size () - 1; i >= 0; i--)
+      {
+      if (todo [i].kind == Asker::C_folder)
+         {
+         only_moves = false;
+         continue;
+         }
+      only_moves &= todo [i].kind == Asker::C_move;
+      if (!QFileInfo (top + todo [i].stack).isFile ())
+         {
+         note (tr ("There is no stack at %1 any more").arg (todo [i].stack));
+         todo.removeAt (i);
+         }
+      }
+   if (todo.isEmpty ())
+      return error;
 
-   _contents->fileStacks (moves, &error);
+   // the assistant suggested these, and the user agreed to them
+   Desktopundostack *undo = _contents->getUndoStack ();
+   ActivityBy by (undo, Activity::W_assistant);
+
+   if (!only_moves)
+      undo->beginMacro (tr ("Arrange stacks"));
+
+   QStringList folders;
+
+   for (const Asker::Change &change : todo)
+      if (change.kind == Asker::C_folder)
+         folders << top + change.to;
+   if (!folders.isEmpty ())
+      {
+      QString why;
+
+      _contents->makeFolders (folders, &why);
+      note (why);
+      }
+
+   /* put stacks together and split them where they are, then give everything
+      its name and folder. What cannot be done is left out of 'done' */
+   QList<StackMove> moves, trash;
+
+   for (Asker::Change &change : todo)
+      {
+      const QString stack = top + change.stack;
+      QString why;
+
+      if (change.kind == Asker::C_folder)
+         {
+         if (QFileInfo (top + change.to).isDir ())
+            done << change;
+         continue;
+         }
+      if (change.kind == Asker::C_trash)
+         {
+         trash << StackMove {stack, QString ()};
+         continue;
+         }
+      if (change.kind == Asker::C_join)
+         {
+         QStringList paths (stack);
+
+         for (const QString &other : change.others)
+            paths << top + other;
+         why = _contents->joinFiles (paths);
+         }
+      else if (change.kind == Asker::C_split)
+         {
+         QList<int> firsts;
+         QStringList names, made;
+
+         for (const Asker::Part &part : change.parts)
+            {
+            firsts << part.page;
+            names << QFileInfo (part.to).completeBaseName ();
+            }
+         why = _contents->splitFile (stack, firsts, names, made);
+         for (int i = 0; why.isEmpty () && i < made.size (); i++)
+            {
+            Asker::Part &part = change.parts [i];
+
+            moves << StackMove {made [i], top + part.to};
+            part.to = made [i].mid (top.size ());
+            }
+         }
+      note (why);
+      if (!why.isEmpty ())
+         continue;
+      moves << StackMove {stack, top + change.to};
+      change.to = change.stack;
+      done << change;
+      }
+
+   QString why;
+
+   _contents->fileStacks (moves, &why);
+   note (why);
+   if (!trash.isEmpty ())
+      {
+      _contents->trashFiles (trash, &why);
+      note (why);
+      }
+   if (!only_moves)
+      undo->endMacro ();
+
+   // say where each now is
+   QHash<QString, QString> now;
+
    for (const StackMove &move : moves)
-      changes << Asker::Change {move.from.mid (top.size ()),
-                                move.to.mid (top.size ()), QString ()};
+      now [move.from.mid (top.size ())] = move.to.mid (top.size ());
+   for (const Asker::Change &change : done)
+      {
+      Asker::Change made = change;
+
+      if (change.kind != Asker::C_folder)
+         made.to = now.value (change.to, change.to);
+      for (Asker::Part &part : made.parts)
+         part.to = now.value (part.to, part.to);
+      if (change.kind != Asker::C_move || made.to != made.stack)
+         changes << made;
+      }
+   for (const StackMove &move : trash)
+      {
+      Asker::Change made;
+
+      made.kind = Asker::C_trash;
+      made.stack = move.from.mid (top.size ());
+      made.to = move.to.mid (top.size ());
+      changes << made;
+      }
    return error;
    }
 

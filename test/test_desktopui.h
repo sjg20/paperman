@@ -276,6 +276,9 @@ private slots:
    //! links go to the page
    void testAskAboutPapers();
    void testAskPane();
+
+   //! Anything the assistant can suggest is done as one step
+   void testAskArrange();
    void testAskPaneReopens();
 
    //! a stack loaded before it is first drawn gets its preview
