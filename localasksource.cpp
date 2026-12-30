@@ -143,10 +143,15 @@ bool LocalAskSource::isFolder (const QString &path)
 
 void LocalAskSource::stackMoved (const QString &from, const QString &to)
    {
-   if (!_index)
-      return;
-   _index->stackChanged (from);
-   _index->stackChanged (to);
+   stackChanged (from);
+   stackChanged (to);
+   }
+
+
+void LocalAskSource::stackChanged (const QString &stack)
+   {
+   if (_index)
+      _index->stackChanged (stack);
    }
 
 

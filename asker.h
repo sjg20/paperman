@@ -45,7 +45,8 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
     search or for the text of pages of a stack which a search has found, so
     nothing written on a page can make it do more than that.
 
-    If the user asks for papers to be named or filed, the model can suggest
+    If the user asks for papers to be named, filed, split, put together or
+    thrown away, or for a folder, the model can suggest
     this too, if whoever uses this can do it (see setSuggest()). It is no more
     than a list which goes with the answer: whoever shows it asks the user,
     does what they agree to, and says so with changesDone(). Each change is
@@ -73,13 +74,35 @@ public:
       QString quote;    //!< words on the page which show it, if any do
       };
 
-   /** a new name, a new folder, or both, which is suggested for a stack.
-       The paths are below the top of the repository */
+   //! a run of pages which is to be a stack of its own
+   struct Part
+      {
+      int page;         //!< its first page, from 0
+      QString to;       //!< the path it is to have
+      };
+
+   //! what is suggested for a stack
+   enum e_change
+      {
+      C_move,           //!< a new name, a new folder, or both
+      C_folder,         //!< a new folder, with no stack
+      C_split,          //!< divide it into several
+      C_join,           //!< put others into it, after its own pages
+      C_trash           //!< move it to the trash
+      };
+
+   /** something which is suggested. The paths are below the top of the
+       repository */
    struct Change
       {
       QString stack;    //!< the stack
-      QString to;       //!< the path it is to have
-      QString problem;  //!< why it cannot have that, empty if it can
+      QString to;       //!< the path it is to have. For the trash this is
+                        //!< empty until it is done
+      QString problem;  //!< why it cannot be done, empty if it can
+      e_change kind = C_move;
+      QList<Part> parts = {};    //!< for a split, what is taken out of it
+      int pages = 0;             //!< and how many pages it has at first
+      QStringList others = {};   //!< for a join, what goes into it, in order
       };
 
    struct Answer
@@ -114,6 +137,9 @@ public:
 
    //! the most stacks which it can suggest changes to
    static constexpr int max_changes = 100;
+
+   //! the most stacks which it can divide one into
+   static constexpr int max_parts = 100;
 
    //! the most text sent of what was found, after which it has to answer
    static constexpr int max_found_chars = 150000;
@@ -187,6 +213,9 @@ public:
        below the top of the repository */
    void stackMoved (const QString &from, const QString &to);
 
+   //! a stack has other pages now, or has come or gone, whoever did it
+   void stackChanged (const QString &stack);
+
    //! give up on the question being answered, if any
    void stop ();
 
@@ -255,14 +284,43 @@ private:
    void keepFacts (const QJsonArray &given, int number,
                    const QHash<QString, QHash<int, QString> > &sent);
 
+   //! the changes in a reply while they are checked
+   struct Checking;
+
    /** check the changes which the model suggests
 
-      \param given  what it gave
+      \param reply  its reply
       \param wrong  returns what is wrong with them, for the model, with a
                     line for each
-      \returns the changes, without any which would do nothing, or are to a
-               stack which it has not been told of */
-   QList<Change> checkChanges (const QJsonArray &given, QString &wrong);
+      \returns the changes, in the order they are to be done, without any
+               which would do nothing, or are to a stack which it has not
+               been told of */
+   QList<Change> checkChanges (const QJsonObject &reply, QString &wrong);
+
+   //! check the folders it wants made, which come first
+   void checkFolders (const QJsonArray &given, Checking &check);
+
+   /** check that a stack is one which can be changed
+
+      \returns true if so, and that nothing else is to be done to it */
+   bool checkStack (const QString &stack, Checking &check);
+
+   /** work out where a stack goes
+
+      \param change   what is suggested, with its stack. If it cannot go
+                      there, this gets the problem
+      \param obj      has the 'name' and 'folder' which it is to have, either
+                      of them empty to keep what it has
+      \param base     the name to use if none is given, empty for its own
+      \returns the path which it is to have */
+   QString placeFor (Change &change, const QJsonObject &obj,
+                     const QString &base, Checking &check);
+
+   void checkSplit (const QJsonObject &obj, Checking &check);
+   void checkJoin (const QJsonObject &obj, Checking &check);
+
+   //! whether a reply suggests anything to be done
+   static bool hasChanges (const QJsonObject &reply);
 
    //! what was asked for in @p slot is done, and @p text says what it found
    void done (int slot, const QString &text);
@@ -287,7 +345,10 @@ private:
       };
 
    //! say what came of the changes suggested in an answer, for the model
-   static QString outcomeText (const Asked &before);
+   QString outcomeText (const Asked &before) const;
+
+   //! whether a change which was made has been undone since
+   bool isUndone (const Change &change) const;
 
    QList<Asked> _history;
 
@@ -304,6 +365,7 @@ private:
    QStringList _results;         //!< what this turn finds, in order
    int _waiting = 0;             //!< how many of those are still to come
    QHash<QString, QHash<int, QString> > _sent;    //!< pages sent, by stack
+   QHash<QString, int> _pagecounts;    //!< of the stacks read so far
 
    /* what a request is made on behalf of: deleted to give up on it, so
       that an answer which comes later is not used */

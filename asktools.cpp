@@ -475,6 +475,7 @@ void AskTools::read (const QJsonObject &request, QObject *context, Done done)
       result.text = out;
       result.error = error;
       result.stack = stack;
+      result.pagecount = pagecount;
       result.step = !error.isEmpty ()
          ? QObject::tr ("Cannot read %1: %2").arg (stack, error)
          : count == 1 ? QObject::tr ("Read 1 page of %1").arg (stack)

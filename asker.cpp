@@ -244,8 +244,18 @@ QJsonObject Asker::schema () const
                                  {"quote", text}}))}};
 
    if (_suggest)
+      {
       props ["changes"] = list (object ({{"stack", text}, {"name", text},
                                          {"folder", text}}));
+      props ["new_folders"] = list (text);
+      props ["splits"] = list (object ({
+         {"stack", text},
+         {"parts", list (object ({{"page", number}, {"name", text},
+                                  {"folder", text}}))}}));
+      props ["joins"] = list (object ({{"stacks", list (text)},
+                                       {"name", text}, {"folder", text}}));
+      props ["trash"] = list (text);
+      }
    if (_keep_facts)
       {
       QJsonObject paper = Docfacts::schema ().value ("properties")
@@ -308,17 +318,32 @@ void Asker::nextTurn ()
       "- changes: with the answer, if the person asks for papers to be "
       "renamed, moved or filed, each stack to change, exactly as given, with "
       "its new name, without a folder or an extension, and the folder to "
-      "move it to, which must be one there is, or / for the top. Leave "
-      "either empty to keep what it has. The person is shown these as a list "
+      "move it to, or / for the top. Leave either empty to keep what it has. "
+      "The folder must be one there is or be in new_folders.\n"
+      "- new_folders: folders to make, each by its full path. Do this if "
+      "asked to, or if papers are to be filed and no folder there is would "
+      "do, and name each as those beside it are.\n"
+      "- splits: if asked to split stacks, each stack and its parts in "
+      "order, each with the page it starts at, the first at 1, and a name "
+      "and folder as for changes. Read it first, all of its pages unless "
+      "they are to be split evenly, since each part starts where another "
+      "document does.\n"
+      "- joins: if asked to put stacks together, the stacks for each new "
+      "one, in the order their pages are to be, with a name and folder for "
+      "the whole, or empty to keep those of the first.\n"
+      "- trash: if asked to delete papers, the stacks to move to the trash, "
+      "from which they can be put back. You cannot delete anything for "
+      "good.\n"
+      "A stack can only be in one of changes, splits, joins and trash. The "
+      "person is shown all of these as a list "
       "just below your answer and picks the ones they want: nothing is done "
       "until they agree, so never say that it is. The answer is then one "
       "short sentence, with how you chose or what you are unsure of, such as "
       "'These go by sender and month.' It must not repeat the list: do not say "
       "what any paper is, nor its new name or folder. Leave out any stack "
       "which you cannot tell what to do with, and say so. Leave the sources "
-      "empty. Otherwise leave this empty: suggest nothing which "
-      "was not asked for. You cannot delete papers, make folders, or join or "
-      "split stacks, so say that if asked to. To name or file a paper, go by "
+      "empty. Otherwise leave these empty: suggest nothing which "
+      "was not asked for. To name or file a paper, go by "
       "what its pages say, or its facts, and not by its name alone. Name it "
       "as others in the same folder are named, and put it where papers like "
       "it are.\n";
@@ -455,18 +480,18 @@ void Asker::act (const QJsonObject &reply)
    QJsonArray facts = reply.value ("find_facts").toArray ();
    QJsonArray reads = reply.value ("read").toArray ();
    QJsonArray lists = reply.value ("list").toArray ();
-   QJsonArray changes = _suggest ? reply.value ("changes").toArray ()
-                                 : QJsonArray ();
+   bool changes = _suggest && hasChanges (reply);
    int asked = names.size () + text.size () + facts.size ();
    int searches = qMin (asked, int (max_searches));
    int listed = searches + qMin (int (lists.size ()), int (max_searches));
    int things = listed + qMin (int (reads.size ()), int (max_stacks));
 
    if (!reply.value ("answer").toString ().trimmed ().isEmpty ()
-       || !changes.isEmpty ())
+       || changes)
       {
       QString wrong;
-      const QList<Change> checked = checkChanges (changes, wrong);
+      const QList<Change> checked = changes ? checkChanges (reply, wrong)
+                                            : QList<Change> ();
 
       if (wrong.isEmpty () || _corrected || _turn >= max_turns)
          {
@@ -532,6 +557,8 @@ AskTools::Done Asker::gotResult (int slot)
          return;
       for (auto it = result.pages.begin (); it != result.pages.end (); ++it)
          _sent [result.stack] [it.key ()] = it.value ();
+      if (result.pagecount)
+         _pagecounts [result.stack] = result.pagecount;
       if (!result.step.isEmpty ())
          emit step (result.step);
       if (wanted (context))
@@ -609,68 +636,337 @@ static bool pageSays (const QString &page, const QString &quote)
    }
 
 
-QList<Asker::Change> Asker::checkChanges (const QJsonArray &given,
-                                          QString &wrong)
+struct Asker::Checking
    {
    QList<Change> changes;
-   QSet<QString> seen, used;
+   QSet<QString> seen;       //!< the stacks which something is to be done to
+   QSet<QString> used;       //!< the paths which stacks are to have
+   QSet<QString> folders;    //!< the folders which are to be made
+   QString wrong;            //!< what to tell the model
 
+   //! note something wrong with a stack, or a folder, for the model
+   void tell (const QString &what, const QString &problem)
+      { wrong += "- " + what + ": " + problem + "\n"; }
+   };
+
+
+bool Asker::hasChanges (const QJsonObject &reply)
+   {
+   for (const char *key : {"changes", "new_folders", "splits", "joins",
+                           "trash"})
+      if (!reply.value (key).toArray ().isEmpty ())
+         return true;
+   return false;
+   }
+
+
+/** the folder a stack is in, from its path; empty for the top */
+static QString folderOf (const QString &path)
+   {
+   return path.section ('/', 0, -2);
+   }
+
+
+/** a path in a folder, which is empty for the top */
+static QString pathIn (const QString &folder, const QString &name)
+   {
+   return folder.isEmpty () ? name : folder + "/" + name;
+   }
+
+
+/** what a folder can be called which is asked for by some path: what is there
+    already is left as it is, and each name below that is made fit for one */
+static QString folderName (AskSource *source, const QString &path)
+   {
+   QString folder;
+
+   for (const QString &part : path.split ('/', Qt::SkipEmptyParts))
+      {
+      QString name = part;
+
+      if (!source->isFolder (pathIn (folder, name)))
+         {
+         name = Assistant::cleanName (part);
+         while (name.endsWith ('.') || name.endsWith (' '))
+            name.chop (1);
+         }
+      if (name.isEmpty ())
+         return QString ();
+      folder = pathIn (folder, name);
+      }
+   return folder;
+   }
+
+
+void Asker::checkFolders (const QJsonArray &given, Checking &check)
+   {
    for (const QJsonValue &val : given)
       {
-      QJsonObject obj = val.toObject ();
-      QString stack = AskTools::tidyPath (obj.value ("stack").toString ());
-      QString name = Assistant::cleanName (obj.value ("name").toString ());
-      QString folder = obj.value ("folder").toString ().trimmed ();
-      QString was = stack.section ('/', 0, -2), file = stack.section ('/', -1);
-      QString ext, base = removeExtension (file, ext);
-      Change change;
-
-      if (seen.contains (stack) || seen.size () >= max_changes)
-         continue;
-      if (!_tools.isKnown (stack) || _tools.isExcluded (stack))
-         {
-         wrong += "- " + stack + ": no search has found a stack with this "
-                                 "path\n";
-         continue;
-         }
-      seen << stack;
-
-      // the name of a JPEG stack has the number of a page, which is kept
-      if (File::typeFromName (file) == File::Type_jpeg)
-         {
-         QString page_ext;
-         int page;
-
-         File::decodePageNumber (file, base, page, page_ext);
-         }
-
-      // an empty folder means that it stays where it is
-      folder = folder.isEmpty () ? was : AskTools::tidyPath (folder);
-      if (!name.isEmpty () && name != base)
-         file = name + ext;
-      change.stack = stack;
-      change.to = folder.isEmpty () ? file : folder + "/" + file;
-      if (change.to == stack)
-         continue;
+      const QString asked = AskTools::tidyPath (val.toString ());
+      const QString folder = folderName (_source.get (), asked);
 
       // as with anything else, nothing says that a folder is left out
-      if (!_source->isFolder (folder) || _tools.isExcluded (folder))
+      if (folder.isEmpty () || _tools.isExcluded (folder))
          {
-         change.problem = tr ("there is no folder %1").arg (folder);
-         wrong += "- " + stack + ": there is no folder " + folder + "\n";
+         check.tell (asked, "this folder cannot be made");
+         continue;
          }
-      else if (used.contains (change.to)
-               || !_source->realStack (change.to).isEmpty ())
-         {
-         change.problem = tr ("there is one with that name there");
-         wrong += "- " + stack + ": there is a stack called " + change.to
-                  + " already\n";
-         }
-      else
-         used << change.to;
-      changes << change;
+      if (_source->isFolder (folder) || check.folders.contains (folder)
+          || check.changes.size () >= max_changes)
+         continue;
+
+      Change change;
+
+      change.kind = C_folder;
+      change.to = folder;
+      check.changes << change;
+
+      // those on the way to it are made too
+      for (QString dir = folder; !dir.isEmpty (); dir = folderOf (dir))
+         check.folders << dir;
       }
-   return changes;
+   }
+
+
+bool Asker::checkStack (const QString &stack, Checking &check)
+   {
+   if (!_tools.isKnown (stack) || _tools.isExcluded (stack))
+      {
+      check.tell (stack, "no search has found a stack with this path");
+      return false;
+      }
+   if (check.seen.contains (stack))
+      {
+      check.tell (stack, "only one thing can be done to it");
+      return false;
+      }
+   check.seen << stack;
+   return true;
+   }
+
+
+QString Asker::placeFor (Change &change, const QJsonObject &obj,
+                         const QString &base, Checking &check)
+   {
+   const QString &stack = change.stack;
+   QString name = Assistant::cleanName (obj.value ("name").toString ());
+   QString folder = obj.value ("folder").toString ().trimmed ();
+   QString file = stack.section ('/', -1), ext;
+   QString own = removeExtension (file, ext);
+
+   // the name of a JPEG stack has the number of a page, which is kept
+   if (File::typeFromName (file) == File::Type_jpeg)
+      {
+      QString page_ext;
+      int page;
+
+      File::decodePageNumber (file, own, page, page_ext);
+      }
+
+   // an empty folder means that it stays where it is
+   if (folder.isEmpty ())
+      folder = folderOf (stack);
+   else
+      {
+      folder = AskTools::tidyPath (folder);
+      if (!_source->isFolder (folder)
+          && check.folders.contains (folderName (_source.get (), folder)))
+         folder = folderName (_source.get (), folder);
+      }
+   if (name.isEmpty ())
+      name = base;
+   if (!name.isEmpty () && name != own)
+      file = name + ext;
+
+   const QString to = pathIn (folder, file);
+
+   if (to == stack && base.isEmpty ())
+      return to;
+
+   // as with anything else, nothing says that a folder is left out
+   if ((!_source->isFolder (folder) && !check.folders.contains (folder))
+       || _tools.isExcluded (folder))
+      {
+      change.problem = tr ("there is no folder %1").arg (folder);
+      check.tell (stack, "there is no folder " + folder);
+      }
+   else if (check.used.contains (to)
+            || (!change.others.contains (to)
+                && !_source->realStack (to).isEmpty ()))
+      {
+      change.problem = tr ("there is one with that name there");
+      check.tell (stack, "there is a stack called " + to + " already");
+      }
+   else
+      check.used << to;
+   return to;
+   }
+
+
+void Asker::checkSplit (const QJsonObject &obj, Checking &check)
+   {
+   const QJsonArray parts = obj.value ("parts").toArray ();
+   Change change;
+
+   change.kind = C_split;
+   change.stack = AskTools::tidyPath (obj.value ("stack").toString ());
+   if (!checkStack (change.stack, check))
+      return;
+   change.to = change.stack;
+   change.pages = _pagecounts.value (change.stack);
+   if (!change.pages)
+      {
+      change.problem = tr ("its pages have not been read");
+      check.tell (change.stack, "read it before you split it");
+      check.changes << change;
+      return;
+      }
+
+   // each has to have a page
+   int prev = -1;
+   bool ok = parts.size () > 1 && parts.size () <= max_parts;
+
+   for (const QJsonValue &val : parts)
+      {
+      int page = val.toObject ().value ("page").toInt () - 1;
+
+      ok &= (prev == -1 ? page == 0 : page > prev) && page < change.pages;
+      prev = page;
+      }
+   if (!ok)
+      {
+      change.problem = tr ("it does not have those pages");
+      check.tell (change.stack, QString ("this has %1 pages, and each part "
+         "must start after the one before, the first at page 1, with at "
+         "least 2 parts and at most %2").arg (change.pages)
+         .arg (int (max_parts)));
+      check.changes << change;
+      return;
+      }
+
+   // the first part stays in the stack, which can have a new name
+   change.to = placeFor (change, parts [0].toObject (), QString (), check);
+   for (int i = 1; i < parts.size (); i++)
+      {
+      const QJsonObject part = parts [i].toObject ();
+      const int page = part.value ("page").toInt ();
+      const QString name = change.stack.section ('/', -1);
+      QString ext;
+
+      change.parts << Part {page - 1, placeFor (change, part,
+         QString ("%1 page %2").arg (removeExtension (name, ext)).arg (page),
+         check)};
+      }
+   check.changes << change;
+   }
+
+
+void Asker::checkJoin (const QJsonObject &obj, Checking &check)
+   {
+   Change change;
+   bool ok = true;
+
+   change.kind = C_join;
+   for (const QJsonValue &val : obj.value ("stacks").toArray ())
+      {
+      const QString stack = AskTools::tidyPath (val.toString ());
+
+      ok &= checkStack (stack, check);
+      if (change.stack.isEmpty ())
+         change.stack = stack;
+      else
+         change.others << stack;
+      }
+   if (!ok)
+      return;
+   if (change.others.isEmpty ())
+      {
+      check.tell (change.stack, "a join needs two stacks or more");
+      return;
+      }
+   change.to = placeFor (change, obj, QString (), check);
+   for (const QString &other : change.others)
+      if (!File::canJoin (change.stack, other) && change.problem.isEmpty ())
+         {
+         change.problem = tr ("these are different types of file");
+         check.tell (change.stack, other + " is another type of file, which "
+                                   "cannot go into this one");
+         }
+   check.changes << change;
+   }
+
+
+QList<Asker::Change> Asker::checkChanges (const QJsonObject &reply,
+                                          QString &wrong)
+   {
+   Checking check;
+   QSet<QString> moved;
+   auto room = [&check] {
+      return check.changes.size () < max_changes;
+   };
+
+   checkFolders (reply.value ("new_folders").toArray (), check);
+   for (const QJsonValue &val : reply.value ("joins").toArray ())
+      if (room ())
+         checkJoin (val.toObject (), check);
+   for (const QJsonValue &val : reply.value ("splits").toArray ())
+      if (room ())
+         checkSplit (val.toObject (), check);
+   for (const QJsonValue &val : reply.value ("changes").toArray ())
+      {
+      const QJsonObject obj = val.toObject ();
+      Change change;
+
+      change.stack = AskTools::tidyPath (obj.value ("stack").toString ());
+
+      // the first of two for the same stack will do
+      if (!room () || moved.contains (change.stack))
+         continue;
+      moved << change.stack;
+      if (!checkStack (change.stack, check))
+         continue;
+      change.to = placeFor (change, obj, QString (), check);
+      if (change.to != change.stack)
+         check.changes << change;
+      }
+   for (const QJsonValue &val : reply.value ("trash").toArray ())
+      {
+      Change change;
+
+      change.kind = C_trash;
+      change.stack = AskTools::tidyPath (val.toString ());
+      if (room () && checkStack (change.stack, check))
+         check.changes << change;
+      }
+   wrong = check.wrong;
+   return check.changes;
+   }
+
+
+/** a change as it is listed for the model */
+static QString changeText (const Asker::Change &change)
+   {
+   QString text;
+
+   switch (change.kind)
+      {
+      case Asker::C_move :
+         return change.stack + " -> " + change.to;
+      case Asker::C_folder :
+         return "a new folder, " + change.to;
+      case Asker::C_split :
+         text = change.stack + ", split: from page 1 -> " + change.to;
+         for (const Asker::Part &part : change.parts)
+            text += QString ("; from page %1 -> %2").arg (part.page + 1)
+                       .arg (part.to);
+         return text;
+      case Asker::C_join :
+         return change.stack + ", with the pages of "
+                + change.others.join (", ") + " added -> " + change.to;
+      case Asker::C_trash :
+         return change.stack + " -> the trash";
+      }
+   return text;
    }
 
 
@@ -680,7 +976,7 @@ static QString changesText (const QList<Asker::Change> &changes)
    QString text;
 
    for (const Asker::Change &change : changes)
-      text += "- " + change.stack + " -> " + change.to + "\n";
+      text += "- " + changeText (change) + "\n";
    return text;
    }
 
@@ -694,10 +990,46 @@ void Asker::changesDone (int number, const QList<Change> &done)
          before.settled = true;
          before.done = done;
          }
+
+   // it can go on to what came of them
+   for (const Change &change : done)
+      {
+      for (const Part &part : change.parts)
+         if (!_shown.contains (part.to))
+            _shown << part.to;
+      for (const QString &other : change.others)
+         _shown.removeAll (other);
+      }
    }
 
 
-QString Asker::outcomeText (const Asked &before)
+bool Asker::isUndone (const Change &change) const
+   {
+   switch (change.kind)
+      {
+      case C_move :
+      case C_trash :
+         return change.to == change.stack;
+      case C_folder :
+         return !_source->isFolder (change.to);
+      case C_split :
+         // one in the trash was there to be put in it
+         for (const Part &part : change.parts)
+            if (part.to.startsWith ('.')
+                || !_source->realStack (part.to).isEmpty ())
+               return false;
+         return true;
+      case C_join :
+         for (const QString &other : change.others)
+            if (!_source->realStack (other).isEmpty ())
+               return true;
+         return false;
+      }
+   return false;
+   }
+
+
+QString Asker::outcomeText (const Asked &before) const
    {
    QList<Change> kept, undone;
    QString text;
@@ -709,7 +1041,7 @@ QString Asker::outcomeText (const Asked &before)
    if (before.done.isEmpty ())
       return "They did not want these changes, so none was made.\n";
    for (const Change &change : before.done)
-      (change.to == change.stack ? undone : kept) << change;
+      (isUndone (change) ? undone : kept) << change;
    if (!kept.isEmpty ())
       text = "They agreed, and these stacks are now:\n" + changesText (kept);
    if (!undone.isEmpty ())
@@ -717,7 +1049,8 @@ QString Asker::outcomeText (const Asked &before)
       text += "They agreed to these, but have undone them since, so each is "
               "where it was:\n";
       for (const Change &change : undone)
-         text += "- " + change.stack + "\n";
+         text += "- " + (change.kind == C_move ? change.stack
+                                               : changeText (change)) + "\n";
       }
    return text;
    }
@@ -730,9 +1063,23 @@ void Asker::stackMoved (const QString &from, const QString &to)
          stack = to;
    for (Asked &before : _history)
       for (Change &change : before.done)
+         {
          if (change.to == from)
             change.to = to;
+         for (Part &part : change.parts)
+            if (part.to == from)
+               part.to = to;
+         }
+   if (_pagecounts.contains (from))
+      _pagecounts [to] = _pagecounts.take (from);
    _source->stackMoved (from, to);
+   }
+
+
+void Asker::stackChanged (const QString &stack)
+   {
+   _pagecounts.remove (stack);
+   _source->stackChanged (stack);
    }
 
 
@@ -790,8 +1137,10 @@ void Asker::finish (const QJsonObject &reply, const QList<Change> &changes)
       if (answer.show.isEmpty ())
          _shown.clear ();
       for (const Change &change : changes)
-         if (!_shown.contains (change.stack))
-            _shown << change.stack;
+         for (const QString &stack : QStringList (change.stack)
+                                        + change.others)
+            if (!stack.isEmpty () && !_shown.contains (stack))
+               _shown << stack;
       said += "\nYou suggested these changes:\n"
               + changesText (changes).trimmed ();
       }

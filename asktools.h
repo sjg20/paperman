@@ -155,6 +155,9 @@ public:
        either may be hidden, such as in the trash */
    virtual void stackMoved (const QString &from, const QString &to);
 
+   //! a stack has other pages now, or has come or gone
+   virtual void stackChanged (const QString &) {}
+
    /** some of the stacks in the repository, by their paths, chosen to show
        what is in each folder */
    virtual QStringList examples () { return QStringList (); }
@@ -181,6 +184,7 @@ public:
                                    //!< follow; empty if nothing was
       QString error;               //!< why it could not be done, if so
       QString stack;               //!< the stack read, if it was one
+      int pagecount = 0;           //!< how many pages that has
       QHash<int, QString> pages;   //!< the text given of each page read of
                                    //!< it, by page number from 0
       };

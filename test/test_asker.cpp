@@ -50,7 +50,7 @@ namespace {
 class PaperSource : public AskSource
 {
 public:
-   QStringList folders() override { return {"home", "medical", "home/old"}; }
+   QStringList folders() override { return _folders; }
 
    void findNames(const Search &search, QObject *, Found found) override
    {
@@ -136,6 +136,7 @@ public:
       _pages[to] = _pages.take(from);
    }
 
+   QStringList _folders {"home", "medical", "home/old"};
    QString _warning;
    QStringList *_log = nullptr;
    bool _keep = true;
@@ -630,6 +631,162 @@ void TestAsker::testChanges()
    QCOMPARE(listed(s.answer.changes),
             QStringList(scan + ">home/Letter.max"));
    QVERIFY(!s.answer.text.isEmpty());
+}
+
+
+void TestAsker::testArrange()
+{
+   const QString batch = "home/batch.max", a = "home/a.max", b = "home/b.max";
+   const QString print = "home/print.pdf", photo = "home/photo.jpg";
+   auto part = [](int page, const char *name, const char *folder) {
+      return QJsonObject {{"page", page}, {"name", name}, {"folder", folder}};
+   };
+   auto split = [&](const QJsonArray &parts) {
+      return QJsonArray {QJsonObject {{"stack", batch}, {"parts", parts}}};
+   };
+   auto join = [](const QStringList &stacks, const char *name,
+                  const char *folder) {
+      return QJsonArray {QJsonObject {
+         {"stacks", QJsonArray::fromStringList(stacks)}, {"name", name},
+         {"folder", folder}}};
+   };
+
+   // all of it at once, though it has to read what it splits
+   QJsonObject all {
+      {"answer", "By what each is"},
+      {"new_folders", QJsonArray {"tax/2026/", "home", "tax/20:27.", "tax"}},
+      {"splits", split({part(1, "", ""), part(3, "Letter", "tax/2026"),
+                        part(4, "", "tax/20:27.")})},
+      {"joins", join({a, print}, "print", "")},
+      {"changes", QJsonArray {QJsonObject {{"stack", photo}, {"name", "Me"},
+                                           {"folder", "tax"}}}},
+      {"trash", QJsonArray {b}}};
+   Setup s({all});
+
+   s.source->_pages[batch] = QStringList {"One", "Two", "Three", "Four"};
+   for (const QString &stack : {a, b, print, photo})
+      s.source->_pages[stack] = QStringList("Text");
+   s.asker->setView(Asker::View {"home", false, s.source->_pages.keys(), -1});
+
+   // nothing is suggested to something which cannot do it
+   s.asker->ask("Tidy up");
+   QCOMPARE(s.answers, 1);
+   QVERIFY(s.answer.changes.isEmpty());
+   s.asker->setSuggest(true);
+   s.prompts.clear();
+   s.backend->_replies << all << read(batch, {1, 2, 3, 4}) << all;
+   s.asker->ask("Tidy up");
+   QCOMPARE(s.answers, 2);
+   QCOMPARE(s.prompts.size(), 3);
+   QVERIFY(s.prompts[1].contains("- " + batch + ": read it before you split "
+                                 "it\n"));
+
+   // folders come first and the trash last, with names fit to be used
+   QList<Asker::Change> changes = s.answer.changes;
+
+   QCOMPARE(changes.size(), 6);
+   for (const Asker::Change &change : changes)
+      QCOMPARE(change.problem, QString());
+   QCOMPARE(changes[0].kind, Asker::C_folder);
+   QCOMPARE(changes[0].to, QString("tax/2026"));
+   QCOMPARE(changes[1].to, QString("tax/2027"));
+   QCOMPARE(changes[2].kind, Asker::C_join);
+   QCOMPARE(changes[2].stack, a);
+   QCOMPARE(changes[2].others, QStringList(print));
+   QCOMPARE(changes[2].to, QString("home/print.max"));
+   QCOMPARE(changes[3].kind, Asker::C_split);
+   QCOMPARE(changes[3].to, batch);
+   QCOMPARE(changes[3].pages, 4);
+   QCOMPARE(changes[3].parts.size(), 2);
+   QCOMPARE(changes[3].parts[0].page, 2);
+   QCOMPARE(changes[3].parts[0].to, QString("tax/2026/Letter.max"));
+   QCOMPARE(changes[3].parts[1].to, QString("tax/2027/batch page 4.max"));
+   QCOMPARE(changes[4].kind, Asker::C_move);
+   QCOMPARE(changes[4].to, QString("tax/Me.jpg"));
+   QCOMPARE(changes[5].kind, Asker::C_trash);
+   QCOMPARE(changes[5].stack, b);
+
+   // it hears what was done
+   changes[5].to = ".trash/b.max";
+   s.source->_pages.remove(print);
+   s.source->_folders << "tax" << "tax/2026" << "tax/2027";
+   s.source->_pages["tax/2026/Letter.max"] = QStringList("Three");
+   s.source->_pages["tax/2027/batch page 4.max"] = QStringList("Four");
+   s.asker->changesDone(2, changes);
+   s.asker->setView(Asker::View());
+   s.backend->_replies << read("tax/2026/Letter.max", {1}) << say("Three");
+   s.asker->ask("What does the letter say?");
+   QVERIFY2(s.prompts.last().contains("--- page 1 ---\nThree"),
+            qPrintable(s.prompts.last()));
+   QVERIFY(s.prompts.last().contains(
+      "these stacks are now:\n- a new folder, tax/2026\n"
+      "- a new folder, tax/2027\n- " + a + ", with the pages of " + print
+      + " added -> home/print.max\n- " + batch + ", split: from page 1 -> "
+      + batch + "; from page 3 -> tax/2026/Letter.max; from page 4 -> "
+      "tax/2027/batch page 4.max\n- " + photo + " -> tax/Me.jpg\n- " + b
+      + " -> the trash\n"));
+
+   // and what has been undone since, in the order that happens
+   s.asker->stackMoved(".trash/b.max", b);
+   s.source->_pages[print] = QStringList("Text");
+   s.source->_folders.removeAll("tax/2027");
+   s.source->_pages.remove("tax/2027/batch page 4.max");
+   s.backend->_replies << say("Yes");
+   s.asker->ask("Is it all there?");
+
+   QString told = s.prompts.last().section("have undone them since", 1);
+
+   QVERIFY(told.contains("- a new folder, tax/2027\n"));
+   QVERIFY(told.contains("- " + a + ", with the pages of"));
+   QVERIFY(told.contains("- " + b + " -> the trash\n"));
+   QVERIFY(!told.contains("tax/2026\n"));
+
+   // the letter is still there, so not all of the split has gone
+   QVERIFY(!told.contains(", split: "));
+
+   // one which has changed has to be read again before it is split
+   s.asker->stackChanged(batch);
+   s.asker->setView(Asker::View {"home", false, {batch}, -1});
+   s.backend->_replies = {all, say("I cannot")};
+   s.asker->ask("Split it");
+   QVERIFY(s.prompts.last().contains("read it before you split it"));
+
+   // what is wrong with one is said, and shown if it is not put right
+   auto check = [&](QJsonObject bad, const QString &says, int count,
+                    bool fine = false) {
+      bad["answer"] = "Here";
+      s.asker->setView(Asker::View {"home", false, {batch, a, b, print, photo},
+                                    -1});
+      s.backend->_replies = {read(batch, {1}), bad, bad};
+      s.asker->ask("Tidy up");
+      QVERIFY2(s.prompts.last().contains("- " + says),
+               qPrintable(s.prompts.last()));
+      QCOMPARE(s.answer.changes.size(), count);
+      if (count)
+         QCOMPARE(s.answer.changes.last().problem.isEmpty(), fine);
+   };
+
+   check({{"splits", split({part(1, "", ""), part(5, "x", "")})}},
+         batch + ": this has 4 pages", 1);
+   check({{"splits", split({part(2, "", ""), part(3, "x", "")})}},
+         batch + ": this has 4 pages", 1);
+   check({{"splits", split({part(1, "", ""), part(2, "x", ""),
+                            part(3, "x", "")})}},
+         batch + ": there is a stack called home/x.max already", 1);
+   check({{"splits", split({part(1, "", ""), part(2, "x", "nowhere")})}},
+         batch + ": there is no folder nowhere", 1);
+   check({{"joins", join({photo, a}, "", "")}},
+         photo + ": " + a + " is another type of file", 1);
+   check({{"joins", join({a}, "", "")}}, a + ": a join needs two", 0);
+   check({{"joins", join({a, b}, "", "")}, {"trash", QJsonArray {b}}},
+         b + ": only one thing can be done to it", 1, true);
+   check({{"trash", QJsonArray {"home/gone.max"}}},
+         "home/gone.max: no search has found", 0);
+   check({{"new_folders", QJsonArray {".."}}},
+         "..: this folder cannot be made", 0);
+   s.asker->setExcluded({"medical"});
+   check({{"new_folders", QJsonArray {"medical/new"}}},
+         "medical/new: this folder cannot be made", 0);
 }
 
 
