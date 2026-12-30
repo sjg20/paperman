@@ -38,6 +38,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 
 #include "desktopmodel.h"
 #include "desktopundo.h"
+#include "activitylog.h"
 #include "dirmodel.h"
 #include "file.h"
 #include "pagecover.h"
@@ -232,7 +233,8 @@ void Desktopmodel::reorderPages (QModelIndex &ind, const QVector<int> &order)
 
 bool Desktopmodel::splitStack (QModelIndex &ind, const QList<int> &firsts,
                                const QStringList &names, const QString &name,
-                               const QList<Docfacts> &facts)
+                               const QList<Docfacts> &facts,
+                               QStringList *made)
    {
    QModelIndexList list;
 
@@ -266,7 +268,13 @@ bool Desktopmodel::splitStack (QModelIndex &ind, const QList<int> &firsts,
    Docfacts own = facts.value (0);
 
    _undo->beginMacro (tr ("Split stack"));
-   _undo->push (new UCSplitStack (this, ind, firsts, names, facts.mid (1)));
+
+   UCSplitStack *cmd = new UCSplitStack (this, ind, firsts, names,
+                                         facts.mid (1));
+
+   _undo->push (cmd);
+   if (made)
+      *made = cmd->newnames ();
    if (!name.isEmpty () || !own.isEmpty ())
       renameStacks (QModelIndexList () << QModelIndex (stack),
                     QStringList () << name, QList<Docfacts> () << own);
@@ -419,6 +427,118 @@ int Desktopmodel::fileStacks (QList<StackMove> &moves, QString *error)
    if (error)
       *error = why;
    return moves.size ();
+   }
+
+
+int Desktopmodel::trashFiles (QList<StackMove> &moves, QString *error)
+   {
+   for (StackMove &move : moves)
+      {
+      const QFileInfo fi (QDir::cleanPath (move.from));
+      QString root = activityRoot (fi.path ());
+
+      // what is not in a repository has no trash here, so it goes nowhere
+      move.to = move.from;
+      if (root.isEmpty ())
+         continue;
+
+      root = QDir::cleanPath (root);
+
+      const QString trash = root + "/" + ActivityLog::trashName ();
+
+      if (QDir ().mkdir (trash))
+         utilSetDirGroup (trash);
+      move.to = trash + "/" + fi.fileName ();
+      }
+   return fileStacks (moves, error);
+   }
+
+
+QString Desktopmodel::splitFile (const QString &path, const QList<int> &firsts,
+                                 const QStringList &names, QStringList &made)
+   {
+   const QFileInfo fi (QDir::cleanPath (path));
+   QModelIndex ind = index (fi.fileName (), loadDesk (fi.path ()));
+
+   made.clear ();
+   if (!ind.isValid ())
+      return tr ("There is no stack at %1 any more").arg (path);
+   if (!splitStack (ind, firsts, names, QString (), {}, &made))
+      return tr ("%1 does not have the pages to divide it in this way")
+                .arg (path);
+   for (QString &name : made)
+      name = fi.path () + "/" + name;
+   return made.size () == firsts.size () ? QString ()
+      : tr ("%1 cannot be divided").arg (path);
+   }
+
+
+QString Desktopmodel::joinFiles (const QStringList &paths)
+   {
+   const QFileInfo first (QDir::cleanPath (paths.value (0)));
+   const QString dir = first.path ();
+   QStringList others;
+   QList<StackMove> moves;
+
+   // see that it can be done before anything is moved
+   for (const QString &path : paths)
+      if (!QFileInfo (path).isFile ())
+         return tr ("There is no stack at %1 any more").arg (path);
+   for (const QString &path : paths.mid (1))
+      {
+      const QFileInfo fi (QDir::cleanPath (path));
+
+      if (!File::canJoin (first.fileName (), fi.fileName ()))
+         return tr ("%1 cannot go into %2, which is another type of file")
+                   .arg (fi.fileName (), first.fileName ());
+      if (fi.path () != dir)
+         moves << StackMove {fi.filePath (), dir + "/" + fi.fileName ()};
+      }
+
+   // they can only be put together on one desk
+   QString error;
+
+   if (!loadDesk (dir).isValid ())
+      return tr ("%1 cannot be changed").arg (first.filePath ());
+
+   const int wanted = moves.size ();
+
+   if (wanted && fileStacks (moves, &error) != wanted)
+      return error;
+   for (const QString &path : paths.mid (1))
+      {
+      QString now = QDir::cleanPath (path);
+
+      for (const StackMove &move : moves)
+         if (move.from == now)
+            now = move.to;
+      others << QFileInfo (now).fileName ();
+      }
+
+   QModelIndex parent = loadDesk (dir);
+   QModelIndex dest = index (first.fileName (), parent);
+   QModelIndexList list = listFromFilenames (others, parent);
+
+   if (!dest.isValid () || list.size () != others.size ()
+       || !checkScanStack (list, parent))
+      return tr ("%1 cannot be changed").arg (first.filePath ());
+
+   // to undo this takes the number of pages which each has
+   list.prepend (dest);
+   for (const QModelIndex &ind : list)
+      {
+      err_info *err = getFile (ind)->load ();
+
+      if (err)
+         return err->errstr;
+      }
+   list.removeFirst ();
+   _undo->push (new UCStackStacks (this, dest, list,
+                                   getFile (dest)->pagecount (), nullptr));
+   for (const QString &name : others)
+      if (QFileInfo::exists (dir + "/" + name))
+         return tr ("%1 cannot be changed").arg (first.filePath ());
+   return QString ();
    }
 
 

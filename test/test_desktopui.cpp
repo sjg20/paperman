@@ -2192,6 +2192,139 @@ void TestDesktopUi::testMakeFolders()
 }
 
 
+void TestDesktopUi::testArrangeFiles()
+{
+   Desktopmodel *model;
+   Mainwindow me;
+   auto path = setupRepo();
+   const QString one = path + "/main/one/", other = path + "/other/";
+   const QString trash = path + "/.maxview-trash/";
+
+   QVERIFY(QFile::copy(testSrc + "/testfile.max", one + "findme.max"));
+   QVERIFY(QFile::copy(testSrc + "/testfile.max", other + "findtoo.max"));
+   QVERIFY(QFile::copy(testSrc + "/testpdf.pdf", other + "print.pdf"));
+   QVERIFY(QFile::copy(testSrc + "/greyscale_gradient.jpg",
+                       other + "photo.jpg"));
+
+   Desktopwidget *desktop = me.getDesktop();
+   QVERIFY(!desktop->addDir(path));
+   model = desktop->getModel();
+   me.resize(1024, 768);
+   me.show();
+   QVERIFY(QTest::qWaitForWindowExposed(&me));
+   QTest::qWait(50);
+
+   // the results of a search show two of them, though not their folders
+   Desktopview *view = desktop->getView();
+
+   desktop->startSearch(path, "find");
+   desktop->specialView("Showing the results of folder search");
+
+   QModelIndex root = view->rootIndexSource();
+   QCOMPARE(model->rowCount(root), 2);
+
+   auto pagesOf = [](const QString &pathname) {
+      QFileInfo fi(pathname);
+      std::unique_ptr<File> file(File::createFile(fi.path() + "/",
+         fi.fileName(), nullptr, File::typeFromName(fi.fileName())));
+
+      return fi.exists() && !file->load() ? file->pagecount() : -1;
+   };
+   auto shown = [&](const QString &name) {
+      QModelIndex ind = model->index(name, root);
+
+      return ind.isValid() && !model->getFile(ind)->load()
+                ? model->getFile(ind)->pagecount() : -1;
+   };
+   const int pages = pagesOf(one + "findme.max");
+   const int print = pagesOf(other + "print.pdf");
+   QUndoStack *undo = model->getUndoStack();
+   const int steps = undo->count();
+   QStringList made;
+   QString error;
+
+   QVERIFY(pages > 2 && print > 0);
+   QCOMPARE(shown("findme.max"), pages);
+
+   QSignalSpy changed(model, &Desktopmodel::stackChanged);
+
+   // it must have the pages, and be there
+   QVERIFY(!model->splitFile(one + "findme.max", {pages}, {"a"}, made)
+               .isEmpty());
+   QVERIFY(!model->splitFile(one + "gone.max", {1}, {"a"}, made).isEmpty());
+   QCOMPARE(undo->count(), steps);
+
+   QCOMPARE(model->splitFile(one + "findme.max", {1, 2}, {"second", "rest"},
+                             made), QString());
+   QCOMPARE(made, QStringList({one + "second.max", one + "rest.max"}));
+   QCOMPARE(undo->count(), steps + 1);
+   QCOMPARE(changed.count(), 3);
+   QCOMPARE(pagesOf(one + "findme.max"), 1);
+   QCOMPARE(pagesOf(made[0]), 1);
+   QCOMPARE(pagesOf(made[1]), pages - 2);
+   QCOMPARE(model->rowCount(root), 2);
+   QCOMPARE(shown("findme.max"), 1);
+   undo->undo();
+   QCOMPARE(pagesOf(one + "findme.max"), pages);
+   QCOMPARE(pagesOf(made[0]), -1);
+   QCOMPARE(shown("findme.max"), pages);
+   undo->redo();
+   QCOMPARE(pagesOf(made[1]), pages - 2);
+   undo->undo();
+
+   // a type which takes only its own is refused before anything is moved
+   QVERIFY(!model->joinFiles({other + "photo.jpg", one + "findme.max"})
+               .isEmpty());
+   QVERIFY(QFile::exists(one + "findme.max"));
+
+   // stacks from two folders, one of another type, go in as they are given
+   const int before = undo->index();
+
+   QCOMPARE(model->joinFiles({one + "findme.max", other + "print.pdf",
+                              other + "findtoo.max"}), QString());
+   QCOMPARE(pagesOf(one + "findme.max"), 2 * pages + print);
+   QVERIFY(!QFile::exists(other + "print.pdf"));
+   QVERIFY(!QFile::exists(other + "findtoo.max"));
+   QCOMPARE(model->rowCount(root), 1);
+   QCOMPARE(shown("findme.max"), 2 * pages + print);
+   while (undo->index() > before)
+      undo->undo();
+   QCOMPARE(pagesOf(one + "findme.max"), pages);
+   QCOMPARE(pagesOf(other + "print.pdf"), print);
+   QCOMPARE(pagesOf(other + "findtoo.max"), pages);
+   QCOMPARE(QDir(one).entryList(QDir::Files), QStringList("findme.max"));
+
+   // the trash keeps two of one name apart, and says what each was
+   QList<StackMove> moves {{one + "findme.max", ""},
+                           {other + "findtoo.max", ""}};
+
+   QVERIFY(QDir().mkpath(trash));
+   QVERIFY(QFile::copy(testSrc + "/testfile.max", trash + "findme.max"));
+   QCOMPARE(model->trashFiles(moves, &error), 2);
+   QCOMPARE(error, QString());
+   QVERIFY(!QFile::exists(one + "findme.max"));
+   QVERIFY(moves[0].to != trash + "findme.max");
+   QCOMPARE(moves[1].to, trash + "findtoo.max");
+   QVERIFY(QFile::exists(moves[0].to) && QFile::exists(moves[1].to));
+   if (ActivityLog::enabled()) {
+      QList<Activity> acts;
+
+      QVERIFY(!ActivityLog(path).read(acts));
+      QCOMPARE(acts.last().action, Activity::A_trash);
+      QCOMPARE(acts.last().path, QString("other/findtoo.max"));
+      QCOMPARE(acts.last().kept, QString("findtoo.max"));
+   }
+   undo->undo();
+   QCOMPARE(pagesOf(one + "findme.max"), pages);
+   QCOMPARE(pagesOf(other + "findtoo.max"), pages);
+
+   // its folder shows it as it should be
+   desktop->exitSearch();
+   QVERIFY(desktop->showStack(one + "findme.max", 0));
+   QCOMPARE(model->rowCount(view->rootIndexSource()), 1);
+}
+
+
 // Keep some words with a page of a stack, as OCR would
 static void sayOnPage(const QString &dir, const QString &fname, int pagenum,
                       const QString &text)

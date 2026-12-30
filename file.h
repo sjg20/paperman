@@ -100,6 +100,13 @@ public:
    //! given a filename, deduce its type from its extension
    static e_type typeFromName (const QString &fname);
 
+   /** whether a stack can be put into another: this takes one of its own
+       type, or if it is a .max or a PDF, one of another, which is converted
+
+      \param dest   the filename of the stack which gets the pages
+      \param fname  the filename of the other */
+   static bool canJoin (const QString &dest, const QString &fname);
+
    /**
     * Decode the base and page number from a filename
     *

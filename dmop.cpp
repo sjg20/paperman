@@ -703,17 +703,7 @@ err_info *Desktopmodel::opFileStack (StackMove &move)
          continue;
          }
 
-      File *fnew = desk->createFile (dest + "/", moved.first ());
-
-      fnew->gatherPages ();
-      fnew->setPos (f->pos ());
-      fnew->setPagenum (f->pagenum ());
-      removeRows (row, 1, parent);
-      desk->insertAt (row, fnew);
-      beginInsertRows (parent, row, row);
-      desk->updateRowCount ();
-      endInsertRows ();
-      buildItem (index (row, 0, parent));
+      renewFile (desk, row, dest + "/", moved.first (), f->pagenum ());
       }
 
    // where a folder is not loaded, there is just the record of its layout
@@ -737,6 +727,77 @@ err_info *Desktopmodel::opFileStack (StackMove &move)
    move.pos = pos;
    emit stackMoved (from, move.to);
    return NULL;
+   }
+
+
+void Desktopmodel::renewFile (Desk *desk, int row, const QString &dir,
+                              const QString &name, int pagenum)
+   {
+   QModelIndex parent = index (_desks.indexOf (desk), 0, QModelIndex ());
+   File *fnew = desk->createFile (dir, name);
+
+   fnew->gatherPages ();
+   fnew->setPos (desk->getFile (row)->pos ());
+   fnew->setPagenum (pagenum);
+   removeRows (row, 1, parent);
+   desk->insertAt (row, fnew);
+   beginInsertRows (parent, row, row);
+   desk->updateRowCount ();
+   endInsertRows ();
+   buildItem (index (row, 0, parent));
+   }
+
+
+void Desktopmodel::renewCopies (const QString &dir, const QStringList &names)
+   {
+   if (dir.isEmpty () || isRemoteDir (dir))
+      return;
+
+   const QString folder = QDir::cleanPath (dir);
+
+   for (const QString &name : names)
+      emit stackChanged (folder + "/" + name);
+   for (Desk *desk : _desks)
+      {
+      if (QDir::cleanPath (desk->dir ()) == folder)
+         continue;
+      for (int row = desk->rowCount () - 1; row >= 0; row--)
+         {
+         File *f = desk->getFile (row);
+         const QString name = f->filename ();
+
+         if (!names.contains (name)
+             || QFileInfo (QDir::cleanPath (f->pathname ())).path () != folder)
+            continue;
+         if (QFileInfo (folder + "/" + name).isFile ())
+            renewFile (desk, row, folder + "/", name, 0);
+         else
+            removeRows (row, 1, index (_desks.indexOf (desk), 0,
+                                       QModelIndex ()));
+         }
+      }
+   }
+
+
+QModelIndex Desktopmodel::loadDesk (const QString &dir)
+   {
+   const QString path = QDir::cleanPath (dir);
+   QModelIndex ind = deskFromDirname (path);
+   QString root = activityRoot (path);
+
+   if (ind.isValid () || root.isEmpty () || !QFileInfo (path).isDir ())
+      return ind;
+
+   root = QDir::cleanPath (root);
+
+   Desk *desk = new Desk (path + "/", root + "/");
+
+   desk->setDebugLevel (_debug_level);
+   desk->addFiles (path + "/", nullptr);
+   beginInsertRows (QModelIndex (), _desks.size (), _desks.size ());
+   _desks << desk;
+   endInsertRows ();
+   return index (_desks.size () - 1, 0, QModelIndex ());
    }
 
 
