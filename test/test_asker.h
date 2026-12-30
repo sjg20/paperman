@@ -50,6 +50,10 @@ private slots:
    //! came of them
    void testChanges();
 
+   //! It can suggest folders to make, stacks to split or put together, and
+   //! what to throw away
+   void testArrange();
+
    //! It has only so many turns, and is told when it is the last
    void testLimits();
 

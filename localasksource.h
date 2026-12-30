@@ -98,6 +98,7 @@ public:
    QString realStack (const QString &path) override;
    bool isFolder (const QString &path) override;
    void stackMoved (const QString &from, const QString &to) override;
+   void stackChanged (const QString &stack) override;
    void findNames (const Search &search, QObject *context,
                    Found found) override;
    void findText (const Search &search, QObject *context,
