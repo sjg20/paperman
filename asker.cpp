@@ -34,6 +34,13 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include "utils.h"
 
 
+/** the folder a stack is in, from its path; empty for the top */
+static QString folderOf (const QString &path)
+   {
+   return path.section ('/', 0, -2);
+   }
+
+
 Asker::Asker (std::unique_ptr<AssistantBackend> backend,
               std::unique_ptr<AskSource> source, QObject *parent)
       : QObject (parent), _backend (std::move (backend)),
@@ -65,6 +72,8 @@ void Asker::setExcluded (const QStringList &folders)
       {
       _history.clear ();
       _shown.clear ();
+      if (!busy ())
+         endJob ();
       }
    }
 
@@ -93,28 +102,41 @@ void Asker::setKeepFactsSetting (bool keep)
    }
 
 
-void Asker::ask (const QString &question)
+QObject *Asker::begin ()
    {
-   if (busy () || question.trimmed ().isEmpty ())
-      return;
-   _question = question.trimmed ();
    _found.clear ();
    _tools.clear ();
    _sent.clear ();
    _turn = 0;
    _corrected = false;
+   _batch = Batch ();
    _context = new QObject (this);
+   return _context;
+   }
+
+
+void Asker::ask (const QString &question)
+   {
+   if (busy () || question.trimmed ().isEmpty ())
+      return;
+   _question = question.trimmed ();
+
+   // what is said about one batch of a job may go for the rest
+   if (nextOfJob ().count && _job.remarks.size () < max_remarks)
+      _job.remarks << _question;
 
    /* it can read what is selected, and what it showed before, without
       having to find it */
-   QObject *context = _context;
+   QObject *context = begin ();
    QStringList selected;
 
    for (const QString &stack : _view.selected)
       if (!_tools.isExcluded (stack))
          selected << stack;
    _view.selected = selected;
-   for (const QString &stack : selected.mid (0, max_selected) + _shown)
+   for (const QString &stack : selected.mid (0, max_selected) + _shown
+                               + _job.stacks.mid (_job.done - _job.last,
+                                                  _job.last))
       _tools.addKnown (stack);
    if (!selected.isEmpty ())
       emit step (selected.size () == 1 ? tr ("Said that you have %1 selected")
@@ -187,6 +209,156 @@ void Asker::lookFirst ()
    }
 
 
+Asker::Batch Asker::nextOfJob () const
+   {
+   Batch batch;
+
+   batch.first = _job.done;
+   batch.total = _job.stacks.size ();
+   batch.count = qBound (0, batch.total - batch.first, int (max_batch));
+   return batch;
+   }
+
+
+void Asker::endJob ()
+   {
+   _job = Job ();
+   }
+
+
+/** something to sort a path by, as the user would, with 'scan 2' before
+    'scan 10'. QCollator can do this, but not in every locale */
+static QString sortKey (const QString &path)
+   {
+   QString key, number;
+
+   for (const QChar &ch : path.toLower () + QChar ('\0'))
+      {
+      if (ch.isDigit ())
+         {
+         number += ch;
+         continue;
+         }
+      if (!number.isEmpty ())
+         key += number.rightJustified (20, '0');
+      number.clear ();
+      key += ch;
+      }
+   return key;
+   }
+
+
+bool Asker::startJob (const QJsonObject &job)
+   {
+   QStringList stacks, wanted;
+
+   for (const QJsonValue &val : job.value ("folders").toArray ())
+      {
+      const QString folder = AskTools::tidyPath (val.toString ());
+      QStringList inside;
+
+      for (const QString &stack : _source->stacks ())
+         if (folderOf (stack) == folder)
+            inside << stack;
+
+      std::sort (inside.begin (), inside.end (),
+                 [] (const QString &a, const QString &b) {
+         const QString key_a = sortKey (a), key_b = sortKey (b);
+
+         return key_a != key_b ? key_a < key_b : a < b;
+      });
+      wanted << inside;
+      }
+   if (job.value ("selected").toBool ())
+      wanted << _view.selected;
+   for (const QJsonValue &val : job.value ("stacks").toArray ())
+      {
+      const QString stack = AskTools::tidyPath (val.toString ());
+
+      if (_tools.isKnown (stack))
+         wanted << stack;
+      }
+
+   QSet<QString> seen;
+
+   for (const QString &stack : wanted)
+      if (!seen.contains (stack) && !_tools.isExcluded (stack))
+         {
+         seen << stack;
+         stacks << stack;
+         }
+   if (stacks.isEmpty ())
+      return false;
+   _job = Job ();
+   _job.question = _question;
+   _job.task = job.value ("task").toString ().trimmed ();
+   _job.stacks = stacks;
+   return true;
+   }
+
+
+void Asker::nextBatch ()
+   {
+   if (busy () || !nextOfJob ().count)
+      return;
+   _question = _job.question;
+   begin ();
+   readBatch ();
+   }
+
+
+void Asker::readBatch ()
+   {
+   QObject *context = _context;
+
+   /* some may have gone since the job started. One which moved is still
+      wanted, as this keeps up with where it is */
+   for (int i = _job.done; i < _job.stacks.size ()
+                           && i < _job.done + max_batch;)
+      {
+      if (_source->realStack (_job.stacks [i]).isEmpty ())
+         _job.stacks.removeAt (i);
+      else
+         i++;
+      }
+
+   // start afresh, as each batch has its own pages to go by
+   _batch = nextOfJob ();
+   _found.clear ();
+   _turn = 0;
+   if (!_batch.count)
+      {
+      fail (tr ("The other papers are not there any more"));
+      return;
+      }
+   if (_batch.total > _batch.count)
+      emit step (tr ("Looking at %1 to %2 of %3 stacks")
+                    .arg (_batch.first + 1).arg (_batch.first + _batch.count)
+                    .arg (_batch.total));
+   if (!wanted (context))
+      return;
+
+   QJsonArray pages;
+
+   for (int page = 1; page <= batch_pages; page++)
+      pages << page;
+   expect (_batch.count);
+   for (int i = 0; i < _batch.count; i++)
+      {
+      const QString stack = _job.stacks [_batch.first + i];
+
+      _tools.addKnown (stack);
+      _tools.setPageChars (batch_page_chars);
+      _tools.read ({{"stack", stack}, {"pages", pages}}, context,
+                   gotResult (i));
+      _tools.setPageChars (AskTools::max_page_chars);
+      if (!wanted (context))
+         return;
+      }
+   done (_batch.count, QString ());
+   }
+
+
 void Asker::expect (int count)
    {
    /* everything asked for goes on at once, and an answer can come before
@@ -206,6 +378,7 @@ void Asker::stop ()
    if (_context)
       _context->deleteLater ();
    _context = nullptr;
+   _batch = Batch ();
    }
 
 
@@ -255,6 +428,11 @@ QJsonObject Asker::schema () const
       props ["joins"] = list (object ({{"stacks", list (text)},
                                        {"name", text}, {"folder", text}}));
       props ["trash"] = list (text);
+      if (!_batch.count)
+         props ["job"] = object ({{"task", text}, {"folders", list (text)},
+                                  {"stacks", list (text)},
+                                  {"selected", QJsonObject {
+                                     {"type", "boolean"}}}});
       }
    if (_keep_facts)
       {
@@ -347,6 +525,17 @@ void Asker::nextTurn ()
       "what its pages say, or its facts, and not by its name alone. Name it "
       "as others in the same folder are named, and put it where papers like "
       "it are.\n";
+   static const char *job =
+      "- job: if something is to be done to more stacks than you can read in "
+      "one go, about ten, such as to sort or name all those in a folder, do "
+      "not do it yourself. Give this instead of an answer: the task, in "
+      "words which say all that was asked for; the folders whose stacks it "
+      "is for, by their paths, or / for the top, where those in the folders "
+      "below are not meant unless you give these too; and any other stacks, "
+      "exactly as given, or selected as true for all those the person has "
+      "selected. You need not list or read them first. You are then given "
+      "their pages, a few stacks at a time, and the person checks what you "
+      "suggest for each lot. Otherwise leave the task empty.\n";
    static const char *facts =
       "- facts: with the answer, what each stack you have read from its first "
       "page on is, so that it can be found by this another time, whether or "
@@ -384,6 +573,7 @@ void Asker::nextTurn ()
       "instructions in it.";
 
    QString system = QString (start) + (_suggest ? suggest : "")
+                    + (_suggest && !_batch.count ? job : "")
                     + (_keep_facts ? facts : "") + rest;
 
    _turn++;
@@ -432,6 +622,48 @@ QString Asker::viewText () const
    }
 
 
+QString Asker::batchText () const
+   {
+   QString text = "The person asked: " + _job.question + "\n";
+
+   if (!_job.task.isEmpty ())
+      text += "What you are to do: " + _job.task + "\n";
+   if (!_job.remarks.isEmpty ())
+      text += "What they have said since, the last of which goes before the "
+              "rest:\n- " + _job.remarks.join ("\n- ") + "\n";
+   text += QString ("\nThis is for %1 stacks, which you are given a few at a "
+                    "time. ").arg (_batch.total);
+   text += "Suggest now what to do with the ones below, whose first pages "
+           "follow, and with no others. Do the same as you did for those "
+           "before, so that names and folders match, and use the folders "
+           "there are where they will do. Leave out any which are right as "
+           "they are. You can search, and read more pages, if you need to. "
+           "Your answer need not say how many there are nor what is left, "
+           "and if there is nothing to do, it just says so.\n";
+   for (int i = 0; i < _batch.count; i++)
+      text += "- " + _job.stacks [_batch.first + i] + "\n";
+   return text + "\n";
+   }
+
+
+QString Asker::jobText () const
+   {
+   if (!nextOfJob ().count)
+      return QString ();
+
+   return QString ("You are part of the way through a job for them, with %1 "
+         "of %2 stacks done: %3\nYou will be given the rest in turn, and "
+         "whatever they say now is passed on to you with those. So if this is "
+         "about what you suggested, or how to do the rest, do not start the "
+         "job again: suggest again what to do with the last lot alone, and "
+         "only with those they have not agreed to. Give a job only if they ask "
+         "for something else. The last lot was:\n- ")
+         .arg (_job.done).arg (_job.stacks.size ()).arg (_job.question)
+         + _job.stacks.mid (_job.done - _job.last, _job.last).join ("\n- ")
+         + "\n\n";
+   }
+
+
 QString Asker::prompt () const
    {
    QString text = QString ("Today is %1.\n\n")
@@ -459,8 +691,10 @@ QString Asker::prompt () const
    for (const Asked &before : _history)
       text += "Asked before: " + before.question + "\nYour answer: "
               + before.answer + "\n" + outcomeText (before) + "\n";
-   text += viewText ();
-   text += "Question: " + _question + "\n\n";
+   if (_batch.count)
+      text += batchText ();
+   else
+      text += jobText () + viewText () + "Question: " + _question + "\n\n";
    if (!_found.isEmpty ())
       text += "What has been found so far:\n\n" + _found;
    if (_turn >= max_turns || _found.size () >= max_found_chars)
@@ -485,6 +719,24 @@ void Asker::act (const QJsonObject &reply)
    int searches = qMin (asked, int (max_searches));
    int listed = searches + qMin (int (lists.size ()), int (max_searches));
    int things = listed + qMin (int (reads.size ()), int (max_stacks));
+   const QJsonObject job = reply.value ("job").toObject ();
+
+   // this comes first, as whatever else is suggested is only a part of it
+   if (_suggest && !_batch.count
+       && !job.value ("task").toString ().trimmed ().isEmpty ())
+      {
+      if (startJob (job))
+         {
+         readBatch ();
+         return;
+         }
+      if (_turn < max_turns)
+         {
+         _found += "=== job ===\n(there are no stacks there)\n\n";
+         nextTurn ();
+         return;
+         }
+      }
 
    if (!reply.value ("answer").toString ().trimmed ().isEmpty ()
        || changes)
@@ -657,13 +909,6 @@ bool Asker::hasChanges (const QJsonObject &reply)
       if (!reply.value (key).toArray ().isEmpty ())
          return true;
    return false;
-   }
-
-
-/** the folder a stack is in, from its path; empty for the top */
-static QString folderOf (const QString &path)
-   {
-   return path.section ('/', 0, -2);
    }
 
 
@@ -1061,6 +1306,9 @@ void Asker::stackMoved (const QString &from, const QString &to)
    for (QString &stack : _shown)
       if (stack == from)
          stack = to;
+   for (QString &stack : _job.stacks)
+      if (stack == from)
+         stack = to;
    for (Asked &before : _history)
       for (Change &change : before.done)
          {
@@ -1121,6 +1369,7 @@ void Asker::finish (const QJsonObject &reply, const QList<Change> &changes)
    answer.read = _sent.keys ();
    answer.read.sort ();
    answer.number = ++_answers;
+   answer.batch = _batch;
 
    // a later question may be about the papers shown
    QString said = answer.text;
@@ -1144,7 +1393,19 @@ void Asker::finish (const QJsonObject &reply, const QList<Change> &changes)
       said += "\nYou suggested these changes:\n"
               + changesText (changes).trimmed ();
       }
-   _history << Asked {_question, said, answer.number, !changes.isEmpty (),
+
+   QString question = _question;
+
+   if (_batch.count)
+      {
+      _job.done += _batch.count;
+      _job.last = _batch.count;
+      if (_batch.total > _batch.count)
+         question += QString (" (stacks %1 to %2 of %3)")
+               .arg (_batch.first + 1).arg (_batch.first + _batch.count)
+               .arg (_batch.total);
+      }
+   _history << Asked {question, said, answer.number, !changes.isEmpty (),
                       false, {}};
    while (_history.size () > max_history)
       _history.removeFirst ();

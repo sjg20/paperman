@@ -64,6 +64,12 @@ private slots:
    void testFollowOn();
    void testStop();
 
+   //! Something to do to many papers is done a batch at a time
+   void testJob();
+
+   //! A job goes on past whatever happens to its papers, or to a batch
+   void testJobChanges();
+
    //! Names and text are found in a real folder, and pages read
    void testLocalSource();
 

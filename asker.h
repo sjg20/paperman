@@ -53,6 +53,13 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
     checked first. If there is something wrong with one then the model is
     told, once, so that it can put it right.
 
+    When there is something to do to more papers than it can read at once,
+    such as sorting a folder, it says which they are, and this goes through
+    them as a job, a batch at a time. It is given the first pages of each
+    stack in the batch and suggests what to do with those, as an answer of
+    its own. The next batch waits for nextBatch(), so that the user can
+    check each one, or say something to be borne in mind for the rest.
+
     With its answer the model also says what each paper it read is: who it
     is from, its date and so on. These facts are kept with those stacks which
     have none, so that a later question can find them by it.
@@ -105,6 +112,17 @@ public:
       QStringList others = {};   //!< for a join, what goes into it, in order
       };
 
+   //! how far through a job something is
+   struct Batch
+      {
+      int first = 0;       //!< the first stack in it, from 0
+      int count = 0;       //!< how many it has, 0 if it is not of a job
+      int total = 0;       //!< how many the job has
+
+      //! how many are left after it
+      int left () const { return total - first - count; }
+      };
+
    struct Answer
       {
       QString text;
@@ -113,6 +131,7 @@ public:
       QList<Change> changes;  //!< what is suggested, if that was asked for
       QStringList read;    //!< each stack whose pages were sent
       int number = 0;      //!< which answer this is, counting from 1
+      Batch batch = {};    //!< the part of a job which it is about, if any
       };
 
    /** what is on the user's screen, so that a question can be about "these"
@@ -137,6 +156,16 @@ public:
 
    //! the most stacks which it can suggest changes to
    static constexpr int max_changes = 100;
+
+   //! the most stacks in each batch of a job
+   static constexpr int max_batch = 12;
+
+   //! how many pages of each it is given at first, and the most text of each
+   static constexpr int batch_pages = 3;
+   static constexpr int batch_page_chars = 2500;
+
+   //! the most things said during a job which are borne in mind for the rest
+   static constexpr int max_remarks = 10;
 
    //! the most stacks which it can divide one into
    static constexpr int max_parts = 100;
@@ -190,6 +219,18 @@ public:
    /** ask a question, which may follow on from those before. Nothing
        happens if one is being answered */
    void ask (const QString &question);
+
+   /** the next batch of the job which was started, if there is any more of
+       it. Its count is 0 if not */
+   Batch nextOfJob () const;
+
+   /** go on with the job. This gives an answer, as a question does, and if
+       it fails then the same batch is next again. Nothing happens if there
+       is no more of it, or a question is being answered */
+   void nextBatch ();
+
+   //! do no more of the job
+   void endJob ();
 
    /** ask the model to draft some notes about how the papers are filed,
        from the names of folders and of some of the stacks in them, for the
@@ -256,6 +297,27 @@ private:
    /** look for the words of the question before the model is asked, so
        that it has something to go on the first time */
    void lookFirst ();
+
+   /** get ready to answer something, with nothing found yet
+
+      \returns what is done on behalf of it, which is over once this has
+               gone */
+   QObject *begin ();
+
+   /** start a job which the model asks for
+
+      \param job  has 'task', 'folders', 'stacks' and 'selected'
+      \returns false if there are no stacks to do it to */
+   bool startJob (const QJsonObject &job);
+
+   //! read the first pages of each stack in the batch, then ask the model
+   void readBatch ();
+
+   //! say which batch this is and what to do, for the model
+   QString batchText () const;
+
+   //! say what job there is more of, for the model
+   QString jobText () const;
 
    //! get ready for \p count things to be done, each with a slot
    void expect (int count);
@@ -350,7 +412,20 @@ private:
    //! whether a change which was made has been undone since
    bool isUndone (const Change &change) const;
 
+   //! something to do to many stacks, a batch at a time
+   struct Job
+      {
+      QString question;     //!< what the user asked for
+      QString task;         //!< the same, as the model put it
+      QStringList stacks;   //!< the stacks, in order
+      int done = 0;         //!< how many of those have been dealt with
+      int last = 0;         //!< how many of these were in the last batch
+      QStringList remarks;  //!< what the user has said since it started
+      };
+
    QList<Asked> _history;
+   Job _job;
+   Batch _batch;                 //!< the part of it being done now, if any
 
    QString _question;
    View _view;                   //!< what the user is looking at
