@@ -790,6 +790,222 @@ void TestAsker::testArrange()
 }
 
 
+//! something to do to all the stacks in some folders, and to some others
+static QJsonObject job(const QString &task, const QJsonArray &folders,
+                       const QJsonArray &stacks = QJsonArray(),
+                       bool selected = false)
+{
+   return {{"answer", ""}, {"job", QJsonObject {
+      {"task", task}, {"folders", folders}, {"stacks", stacks},
+      {"selected", selected}}}};
+}
+
+
+//! put some scans in an inbox, which are in order as 'scan 2', 'scan 10'
+static void fillInbox(PaperSource *source, int count)
+{
+   source->_folders << "inbox";
+   for (int i = 1; i <= count; i++)
+      source->_pages[QString("inbox/scan %1.max").arg(i)]
+            = QStringList {QString("Letter %1").arg(i), "Page two", "Three",
+                           "Four"};
+}
+
+
+void TestAsker::testJob()
+{
+   const int batch = Asker::max_batch, count = batch * 2 + 3;
+   const QString first = "inbox/scan 1.max", home = "home/boiler service.max";
+   Setup s({job("File each by sender", {"inbox/"}),
+            suggest("By sender", {{first, "Letter", "home"}})});
+   QStringList steps;
+
+   QObject::connect(s.asker, &Asker::step, s.asker,
+                    [&](const QString &what) { steps << what; });
+   fillInbox(s.source, count);
+   s.source->_pages["inbox/old/deep.max"] = QStringList("Below");
+   s.source->_pages[first][0] = QString(9000, 'x');
+   s.asker->setSuggest(true);
+   QCOMPARE(s.asker->nextOfJob().count, 0);
+
+   // the first batch comes at once, with the start of each of its stacks
+   s.asker->ask("Sort my inbox");
+   QCOMPARE(s.answers, 1);
+   QCOMPARE(s.prompts.size(), 2);
+   QCOMPARE(s.answer.batch.first, 0);
+   QCOMPARE(s.answer.batch.count, batch);
+   QCOMPARE(s.answer.batch.total, count);
+   QCOMPARE(s.answer.batch.left(), count - batch);
+   QCOMPARE(listed(s.answer.changes),
+            QStringList(first + ">home/Letter.max"));
+   QVERIFY(steps.contains(QString("Looking at 1 to %1 of %2 stacks")
+                             .arg(batch).arg(count)));
+
+   QString prompt = s.prompts[1];
+
+   QVERIFY(prompt.contains("The person asked: Sort my inbox\n"
+                           "What you are to do: File each by sender\n"));
+   QVERIFY(prompt.contains("\n- inbox/scan 2.max\n- inbox/scan 3.max\n"));
+   QVERIFY(prompt.contains("=== read: inbox/scan 2.max (4 pages) ==="));
+   QVERIFY(prompt.contains("Letter 2\n--- page 2 ---\nPage two\n"));
+   QVERIFY(!prompt.contains("Four"));
+   QVERIFY(!prompt.contains(QString("scan %1.max").arg(batch + 1)));
+   QVERIFY(prompt.contains(QString(Asker::batch_page_chars, 'x')));
+   QVERIFY(!prompt.contains(QString(Asker::batch_page_chars + 1, 'x')));
+
+   // nothing more happens until it is wanted
+   QCOMPARE(s.asker->nextOfJob().first, batch);
+   QCOMPARE(s.asker->nextOfJob().count, batch);
+
+   /* what is said meanwhile is for the rest too. It is a question like any
+      other, which can be about what was just suggested */
+   s.backend->_replies << suggest("Year first", {{first, "2024 Letter",
+                                                  "home"}});
+   s.asker->ask("Put the year first");
+   QCOMPARE(s.answers, 2);
+   QCOMPARE(s.answer.batch.count, 0);
+   QCOMPARE(listed(s.answer.changes),
+            QStringList(first + ">home/2024 Letter.max"));
+   QVERIFY(s.prompts.last().contains(
+      QString("Asked before: Sort my inbox (stacks 1 to %1 of %2)")
+         .arg(batch).arg(count)));
+
+   // it knows that there is more to come, so as not to start again
+   QVERIFY(s.prompts.last().contains(QString("a job for them, with %1 of %2 "
+      "stacks done: Sort my inbox").arg(batch).arg(count)));
+   QVERIFY(s.prompts.last().contains("The last lot was:\n- " + first
+                                     + "\n- inbox/scan 2.max\n"));
+   QCOMPARE(s.asker->nextOfJob().first, batch);
+   s.asker->changesDone(s.answer.number, s.answer.changes);
+
+   // the next batch knows of that, and of what came of it
+   s.backend->_replies << say("Nothing to do");
+   s.asker->nextBatch();
+   QCOMPARE(s.answers, 3);
+   QCOMPARE(s.answer.batch.first, batch);
+   prompt = s.prompts.last();
+   QVERIFY(prompt.contains("What they have said since, the last of which "
+                           "goes before the rest:\n- Put the year first\n"));
+   QVERIFY(prompt.contains("They agreed"));
+   QVERIFY(!prompt.contains("=== read: inbox/scan 2.max"));
+   QVERIFY(prompt.contains(QString("=== read: inbox/scan %1.max")
+                              .arg(batch + 1)));
+
+   // the last has what is left, and none of the folder below
+   s.backend->_replies << say("Nor here");
+   s.asker->nextBatch();
+   QCOMPARE(s.answer.batch.count, 3);
+   QCOMPARE(s.answer.batch.left(), 0);
+   QCOMPARE(s.asker->nextOfJob().count, 0);
+   QVERIFY(!s.prompts.join(' ').contains("=== read: inbox/old"));
+
+   // and then there is no more to do
+   const int asked = s.prompts.size();
+
+   s.asker->nextBatch();
+   QCOMPARE(int(s.prompts.size()), asked);
+
+   // it can be for those selected and others it knows of, each of them once
+   s.asker->setView(Asker::View {"home", false, {home}, -1});
+   s.backend->_replies << job("Name them", {}, {home, "medical/none.max"},
+                              true)
+                       << say("They are fine");
+   s.asker->ask("Name these");
+   QCOMPARE(s.answer.batch.count, 1);
+   QCOMPARE(s.answer.batch.total, 1);
+   QVERIFY(s.prompts.last().contains("- " + home + "\n\n"));
+
+   // it is told if there are none, and that is not a job
+   s.backend->_replies << job("Sort it", {"empty"}) << say("It is empty");
+   s.asker->ask("Sort the empty folder");
+   QVERIFY(!s.prompts.last().contains("a job for them"));
+   QCOMPARE(s.answer.text, QString("It is empty"));
+   QVERIFY(s.prompts.last().contains("there are no stacks there"));
+   QCOMPARE(s.answer.batch.count, 0);
+}
+
+
+void TestAsker::testJobChanges()
+{
+   const int batch = Asker::max_batch, count = batch * 2;
+   auto scan = [](int num) { return QString("inbox/scan %1.max").arg(num); };
+   Setup s({job("Sort", {"inbox"}), say("Fine")});
+
+   // without a way to change anything there is no job
+   fillInbox(s.source, count);
+   s.asker->ask("Sort my inbox");
+   QCOMPARE(s.asker->nextOfJob().count, 0);
+   s.asker->setSuggest(true);
+   s.backend->_replies = {job("Sort", {"inbox"}), say("Fine")};
+   s.asker->ask("Sort my inbox");
+   QCOMPARE(s.asker->nextOfJob().first, batch);
+
+   // a batch which fails is still the next one
+   s.backend->_error = "No network";
+   s.error.clear();
+   s.asker->nextBatch();
+   QCOMPARE(s.error, QString("No network"));
+   QCOMPARE(s.asker->nextOfJob().first, batch);
+   s.backend->_error.clear();
+
+   // as is one which is given up on
+   s.backend->_later = true;
+   s.backend->_replies = {say("Too late")};
+   s.asker->nextBatch();
+   QVERIFY(s.asker->busy());
+   s.asker->stop();
+   QTest::qWait(10);
+   QCOMPARE(s.asker->nextOfJob().first, batch);
+   s.backend->_later = false;
+
+   // one which is moved is still wanted, and one which has gone is not
+   s.asker->stackMoved(scan(batch + 1), "home/moved.max");
+   s.source->_pages.remove(scan(batch + 2));
+   s.backend->_replies = {say("Fine")};
+   s.asker->nextBatch();
+   QCOMPARE(s.answer.batch.count, batch - 1);
+   QCOMPARE(s.answer.batch.total, count - 1);
+   QVERIFY(s.prompts.last().contains("- home/moved.max\n- "
+                                     + scan(batch + 3)));
+   QVERIFY(!s.prompts.last().contains("=== read: " + scan(batch + 2)));
+   QCOMPARE(s.asker->nextOfJob().count, 0);
+
+   // the rest may all go
+   s.source->_pages.remove("home/moved.max");
+   fillInbox(s.source, batch + 1);
+   s.backend->_replies = {job("Sort", {"inbox"}), say("Fine")};
+   s.asker->ask("Sort my inbox");
+   const int more = s.asker->nextOfJob().count;
+   QVERIFY(more > 0);
+   for (const QString &stack : s.source->_pages.keys())
+      if (stack.startsWith("inbox/"))
+         s.source->_pages.remove(stack);
+   s.error.clear();
+   s.asker->nextBatch();
+   QVERIFY(!s.error.isEmpty());
+   QCOMPARE(s.asker->nextOfJob().count, 0);
+
+   // it can be given up, and is if some of it may now be left out
+   for (bool left_out : {false, true}) {
+      fillInbox(s.source, count);
+      s.backend->_replies = {job("Sort", {"inbox"}), say("Fine")};
+      s.asker->ask("Sort my inbox");
+      QCOMPARE(s.asker->nextOfJob().count, batch);
+      if (left_out)
+         s.asker->setExcluded({"inbox"});
+      else
+         s.asker->endJob();
+      QCOMPARE(s.asker->nextOfJob().count, 0);
+   }
+
+   // nothing left out is looked at
+   s.backend->_replies = {job("Sort", {"inbox"}), say("Nothing there")};
+   s.asker->ask("Sort my inbox");
+   QCOMPARE(s.answer.batch.count, 0);
+   QVERIFY(!s.prompts.last().contains("inbox/scan"));
+}
+
+
 void TestAsker::testFollowOn()
 {
    Setup s({say("In May 2024"), find("boiler", ""), say("In 2022")});
