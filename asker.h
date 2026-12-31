@@ -298,6 +298,12 @@ private:
        that it has something to go on the first time */
    void lookFirst ();
 
+   /** go on once the source is up to date, or give up if it cannot be
+
+      \param context  what it is for: nothing happens if this is given up on
+      \param go       what to do */
+   void whenReady (QObject *context, std::function<void ()> go);
+
    /** get ready to answer something, with nothing found yet
 
       \returns what is done on behalf of it, which is over once this has

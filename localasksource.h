@@ -110,7 +110,8 @@ public:
                    QObject *context, Kept kept) override;
    QString warning () override;
    QString guide () override;
-   QString setGuide (const QString &text) override;
+   void setGuide (const QString &text, QObject *context,
+                  Finished done) override;
    QStringList examples () override;
 
 private:
