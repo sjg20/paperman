@@ -896,6 +896,8 @@ void SearchServer::parseRequest(const QString &request, QString &method,
                 params["__if_none_match__"] = headerValue;
             } else if (headerName.toLower() == "x-client-id") {
                 params["__client_id__"] = headerValue;
+            } else if (headerName.toLower() == "x-paperman-who") {
+                params["__who__"] = headerValue;
             } else if (headerName.toLower() == "accept-encoding") {
                 params["__accept_encoding__"] = headerValue;
             }
@@ -921,6 +923,11 @@ QByteArray SearchServer::handleRequest(const QString &method, const QString &pat
                                       const QHash<QString, QString> &params,
                                       QTcpSocket *client)
 {
+    /* a client says if a change is one which its assistant suggested; no
+       other can be under way, as each is made before this returns */
+    _who = params.value("__who__") == "assistant" ? Activity::W_assistant
+                                                  : Activity::W_user;
+
     /* Follow changes to the users file (useradd, passwd, userdel) as
      * they are made, rather than at the next restart.  This comes first:
      * logging in checks the passwords, and isAuthEnabled() depends on
@@ -4294,7 +4301,7 @@ void SearchServer::recordActivity(const QString &repoName, const QString &op,
               .startsWith('.'))
         return;
 
-    act.who = detail.who;
+    act.who = detail.who == Activity::W_user ? _who : detail.who;
     act.page = detail.page;
     act.count = detail.count;
     act.note = detail.note;

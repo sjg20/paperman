@@ -869,6 +869,8 @@ private:
     QString _webDir;                 //!< see setWebDir()
     qint64 _maxRepoBytes = 0;        //!< see setMaxRepoBytes()
     QElapsedTimer _lastRequest;      //!< see msSinceRequest()
+    //! whose doing the request being handled is, for the record of activity
+    Activity::e_who _who = Activity::W_user;
     int _idleMs = 30000;             //!< see setIdleTimeout()
     int _folderListMs = 60000;       //!< see setFolderListAge()
     int _stackWalkMs = 600000;       //!< see setStackWalk()
