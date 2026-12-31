@@ -108,11 +108,18 @@ stacks, and ``GET /v1/repos/{repo}/search`` searches it. The desktop's
 search for text on the pages uses it for a remote repository, and its
 own ``.paperindex`` for a local one; the app uses it too.
 
+The desktop's pane for asking about papers has the server do its searching
+and reading, through ``RemoteAskSource``, with the requests under *Asking
+about Papers* in :doc:`api`. The model is only ever asked from the desktop,
+so a server has no key and only sees the words to look for. The pane keeps the
+lists of folders and stacks, which it brings up to date before each question,
+and follows the server's events in between.
+
 Versions
 --------
 
 ``/v1/status`` gives the API's version and a list of features. Clients
-check for features one by one (``pages``, ``textSearch``, ``readPages``),
+check for features one by one (``pages``, ``textSearch``, ``ask``),
 so a newer server works with an older client and the other way about. The
 desktop refuses a server from before the ``/v1`` API (before 1.4.0), and
 one with a newer major version of it, saying which version is needed.
