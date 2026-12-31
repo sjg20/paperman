@@ -29,9 +29,9 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include <functional>
 #include <memory>
 
+#include "askfiles.h"
 #include "asktools.h"
 
-class OcrPage;
 class RepoIndex;
 
 /** Looks for the answer to a question in a repository on this computer.
@@ -55,9 +55,8 @@ public:
    //! gives each stack in the repository, by its path below the top
    typedef std::function<QStringList ()> Files;
 
-   /** reads an image, on another thread; returns an error message, or an
-       empty string if ok */
-   typedef std::function<QString (QImage &image, OcrPage &page)> Engine;
+   //! reads an image, on another thread
+   typedef askfiles::Engine Engine;
 
    /** keeps facts about a stack which this program has open, given by its
        full path. Returns false if it does not have it open. Otherwise it
@@ -119,16 +118,13 @@ private:
        moment to hear of one which has moved */
    bool isThere (const QString &stack) const;
 
-   //! where the user's notes about the filing are kept
-   QString guidePath () const;
-
    //! facts have been kept with a stack, or not: say so
    void keptFacts (const QString &stack, const Docfacts &facts, bool kept,
                    const QString &error, const Kept &done);
 
    QString _root;
    Files _files;
-   Engine _engine;
+   Engine _engine = askfiles::tesseract;
    Keeper _keeper;
    OnKept _on_kept;
    std::unique_ptr<RepoIndex> _index;
