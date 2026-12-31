@@ -1675,6 +1675,20 @@ QString Desktopmodel::stackLocation (File *file) const
    }
 
 
+QString Desktopmodel::fullPath (const QModelIndex &index) const
+   {
+   File *file = index.isValid () ? getFile (index) : nullptr;
+   RemoteBackend *remote = file ? remoteForFile (file) : nullptr;
+
+   if (!file)
+      return QString ();
+   if (!remote)
+      return QDir::cleanPath (file->pathname ());
+   return remote->baseUrl ().toString () + "/" + file->desk ()->repoName ()
+      + "/" + remoteStackPath (file->desk (), file);
+   }
+
+
 QString Desktopmodel::remoteStackPath (Desk *desk, File *file) const
    {
    /* the stack's file is in the backend's cache, at its path within the
@@ -1709,12 +1723,7 @@ QString Desktopmodel::remoteStackPath (Desk *desk, File *file) const
 void Desktopmodel::refreshRemoteThumbnail (Desk *desk, RemoteBackend *backend,
       File *file)
    {
-   if (!_connectedBackends.contains (backend))
-      {
-      connect (backend, &RemoteBackend::thumbnailReady,
-               this, &Desktopmodel::onThumbnailReady);
-      _connectedBackends.insert (backend);
-      }
+   connectServerSignals (backend);
    /* the page the stack is turned to, if it is known to have it */
    int pagenum = qMax (file->pagenum (), 0);
    int page = pagenum < file->knownPagecount () ? pagenum + 1 : 1;

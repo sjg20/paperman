@@ -166,6 +166,10 @@ private slots:
    //! searching for text on the stacks' pages
    void testSearch ();
    void testSearchName ();
+
+   /** the pane which answers questions knows what is on the server, shows
+       what it finds, and keeps up with changes there */
+   void testAsk ();
    void testMoveKey ();
    void testCopyKey ();
 
