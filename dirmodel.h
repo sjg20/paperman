@@ -379,6 +379,13 @@ public:
                    std::function<void(const QString &error)> done);
 
    /**
+    * @brief Show a folder which has been made on a server, by listing
+    * again the nearest one above it which the tree has
+    * @param path  Full path of the folder
+    */
+   void folderMade(const QString &path);
+
+   /**
     * @brief mkdir
     * @param parent  parent directory to create it in
     * @param name    name of directory to create
