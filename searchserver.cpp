@@ -21,6 +21,8 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
  Public License can be found in the /usr/share/common-licenses/GPL file.
 */
 
+#include "askfiles.h"
+#include "docfacts.h"
 #include "ocr.h"
 #include "ocrpage.h"
 #include "op.h"
@@ -280,6 +282,7 @@ QJsonArray SearchServer::features(bool web, bool textSearch, bool readPages)
     features.append("layout");
     features.append("activity");
     features.append("recrop");
+    features.append("ask");
     if (web)
         features.append("web");
     if (textSearch)
@@ -498,6 +501,9 @@ void SearchServer::stop()
        is either as it was or has all the words read from it */
     qDeleteAll(_readers);
     _readers.clear();
+    *_textStop = true;
+    _textPool.waitForDone();
+    _textStop = std::make_shared<std::atomic_bool>(false);
     qDeleteAll(_indexes);
     _indexes.clear();
 
@@ -1053,6 +1059,8 @@ QByteArray SearchServer::handleRequest(const QString &method, const QString &pat
                 return handleMakeFolder(path, params, authedUser);
             if (path.endsWith("/layout") && !path.contains("/stacks/"))
                 return handleLayout(path, params, authedUser);
+            if (path.endsWith("/guide") && !path.contains("/stacks/"))
+                return handleSetGuide(path, params, authedUser);
         }
         return buildHttpResponse(405, "Method Not Allowed", "text/plain",
                                 QString("POST not supported on this path"));
@@ -1335,7 +1343,29 @@ QByteArray SearchServer::handleRequest(const QString &method, const QString &pat
     }
     else if (path.startsWith("/v1/repos/") && path.endsWith("/search")
              && !path.contains("/stacks/")) {
+        if (params.value("loose") == QStringLiteral("1"))
+            return handleLooseSearch(path, params, authedUser);
         return handleTextSearch(path, params, authedUser);
+    }
+    else if (path.startsWith("/v1/repos/") && path.endsWith("/text")
+             && path.contains("/stacks/")) {
+        return handleStackText(path, params, authedUser, client);
+    }
+    else if (path.startsWith("/v1/repos/") && path.endsWith("/stacks")
+             && !path.contains("/stacks/")) {
+        return handleStacks(path, params, authedUser);
+    }
+    else if (path.startsWith("/v1/repos/") && path.endsWith("/names")
+             && !path.contains("/stacks/")) {
+        return handleNames(path, params, authedUser);
+    }
+    else if (path.startsWith("/v1/repos/") && path.endsWith("/facts")
+             && !path.contains("/stacks/")) {
+        return handleFacts(path, params, authedUser);
+    }
+    else if (path.startsWith("/v1/repos/") && path.endsWith("/guide")
+             && !path.contains("/stacks/")) {
+        return handleGuide(path, authedUser);
     }
     else if (path.startsWith("/v1/repos/") && path.endsWith("/activity")
              && !path.contains("/stacks/")) {
@@ -3442,6 +3472,480 @@ QByteArray SearchServer::handleTextSearch(const QString &path,
     return buildHttpResponse(200, "OK", "application/json",
                              QString::fromUtf8(QJsonDocument(out).toJson(
                                  QJsonDocument::Compact)));
+}
+
+bool SearchServer::resolveRepo(const QString &path, const QString &verb,
+                               const QString &authedUser, QString *repoName,
+                               QString *root, QByteArray *fail)
+{
+    QString rest = path;
+
+    rest.remove(0, QStringLiteral("/v1/repos/").size());
+    rest.chop(verb.size());
+    *repoName = QUrl::fromPercentEncoding(rest.toUtf8());
+    if (!authedUser.isEmpty() && !_users.repoAllowed(authedUser, *repoName)) {
+        *fail = buildHttpResponse(403, "Forbidden", "application/json",
+                                  buildJsonResponse(false, "",
+                                      "User not permitted to access "
+                                      "repository: " + *repoName));
+        return false;
+    }
+    *root = _backend->rootPathForName(*repoName);
+    if (root->isEmpty()) {
+        *fail = buildHttpResponse(404, "Not Found", "application/json",
+                                  buildJsonResponse(false, "",
+                                      "Repository not found: " + *repoName));
+        return false;
+    }
+    return true;
+}
+
+QByteArray SearchServer::badRequest(const QString &error)
+{
+    return buildHttpResponse(400, "Bad Request", "application/json",
+                             buildJsonResponse(false, "", error));
+}
+
+QByteArray SearchServer::jsonReply(const QJsonObject &obj)
+{
+    return buildHttpResponse(200, "OK", "application/json",
+                             QJsonDocument(obj).toJson(
+                                 QJsonDocument::Compact));
+}
+
+bool SearchServer::readSearch(const QHash<QString, QString> &params,
+                              AskSource::Search &search, QString *error)
+{
+    search.words = params.value("text").simplified();
+    search.folder = params.value("path");
+    while (search.folder.endsWith('/'))
+        search.folder.chop(1);
+    if (search.folder.startsWith('/')
+        || search.folder.split('/').contains("..")) {
+        *error = "Invalid path";
+        return false;
+    }
+
+    // a date which cannot be read must not become no limit
+    for (const auto &item : {qMakePair(QString("date_from"), &search.from),
+                             qMakePair(QString("date_to"), &search.to)}) {
+        const QString text = params.value(item.first);
+
+        *item.second = QDate::fromString(text, Qt::ISODate);
+        if (!text.isEmpty() && !item.second->isValid()) {
+            *error = "Invalid " + item.first;
+            return false;
+        }
+    }
+
+    bool ok;
+
+    search.max = params.value("max").toInt(&ok);
+    if (!ok || search.max < 1)
+        search.max = 100;
+    search.max = qMin(search.max, 1000);
+    return true;
+}
+
+bool SearchServer::hasStacks(const QString &root, QByteArray *fail)
+{
+    if (_backend->hasCache(root))
+        return true;
+
+    // the server was told not to do this when it started
+    walkStacksLater(root);
+    *fail = buildHttpResponse(503, "Service Unavailable", "application/json",
+                              buildJsonResponse(false, "",
+                                  "Still looking through the repository"));
+    return false;
+}
+
+QByteArray SearchServer::handleStacks(const QString &path,
+                                      const QHash<QString, QString> &params,
+                                      const QString &authedUser)
+{
+    QString repoName, root;
+    QByteArray fail;
+
+    if (!resolveRepo(path, "/stacks", authedUser, &repoName, &root, &fail)
+        || !hasStacks(root, &fail))
+        return fail;
+
+    QStringList stacks;
+
+    for (const CachedFile &file : _backend->fileCacheFor(root))
+        stacks << file.path;
+    stacks.sort();
+
+    QJsonObject out;
+
+    out["success"] = true;
+    out["stacks"] = QJsonArray::fromStringList(stacks);
+
+    /* there can be many, so a client which asks again and again is told
+       when they are the same as before */
+    const QByteArray body = QJsonDocument(out).toJson(QJsonDocument::Compact);
+    const QByteArray etag = '"' + QCryptographicHash::hash(body,
+            QCryptographicHash::Sha256).toHex().left(32) + '"';
+
+    if (params.value("__if_none_match__").toUtf8() == etag)
+        return "HTTP/1.1 304 Not Modified\r\nETag: " + etag + "\r\n\r\n";
+
+    QByteArray reply = buildHttpResponse(200, "OK", "application/json", body);
+
+    reply.insert(reply.indexOf("\r\n") + 2, "ETag: " + etag + "\r\n");
+    return reply;
+}
+
+QByteArray SearchServer::handleNames(const QString &path,
+                                     const QHash<QString, QString> &params,
+                                     const QString &authedUser)
+{
+    QString repoName, root, error;
+    QByteArray fail;
+    AskSource::Search search;
+
+    if (!resolveRepo(path, "/names", authedUser, &repoName, &root, &fail)
+        || !hasStacks(root, &fail))
+        return fail;
+    if (!readSearch(params, search, &error))
+        return badRequest(error);
+
+    QStringList stacks;
+    QHash<QString, QDateTime> dates;
+
+    for (const CachedFile &file : _backend->fileCacheFor(root)) {
+        stacks << file.path;
+        dates.insert(file.path, file.modified);
+    }
+
+    const askfiles::Names names = askfiles::findNames(stacks, search,
+            [&dates](const QString &stack) { return dates.value(stack); });
+    RepoIndex *index = _indexes.value(repoName);
+    QJsonArray results;
+
+    for (const auto &item : names.stacks) {
+        QJsonObject r;
+
+        r["path"] = item.first;
+        if (item.second.isValid())
+            r["modified"] = item.second.toString(Qt::ISODate);
+        addFacts(index, item.first, r);
+        results.append(r);
+    }
+
+    QJsonObject out;
+
+    out["success"] = true;
+    out["results"] = results;
+    out["more"] = names.more;
+    out["some"] = names.some;
+    return jsonReply(out);
+}
+
+void SearchServer::addFacts(RepoIndex *index, const QString &relPath,
+                            QJsonObject &obj)
+{
+    const Docfacts facts = index ? index->facts(relPath) : Docfacts();
+
+    if (!facts.isEmpty())
+        obj["facts"] = facts.toJson();
+}
+
+RepoIndex *SearchServer::indexFor(const QString &repoName, QByteArray *fail)
+{
+    RepoIndex *index = _indexes.value(repoName);
+
+    if (!index)
+        *fail = buildHttpResponse(404, "Not Found", "application/json",
+                                  buildJsonResponse(false, "",
+                                      "No text index for repository: "
+                                      + repoName));
+    return index;
+}
+
+QByteArray SearchServer::handleLooseSearch(const QString &path,
+                                           const QHash<QString, QString> &params,
+                                           const QString &authedUser)
+{
+    QString repoName, root, error;
+    QByteArray fail;
+    AskSource::Search search;
+
+    if (!resolveRepo(path, "/search", authedUser, &repoName, &root, &fail))
+        return fail;
+
+    RepoIndex *index = indexFor(repoName, &fail);
+
+    if (!index)
+        return fail;
+    if (!readSearch(params, search, &error))
+        return badRequest(error);
+
+    RepoIndex::Query query;
+
+    query.words = search.words.split(' ', Qt::SkipEmptyParts);
+    query.underDir = search.folder;
+    query.from = search.from;
+    query.to = search.to;
+    query.maxHits = search.max;
+
+    const RepoIndex::Found found = index->searchPages(query);
+
+    if (!found.error.isEmpty())
+        return buildHttpResponse(500, "Internal Server Error",
+                                 "application/json",
+                                 buildJsonResponse(false, "", found.error));
+
+    QJsonArray results;
+
+    for (const RepoIndex::Found::Stack &stack : found.stacks) {
+        // the index takes a moment to hear of one which has gone
+        if (!QFileInfo(root + "/" + stack.path).isFile())
+            continue;
+
+        QJsonArray pages;
+        QJsonObject r;
+
+        for (int page : stack.pages)
+            pages.append(page + 1);   // 1-based, as /pages/{n}
+        r["path"] = stack.path;
+        r["pages"] = pages;
+        r["snippet"] = stack.snippet;
+        addFacts(index, stack.path, r);
+        results.append(r);
+    }
+
+    QJsonObject out;
+
+    out["success"] = true;
+    out["results"] = results;
+    out["more"] = found.more;
+    out["some"] = found.some;
+    out["likes"] = QJsonArray::fromStringList(found.likes);
+    out["complete"] = index->status().ready;
+    return jsonReply(out);
+}
+
+QByteArray SearchServer::handleFacts(const QString &path,
+                                     const QHash<QString, QString> &params,
+                                     const QString &authedUser)
+{
+    QString repoName, root, error;
+    QByteArray fail;
+
+    if (!resolveRepo(path, "/facts", authedUser, &repoName, &root, &fail))
+        return fail;
+
+    RepoIndex *index = indexFor(repoName, &fail);
+
+    if (!index)
+        return fail;
+
+    /* the dates here are the document's, of which it may give only the
+       year, or the year and month, so they are not read as days */
+    AskSource::Search search;
+    QHash<QString, QString> rest = params;
+
+    rest.remove("date_from");
+    rest.remove("date_to");
+    if (!readSearch(rest, search, &error))
+        return badRequest(error);
+
+    FactsQuery query;
+
+    query.type = params.value("type");
+    query.from = params.value("from");
+    query.currency = params.value("currency");
+    query.dateFrom = params.value("date_from");
+    query.dateTo = params.value("date_to");
+    query.minAmount = params.value("min_amount");
+    query.maxAmount = params.value("max_amount");
+    query.text = search.words;
+    query.underDir = search.folder;
+    for (const QString &date : {query.dateFrom, query.dateTo}) {
+        QDate first, last;
+
+        AskTools::readDates(date, first, last);
+        // they are compared as text, so 2025-3 will not do for 2025-03
+        if (!date.isEmpty()
+            && (!first.isValid()
+                || (date.size() != 4 && date.size() != 7
+                    && date.size() != 10)))
+            return badRequest("Invalid date");
+    }
+    for (const QString &amount : {query.minAmount, query.maxAmount}) {
+        bool ok;
+
+        amount.toDouble(&ok);
+        if (!amount.isEmpty() && !ok)
+            return badRequest("Invalid amount");
+    }
+
+    // one more than is wanted, to tell whether there are more
+    QList<FactsResult> found;
+
+    if (!index->findFacts(query, search.max + 1, found, &error))
+        return buildHttpResponse(500, "Internal Server Error",
+                                 "application/json",
+                                 buildJsonResponse(false, "", error));
+
+    QJsonArray results;
+
+    for (const FactsResult &item : found.mid(0, search.max)) {
+        if (!QFileInfo(root + "/" + item.filepath).isFile())
+            continue;
+
+        QJsonObject r;
+
+        r["path"] = item.filepath;
+        r["facts"] = item.facts.toJson();
+        results.append(r);
+    }
+
+    QJsonObject out;
+
+    out["success"] = true;
+    out["results"] = results;
+    out["more"] = found.size() > search.max;
+    out["complete"] = index->status().ready;
+    return jsonReply(out);
+}
+
+QByteArray SearchServer::handleStackText(const QString &path,
+                                         const QHash<QString, QString> &params,
+                                         const QString &authedUser,
+                                         QTcpSocket *client)
+{
+    QString repoName, filePath;
+
+    if (!splitStackUrl(path, "/text", &repoName, &filePath))
+        return badRequest("Malformed text path");
+
+    StackTarget target;
+    QByteArray fail = resolveStackTarget(repoName, filePath, authedUser,
+                                         target);
+
+    if (!fail.isEmpty())
+        return fail;
+
+    QList<int> pages;
+
+    for (const QString &part : params.value("pages", "1").split(',')) {
+        bool ok;
+        int page = part.toInt(&ok);
+
+        if (!ok || page < 1)
+            return badRequest("Invalid page number");
+        if (!pages.contains(page - 1))
+            pages << page - 1;
+    }
+    if (pages.size() > kMaxTextPages)
+        return badRequest(QString("At most %1 pages can be read at a time")
+                              .arg(kMaxTextPages));
+
+    /* a page which no one has read is read now, which takes a while, so
+       this must not hold up other clients */
+    const QString fullPath = target.fullPath;
+    const askfiles::Engine reader = _readEngine ? _readEngine
+        : askfiles::Engine(askfiles::tesseract);
+    const std::shared_ptr<std::atomic_bool> stop = _textStop;
+    const askfiles::Engine engine = [reader, stop](QImage &image,
+                                                   OcrPage &page) {
+        return *stop ? QStringLiteral("stopped") : reader(image, page);
+    };
+    QPointer<QTcpSocket> waiting(client);
+    auto *watcher = new QFutureWatcher<askfiles::Pages>(this);
+
+    connect(watcher, &QFutureWatcherBase::finished, this,
+            [this, watcher, waiting, filePath]() {
+        const askfiles::Pages read = watcher->result();
+
+        watcher->deleteLater();
+        if (!waiting || waiting->state() != QAbstractSocket::ConnectedState)
+            return;
+
+        QByteArray reply;
+
+        if (!read.error.isEmpty()) {
+            reply = buildHttpResponse(500, "Internal Server Error",
+                                      "application/json",
+                                      buildJsonResponse(false, "",
+                                                        read.error));
+        } else {
+            QList<int> numbers = read.text.keys();
+            QJsonArray pages;
+            QJsonObject out;
+
+            std::sort(numbers.begin(), numbers.end());
+            for (int num : numbers) {
+                QJsonObject page;
+
+                page["page"] = num + 1;
+                page["text"] = read.text.value(num);
+                pages.append(page);
+            }
+            out["success"] = true;
+            out["pagecount"] = read.pagecount;
+            out["pages"] = pages;
+            reply = jsonReply(out);
+        }
+        _log.log(ServerLog::ServeFile, filePath + " text");
+        sendReply(waiting, compressResponse(reply,
+            waiting->property("__request__").toByteArray()));
+    });
+    watcher->setFuture(QtConcurrent::run(&_textPool,
+                                         [fullPath, pages, engine]() {
+        return askfiles::readPages(fullPath, pages, engine);
+    }));
+    return QByteArray();
+}
+
+QByteArray SearchServer::handleGuide(const QString &path,
+                                     const QString &authedUser)
+{
+    QString repoName, root;
+    QByteArray fail;
+
+    if (!resolveRepo(path, "/guide", authedUser, &repoName, &root, &fail))
+        return fail;
+
+    QJsonObject out;
+
+    out["success"] = true;
+    out["guide"] = askfiles::guide(root);
+    return jsonReply(out);
+}
+
+QByteArray SearchServer::handleSetGuide(const QString &path,
+                                        const QHash<QString, QString> &params,
+                                        const QString &authedUser)
+{
+    QString repoName, root;
+    QByteArray fail;
+    QJsonObject obj;
+
+    if (!resolveRepo(path, "/guide", authedUser, &repoName, &root, &fail))
+        return fail;
+
+    // anything else could remove what is there by mistake
+    if (!parseJsonBody(params, &obj) || !obj.value("guide").isString())
+        return badRequest("Body must be JSON {guide}");
+
+    const QString text = obj.value("guide").toString();
+
+    if (text.size() > kMaxGuideChars)
+        return badRequest(QString("At most %1 characters can be kept")
+                              .arg(kMaxGuideChars));
+
+    const QString error = askfiles::setGuide(root, text);
+
+    if (!error.isEmpty())
+        return buildHttpResponse(500, "Internal Server Error",
+                                 "application/json",
+                                 buildJsonResponse(false, "", error));
+    return buildHttpResponse(200, "OK", "application/json",
+                             buildJsonResponse(true, "", ""));
 }
 
 

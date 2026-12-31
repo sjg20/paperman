@@ -20,6 +20,7 @@
 #include "../desklayout.h"
 #include "../desktopmodel.h"
 #include "../dirmodel.h"
+#include "../docfacts.h"
 #include "../desktopundo.h"
 #include "../file.h"
 #include "../filemax.h"
@@ -33,12 +34,14 @@
 #include "../pdfio.h"
 #include "../tokenstore.h"
 #include "../userstore.h"
+#include "../utils.h"
 #include "test.h"
 
 #include <QApplication>
 #include <QMimeData>
 #include <QClipboard>
 #include <QBuffer>
+#include <atomic>
 #include <thread>
 
 #include <QFont>
@@ -4940,6 +4943,544 @@ void TestSearchServer::testListFoldersNeedsAccess()
    QVERIFY(getWithBearer("/v1/repos/" + nameA + "/folders", bob)
            .header.contains(" 403 "));
    QVERIFY(getWithBearer("/v1/repos/" + nameB + "/folders", bob).ok());
+}
+
+/* Make a repository in @dir for the tests below: papers with names, words
+   and facts, from the test stack in @src */
+static bool makeAskRepo(const QString &dir, const QString &src)
+{
+    struct Paper {
+        QString path;
+        int page;
+        QString text;
+        Docfacts facts;
+        QDate date;
+    };
+    Docfacts water, power;
+
+    water.type = "bill";
+    water.from = "Clearwater";
+    water.date = "2026-03-14";
+    water.amount = "84.20";
+    water.currency = "NZD";
+    power.type = "bill";
+    power.from = "Northwind Power";
+    power.date = "2025-11";
+    power.amount = "184.20";
+    power.currency = "NZD";
+
+    const QList<Paper> papers = {
+        {"bills/water march.max", 0, "water invoice for march", water,
+         QDate(2026, 3, 20)},
+        {"bills/power november.max", 2, "electricity invoice november",
+         power, QDate(2025, 11, 30)},
+        {"letters/school.max", 0, "dear parents", Docfacts(),
+         QDate(2024, 2, 1)},
+        {".maxview-trash/water old.max", 0, "water invoice", Docfacts(),
+         QDate(2024, 2, 1)},
+    };
+
+    for (const Paper &paper : papers) {
+        const QFileInfo fi(dir + paper.path);
+
+        if (!QDir().mkpath(fi.path())
+            || !QFile::copy(src + "/testfile.max", fi.filePath()))
+            return false;
+        {
+            Filemax max(fi.path() + "/", fi.fileName(), nullptr);
+            OcrPage page;
+
+            page.size = QSize(100, 100);
+            for (const QString &word : paper.text.split(' '))
+                page.words << OcrWord{QRect(0, 0, 10, 10), word, 90, 0, 0};
+            if (max.load() || max.putPageOcr(paper.page, page)
+                || (!paper.facts.isEmpty()
+                    && Docfacts::write(&max, paper.facts)))
+                return false;
+        }
+
+        QString error;
+
+        if (!utilSetFileDate(fi.filePath(),
+                             QDateTime(paper.date, QTime(12, 0)), &error))
+            return false;
+    }
+    return true;
+}
+
+//! the path of each of the results in a reply, in order
+static QStringList foundIn(const QJsonObject &obj)
+{
+    QStringList found;
+
+    for (const QJsonValue &v : obj.value("results").toArray())
+        found << v.toObject().value("path").toString();
+    return found;
+}
+
+//! run a test with nothing kept from others, such as their users
+#define START_AFRESH() \
+    QStandardPaths::setTestModeEnabled(true); \
+    auto restoreStdPaths = qScopeGuard([] { \
+        QStandardPaths::setTestModeEnabled(false); \
+    }); \
+    QFile::remove(QStandardPaths::writableLocation( \
+                      QStandardPaths::GenericConfigLocation) \
+                  + "/paperman-server/users.json")
+
+void TestSearchServer::testStackList()
+{
+    START_AFRESH();
+
+    QTemporaryDir tmpDir;
+    QVERIFY(tmpDir.isValid());
+    const QString dir = tmpDir.path() + "/";
+    const QString repo = QFileInfo(tmpDir.path()).fileName();
+    const QString url = "/v1/repos/" + repo + "/stacks";
+    QVERIFY(makeAskRepo(dir, testSrc));
+
+    SearchServer server(tmpDir.path(), PORT);
+    QVERIFY(server.start());
+    auto stop = qScopeGuard([&] { server.stop(); });
+
+    auto stacks = [](const Response &resp) {
+        return QJsonDocument::fromJson(resp.body).object().value("stacks")
+                   .toVariant().toStringList();
+    };
+    auto etagOf = [](const Response &resp) {
+        for (const QString &line : resp.header.split("\r\n"))
+            if (line.startsWith("ETag: "))
+                return line.mid(6);
+        return QString();
+    };
+
+    // the server says it can do this, and leaves out the trash
+    QVERIFY(QJsonDocument::fromJson(get("/v1/status").body).object()
+                .value("features").toArray().contains("ask"));
+
+    Response resp = get(url);
+
+    QVERIFY2(resp.ok(), qPrintable(resp.header));
+    QCOMPARE(stacks(resp), QStringList({"bills/power november.max",
+                                        "bills/water march.max",
+                                        "letters/school.max"}));
+
+    // asked again, it says nothing has changed
+    const QString etag = etagOf(resp);
+
+    QVERIFY(!etag.isEmpty());
+    resp = getConditional(url, etag, PORT);
+    QVERIFY2(resp.header.contains(" 304 "), qPrintable(resp.header));
+    QVERIFY(resp.body.isEmpty());
+
+    // until a stack moves
+    QVERIFY(postJson("/v1/repos/" + repo + "/stacks/letters/school.max/move",
+                     R"({"destDir":"bills"})").ok());
+    resp = getConditional(url, etag, PORT);
+    QVERIFY2(resp.ok(), qPrintable(resp.header));
+    QCOMPARE(stacks(resp), QStringList({"bills/power november.max",
+                                        "bills/school.max",
+                                        "bills/water march.max"}));
+    QVERIFY(get("/v1/repos/nowhere/stacks").header.contains(" 404 "));
+}
+
+void TestSearchServer::testStackListNotKnown()
+{
+    START_AFRESH();
+
+    QTemporaryDir tmpDir;
+    QVERIFY(tmpDir.isValid());
+    const QString url = "/v1/repos/" + QFileInfo(tmpDir.path()).fileName();
+    QVERIFY(makeAskRepo(tmpDir.path() + "/", testSrc));
+
+    SearchServer server(tmpDir.path(), PORT, nullptr, true);
+    QVERIFY(server.start());
+    auto stop = qScopeGuard([&] { server.stop(); });
+
+    // not that there are none
+    QVERIFY(get(url + "/names?text=water").header.contains(" 503 "));
+    QTRY_VERIFY_WITH_TIMEOUT(get(url + "/stacks").ok(), 15000);
+    QCOMPARE(QJsonDocument::fromJson(get(url + "/stacks").body).object()
+                 .value("stacks").toArray().size(), 3);
+}
+
+void TestSearchServer::testFindNames()
+{
+    START_AFRESH();
+
+    QTemporaryDir tmpDir;
+    QVERIFY(tmpDir.isValid());
+    const QString url = "/v1/repos/" + QFileInfo(tmpDir.path()).fileName()
+                        + "/names?";
+    QVERIFY(makeAskRepo(tmpDir.path() + "/", testSrc));
+
+    SearchServer server(tmpDir.path(), PORT);
+    QVERIFY(server.start());
+    auto stop = qScopeGuard([&] { server.stop(); });
+
+    auto find = [this, url](const QString &query) {
+        return QJsonDocument::fromJson(get(url + query).body).object();
+    };
+
+    // the whole path counts, and the newest comes first
+    QJsonObject obj = find("text=BILLS");
+    const QString march = "bills/water march.max";
+    const QString november = "bills/power november.max";
+
+    QCOMPARE(foundIn(obj), QStringList({march, november}));
+    QVERIFY(!obj.value("some").toBool());
+    QVERIFY(!obj.value("more").toBool());
+    QVERIFY(obj.value("results").toArray().at(0).toObject()
+                .value("modified").toString().startsWith("2026-03-20"));
+
+    // there are more than are wanted
+    obj = find("text=bills&max=1");
+    QCOMPARE(foundIn(obj), QStringList(march));
+    QVERIFY(obj.value("more").toBool());
+
+    // none has both words
+    obj = find("text=water%20banana");
+    QCOMPARE(foundIn(obj), QStringList(march));
+    QVERIFY(obj.value("some").toBool());
+
+    // by folder, and by date
+    QCOMPARE(foundIn(find("text=max&path=letters/")),
+             QStringList("letters/school.max"));
+    QCOMPARE(foundIn(find("text=max&date_to=2025-11-30")),
+             QStringList({november, "letters/school.max"}));
+    QCOMPARE(foundIn(find("text=max&date_from=2025-11-30")),
+             QStringList({march, november}));
+
+    // what makes no sense is refused, not taken as no limit
+    QVERIFY(get(url + "text=max&date_from=March").header.contains(" 400 "));
+    QVERIFY(get(url + "text=max&path=../x").header.contains(" 400 "));
+}
+
+void TestSearchServer::testLooseSearch()
+{
+    START_AFRESH();
+
+    QTemporaryDir tmpDir;
+    QVERIFY(tmpDir.isValid());
+    const QString dir = tmpDir.path() + "/";
+    const QString repo = QFileInfo(tmpDir.path()).fileName();
+    const QString url = "/v1/repos/" + repo + "/search?loose=1&";
+    const QString march = "bills/water march.max";
+    const QString november = "bills/power november.max";
+    QVERIFY(makeAskRepo(dir, testSrc));
+
+    SearchServer server(tmpDir.path(), PORT);
+    server.setTextIndex(true);
+    QVERIFY(server.start());
+    auto stop = qScopeGuard([&] { server.stop(); });
+
+    auto find = [this, url](const QString &query) {
+        return QJsonDocument::fromJson(get(url + query).body).object();
+    };
+
+    QTRY_VERIFY_WITH_TIMEOUT(find("text=invoice").value("complete").toBool(),
+                             15000);
+
+    // each has its pages, from 1, and its facts
+    QJsonObject obj = find("text=electricity");
+    QCOMPARE(foundIn(obj), QStringList(november));
+
+    QJsonObject hit = obj.value("results").toArray().at(0).toObject();
+
+    QCOMPARE(hit.value("pages").toArray(), QJsonArray({3}));
+    QCOMPARE(hit.value("facts").toObject().value("from").toString(),
+             QString("Northwind Power"));
+    QVERIFY(hit.value("snippet").toString().contains("<b>"));
+
+    // no page has both words, so this finds those with either
+    obj = find("text=electricity%20parents");
+    QCOMPARE(foundIn(obj).size(), 2);
+    QVERIFY(obj.value("some").toBool());
+
+    // one word is nowhere, but another is like it
+    obj = find("text=electricitv");
+    QCOMPARE(foundIn(obj), QStringList(november));
+
+    // the index keeps the start of a word, which is what this gives
+    const QJsonArray likes = obj.value("likes").toArray();
+
+    QCOMPARE(likes.size(), 1);
+    QVERIFY(QString("electricity").startsWith(likes.at(0).toString()));
+
+    // by date, and by folder
+    QCOMPARE(foundIn(find("text=invoice&date_from=2026-01-01")),
+             QStringList(march));
+    QCOMPARE(foundIn(find("text=invoice&path=letters")), QStringList());
+
+    // one which has just gone is not given, though the index has it still
+    QVERIFY(QFile::remove(dir + march));
+    QCOMPARE(foundIn(find("text=invoice")), QStringList(november));
+
+    // the plain search is as before
+    obj = QJsonDocument::fromJson(
+        get("/v1/repos/" + repo + "/search?text=electricitv").body).object();
+    QVERIFY(obj.value("success").toBool());
+    QCOMPARE(foundIn(obj), QStringList());
+}
+
+void TestSearchServer::testFindFacts()
+{
+    START_AFRESH();
+
+    QTemporaryDir tmpDir;
+    QVERIFY(tmpDir.isValid());
+    const QString url = "/v1/repos/" + QFileInfo(tmpDir.path()).fileName()
+                        + "/facts?";
+    const QString march = "bills/water march.max";
+    const QString november = "bills/power november.max";
+    QVERIFY(makeAskRepo(tmpDir.path() + "/", testSrc));
+
+    {
+        // it takes an index
+        SearchServer server(tmpDir.path(), PORT);
+        QVERIFY(server.start());
+        QVERIFY(get(url + "type=bill").header.contains(" 404 "));
+        server.stop();
+    }
+
+    SearchServer server(tmpDir.path(), PORT);
+    server.setTextIndex(true);
+    QVERIFY(server.start());
+    auto stop = qScopeGuard([&] { server.stop(); });
+
+    auto find = [this, url](const QString &query) {
+        return QJsonDocument::fromJson(get(url + query).body).object();
+    };
+
+    QTRY_VERIFY_WITH_TIMEOUT(find("type=bill").value("complete").toBool(),
+                             15000);
+
+    // the latest document first
+    QJsonObject obj = find("type=bill");
+    QCOMPARE(foundIn(obj), QStringList({march, november}));
+    QCOMPARE(obj.value("results").toArray().at(0).toObject().value("facts")
+                 .toObject().value("amount").toString(), QString("84.20"));
+    obj = find("type=bill&max=1");
+    QCOMPARE(foundIn(obj), QStringList(march));
+    QVERIFY(obj.value("more").toBool());
+
+    QCOMPARE(foundIn(find("from=northwind")), QStringList(november));
+    QCOMPARE(foundIn(find("date_from=2025&date_to=2025")),
+             QStringList(november));
+    QCOMPARE(foundIn(find("max_amount=100")), QStringList(march));
+    QCOMPARE(foundIn(find("type=bill&path=letters")), QStringList());
+    QVERIFY(get(url + "date_from=2025-3").header.contains(" 400 "));
+    QVERIFY(get(url + "min_amount=lots").header.contains(" 400 "));
+}
+
+void TestSearchServer::testStackText()
+{
+    START_AFRESH();
+
+    QTemporaryDir tmpDir;
+    QVERIFY(tmpDir.isValid());
+    const QString dir = tmpDir.path() + "/";
+    const QString url = "/v1/repos/" + QFileInfo(tmpDir.path()).fileName()
+                        + "/stacks/bills/power%20november.max/text";
+    QVERIFY(makeAskRepo(dir, testSrc));
+
+    SearchServer server(tmpDir.path(), PORT);
+    std::atomic_int reads {0};
+
+    // no reading in the background, but this is what reads a page
+    server.setReadPages(0, [&reads](QImage &, OcrPage &page) {
+        reads++;
+        page.size = QSize(100, 100);
+        page.words << OcrWord{QRect(0, 0, 10, 10), "fresh", 90, 0, 0};
+        return QString();
+    });
+    QVERIFY(server.start());
+    auto stop = qScopeGuard([&] { server.stop(); });
+
+    // the third page has been read, and the second has not
+    const QByteArray before = [&] {
+        QFile file(dir + "bills/power november.max");
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+    }();
+    Response resp = get(url + "?pages=3,2,3,99");
+
+    QVERIFY2(resp.ok(), qPrintable(resp.header));
+
+    QJsonObject obj = QJsonDocument::fromJson(resp.body).object();
+    const QJsonArray pages = obj.value("pages").toArray();
+
+    QCOMPARE(obj.value("pagecount").toInt(), 5);
+    QCOMPARE(pages.size(), 2);
+    QCOMPARE(pages.at(0).toObject().value("page").toInt(), 2);
+    QCOMPARE(pages.at(0).toObject().value("text").toString(),
+             QString("fresh"));
+    QCOMPARE(pages.at(1).toObject().value("page").toInt(), 3);
+    QCOMPARE(pages.at(1).toObject().value("text").toString(),
+             QString("electricity invoice november"));
+    QCOMPARE(int(reads), 1);
+
+    // to ask changes nothing
+    QFile file(dir + "bills/power november.max");
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QVERIFY(file.readAll() == before);
+    file.close();
+
+    // the first page, unless told
+    obj = QJsonDocument::fromJson(get(url).body).object();
+    QCOMPARE(obj.value("pages").toArray().size(), 1);
+    QCOMPARE(obj.value("pages").toArray().at(0).toObject()
+                 .value("page").toInt(), 1);
+
+    QVERIFY(get(url + "?pages=0").header.contains(" 400 "));
+    QVERIFY(get(url + "?pages=two").header.contains(" 400 "));
+
+    QStringList many;
+    for (int i = 1; i <= 21; i++)
+        many << QString::number(i);
+    QVERIFY(get(url + "?pages=" + many.join(',')).header.contains(" 400 "));
+    QVERIFY(get(QString(url).replace("power", "gone")).header
+                .contains(" 404 "));
+}
+
+void TestSearchServer::testStackTextLater()
+{
+    START_AFRESH();
+
+    QTemporaryDir tmpDir;
+    QVERIFY(tmpDir.isValid());
+    const QString repo = QFileInfo(tmpDir.path()).fileName();
+    QVERIFY(makeAskRepo(tmpDir.path() + "/", testSrc));
+
+    SearchServer server(tmpDir.path(), PORT);
+    std::atomic_int reads {0};
+    std::atomic_bool finish {false};
+
+    // a page takes as long as the test likes
+    server.setReadPages(0, [&](QImage &, OcrPage &) {
+        reads++;
+        while (!finish)
+            QThread::msleep(5);
+        return QString();
+    });
+    QVERIFY(server.start());
+
+    QTcpSocket socket;
+    socket.connectToHost("localhost", PORT);
+    QTRY_COMPARE(socket.state(), QAbstractSocket::ConnectedState);
+    socket.write(("GET /v1/repos/" + repo + "/stacks/letters/school.max/text"
+                  "?pages=2,3,4,5 HTTP/1.1\r\nHost: localhost\r\n\r\n")
+                     .toUtf8());
+    QTRY_COMPARE(int(reads), 1);
+
+    // someone else is answered meanwhile
+    QVERIFY(get("/v1/status").ok());
+    QCOMPARE(int(reads), 1);
+    QVERIFY(!socket.bytesAvailable());
+
+    // to stop, the server waits for this page but reads no more
+    std::thread release([&finish] {
+        QThread::msleep(100);
+        finish = true;
+    });
+    server.stop();
+    release.join();
+    QCOMPARE(int(reads), 1);
+}
+
+void TestSearchServer::testGuide()
+{
+    START_AFRESH();
+
+    QTemporaryDir tmpDir;
+    QVERIFY(tmpDir.isValid());
+    const QString url = "/v1/repos/" + QFileInfo(tmpDir.path()).fileName()
+                        + "/guide";
+
+    SearchServer server(tmpDir.path(), PORT);
+    QVERIFY(server.start());
+    auto stop = qScopeGuard([&] { server.stop(); });
+
+    auto guide = [this, url] {
+        Response resp = get(url);
+
+        return resp.ok() ? QJsonDocument::fromJson(resp.body).object()
+                               .value("guide").toString("none")
+                         : resp.header;
+    };
+    auto keep = [this, url](const QString &text) {
+        return postJson(url, QJsonDocument(QJsonObject {{"guide", text}})
+                                 .toJson());
+    };
+    const QString text = QString::fromUtf8("Bills go by year\nCaf\xc3\xa9s "
+                                           "go in food\n");
+
+    QCOMPARE(guide(), QString());
+    QVERIFY(keep(text).ok());
+    QCOMPARE(guide(), text);
+
+    // it is where a desktop looks for it
+    QFile file(tmpDir.path() + "/.paperguide");
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(QString::fromUtf8(file.readAll()), text);
+    file.close();
+
+    // a mistake leaves what is there
+    QVERIFY(postJson(url, "{}").header.contains(" 400 "));
+    QVERIFY(keep(QString(70000, 'x')).header.contains(" 400 "));
+    QCOMPARE(guide(), text);
+
+    // nothing is kept of nothing
+    QVERIFY(keep(" \n").ok());
+    QCOMPARE(guide(), QString());
+    QVERIFY(!file.exists());
+}
+
+void TestSearchServer::testAskNeedsAccess()
+{
+    START_AFRESH();
+
+    // bob may see the second repository only
+    QTemporaryDir repoA, repoB;
+    QVERIFY(repoA.isValid() && repoB.isValid());
+    const QString nameA = QFileInfo(repoA.path()).fileName();
+    const QString nameB = QFileInfo(repoB.path()).fileName();
+    QVERIFY(makeAskRepo(repoA.path() + "/", testSrc));
+    QVERIFY(makeAskRepo(repoB.path() + "/", testSrc));
+
+    {
+        UserStore store;
+        QVERIFY(store.addUser("bob", "pw"));
+        QVERIFY(store.setRepos("bob", {nameB}));
+    }
+
+    SearchServer server({repoA.path(), repoB.path()}, PORT);
+    server.setTextIndex(true);
+    QVERIFY(server.start());
+    auto stop = qScopeGuard([&] { server.stop(); });
+
+    Response resp = postJson("/v1/auth/login",
+                             R"({"user":"bob","password":"pw"})");
+    QVERIFY(resp.ok());
+    const QString bob = QJsonDocument::fromJson(resp.body).object()
+                            .value("token").toString();
+
+    const QStringList requests = {
+        "/stacks", "/names?text=water", "/search?loose=1&text=water",
+        "/facts?type=bill", "/stacks/letters/school.max/text", "/guide"};
+
+    for (const QString &what : requests) {
+        const QString a = "/v1/repos/" + nameA + what;
+        const QString b = "/v1/repos/" + nameB + what;
+
+        QVERIFY2(getWithBearer(a, bob).header.contains(" 403 "),
+                 qPrintable(what));
+        QVERIFY2(getWithBearer(b, bob).ok(), qPrintable(what));
+        QVERIFY2(get(b).header.contains(" 401 "), qPrintable(what));
+    }
+    QVERIFY(postWithBearer("/v1/repos/" + nameA + "/guide",
+                           R"({"guide":"mine"})", bob)
+                .header.contains(" 403 "));
+    QVERIFY(!QFile::exists(repoA.path() + "/.paperguide"));
 }
 
 void TestSearchServer::testRemoteSearchDesk()

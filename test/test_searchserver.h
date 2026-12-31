@@ -107,6 +107,33 @@ private slots:
    //! the server makes a folder, but nothing hidden nor outside the repo
    void testMakeFolder();
 
+   //! the server lists every stack, and says when they are the same
+   void testStackList();
+
+   //! a server which has not looked for its stacks says so, and looks
+   void testStackListNotKnown();
+
+   //! stacks are found by the words in their names, or by the most of them
+   void testFindNames();
+
+   //! a loose search gives each page, and makes the best of the words
+   void testLooseSearch();
+
+   //! stacks are found by the facts kept about them
+   void testFindFacts();
+
+   //! the server gives the text of some pages, reading any not read yet
+   void testStackText();
+
+   //! reading a page does not hold up others, nor the server stopping
+   void testStackTextLater();
+
+   //! the notes about the filing are kept with the papers
+   void testGuide();
+
+   //! all that is only for a user who may see the repository
+   void testAskNeedsAccess();
+
    //! the desktop searches the text of a remote repository's stacks
    void testRemoteTextSearch();
 

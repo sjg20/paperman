@@ -33,6 +33,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #define __searchserver_h
 
 #include "activitylog.h"
+#include "asktools.h"
 #include "backend.h"
 #include "cachedfile.h"
 #include "localbackend.h"
@@ -41,6 +42,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include "tokenstore.h"
 #include "userstore.h"
 
+#include <atomic>
 #include <memory>
 
 #include <QSet>
@@ -50,6 +52,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include <QFileInfo>
 #include <QTcpServer>
 #include <QTcpSocket>
+#include <QThreadPool>
 #include <QString>
 #include <QStringList>
 #include <QBitArray>
@@ -913,6 +916,10 @@ private:
     void listFoldersLater(const QString &repoName, const QString &root);
 
     QHash<QString, RepoIndex *> _indexes;   //!< by repository name
+    QThreadPool _textPool;           //!< reads pages, for handleStackText()
+    //! set to have it stop at the page it is on
+    std::shared_ptr<std::atomic_bool> _textStop
+        = std::make_shared<std::atomic_bool>(false);
 
     /** Start a reader for each repository, if asked to */
     void startReaders();
@@ -993,6 +1000,90 @@ private:
     QByteArray handleTextSearch(const QString &path,
                                 const QHash<QString, QString> &params,
                                 const QString &authedUser);
+
+    /** Find the repository which a request is about
+     *
+     *  @param path        The path asked for, /v1/repos/{repo}{verb}
+     *  @param verb        What comes after the repository's name
+     *  @param authedUser  Who is asking, empty if anyone may
+     *  @param repoName    Returns the repository's name
+     *  @param root        Returns its top directory
+     *  @param fail        Returns the reply if it cannot be used
+     *  @return true if it is there and the user may use it */
+    bool resolveRepo(const QString &path, const QString &verb,
+                     const QString &authedUser, QString *repoName,
+                     QString *root, QByteArray *fail);
+
+    //! the reply to a request which makes no sense
+    QByteArray badRequest(const QString &error);
+
+    //! the reply to a request which has done what was asked
+    QByteArray jsonReply(const QJsonObject &obj);
+
+    /** Read what to look for from a request: 'text', 'path', 'date_from',
+     *  'date_to' and 'max'
+     *
+     *  @return false if some of it makes no sense, with why in @p error */
+    static bool readSearch(const QHash<QString, QString> &params,
+                           AskSource::Search &search, QString *error);
+
+    /** Add the facts kept about a stack's document to @p obj, if there are
+     *  any and there is an index */
+    static void addFacts(RepoIndex *index, const QString &relPath,
+                         QJsonObject &obj);
+
+    /** The index of a repository, or nullptr if it has none, with the reply
+     *  to that in @p fail */
+    RepoIndex *indexFor(const QString &repoName, QByteArray *fail);
+
+    //! the most pages whose text can be asked for at a time
+    static constexpr int kMaxTextPages = 20;
+
+    //! the most characters of notes about the filing which are kept
+    static constexpr int kMaxGuideChars = 65536;
+
+    /** Whether the repository at @p root has been walked for its stacks. If
+     *  not, this starts to and gives the reply which says so in @p fail */
+    bool hasStacks(const QString &root, QByteArray *fail);
+
+    /** GET /v1/repos/{repo}/stacks: the path of every stack */
+    QByteArray handleStacks(const QString &path,
+                            const QHash<QString, QString> &params,
+                            const QString &authedUser);
+
+    /** GET /v1/repos/{repo}/names: the stacks with some words in their
+     *  paths, or as many of them as any has */
+    QByteArray handleNames(const QString &path,
+                           const QHash<QString, QString> &params,
+                           const QString &authedUser);
+
+    /** GET /v1/repos/{repo}/search?loose=1: the stacks with some text on
+     *  their pages, making the best of words which do not all match */
+    QByteArray handleLooseSearch(const QString &path,
+                                 const QHash<QString, QString> &params,
+                                 const QString &authedUser);
+
+    /** GET /v1/repos/{repo}/facts: the stacks with some facts kept about
+     *  their documents */
+    QByteArray handleFacts(const QString &path,
+                           const QHash<QString, QString> &params,
+                           const QString &authedUser);
+
+    /** GET .../stacks/{path}/text: what some of a stack's pages say. This
+     *  is answered later, from a thread, as it may have to read them */
+    QByteArray handleStackText(const QString &path,
+                               const QHash<QString, QString> &params,
+                               const QString &authedUser,
+                               QTcpSocket *client);
+
+    /** GET /v1/repos/{repo}/guide: what the user has written about how the
+     *  papers are filed */
+    QByteArray handleGuide(const QString &path, const QString &authedUser);
+
+    /** POST /v1/repos/{repo}/guide: keep that, from JSON {guide} */
+    QByteArray handleSetGuide(const QString &path,
+                              const QHash<QString, QString> &params,
+                              const QString &authedUser);
 
     /** Handle GET /v1/repos/{repo}/activity: the newest entries of the
      *  repository's record of activity, oldest first, as they are kept.
