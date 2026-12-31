@@ -82,6 +82,12 @@ private slots:
    //! Notes on the filing go with each question, and can be drafted
    void testGuide();
 
+   //! a question waits for a source which has to ask a server
+   void testSlowSource();
+
+   //! notes about the filing cannot be lost while they are fetched
+   void testSlowGuide();
+
    //! The pane shows the answer, with links to its pages
    void testPane();
 

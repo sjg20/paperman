@@ -136,6 +136,34 @@ public:
       _pages[to] = _pages.take(from);
    }
 
+   void refresh(QObject *context, Finished done) override
+   {
+      if (!_slow) {
+         done(_refresh_error);
+         return;
+      }
+      *_log << "refresh";
+
+      // as a server does, say nothing once no one wants to know
+      QPointer<QObject> want(context);
+      _ready = [this, want, done] {
+         if (want)
+            done(_refresh_error);
+      };
+   }
+
+   void setGuide(const QString &text, QObject *, Finished done) override
+   {
+      _guide = text;
+      done(QString());
+   }
+
+   QString guide() override { return _guide; }
+
+   bool _slow = false;               //!< have refresh() wait for _ready()
+   std::function<void()> _ready;
+   QString _refresh_error;
+   QString _guide;
    QStringList _folders {"home", "medical", "home/old"};
    QString _warning;
    QStringList *_log = nullptr;
@@ -1631,8 +1659,85 @@ void TestAsker::testGuide()
                                    "filed:\nMy own\n\nBills are by letter?"));
 
    // and nothing is left behind once it is cleared
-   QCOMPARE(source->setGuide(" "), QString());
+   QString error = "none";
+   source->setGuide(" ", this, [&error](const QString &why) { error = why; });
+   QCOMPARE(error, QString());
    QCOMPARE(QDir(root).entryList(QDir::Files | QDir::Hidden), QStringList());
+}
+
+
+void TestAsker::testSlowSource()
+{
+   const QString stack = "home/boiler service.max";
+   Setup s({say("It cost $180", stack, 1, "")});
+   QSignalSpy answered(s.asker.data(), &Asker::answered);
+   QSignalSpy failed(s.asker.data(), &Asker::failed);
+
+   // nothing is looked for, nor the model asked, until the source is ready
+   s.source->_slow = true;
+   s.asker->ask("What did the boiler cost?");
+   QCOMPARE(s.log, QStringList("refresh"));
+   QVERIFY(s.asker->busy());
+   QVERIFY(s.prompts.isEmpty());
+   s.source->_ready();
+   QCOMPARE(answered.count(), 1);
+   QVERIFY(s.log.contains("names boiler|"));
+
+   // a question which is given up on goes no further
+   s.log.clear();
+   s.asker->ask("And the roof?");
+   s.asker->stop();
+   QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+   s.source->_ready();
+   QCOMPARE(s.log, QStringList("refresh"));
+
+   // if it cannot be asked, that is why there is no answer
+   s.source->_refresh_error = "no route to it";
+   s.asker->ask("And the roof?");
+   s.source->_ready();
+   QCOMPARE(failed.count(), 1);
+   QCOMPARE(failed.last().first().toString(), QString("no route to it"));
+   QVERIFY(!s.asker->busy());
+   QCOMPARE(answered.count(), 1);
+}
+
+
+void TestAsker::testSlowGuide()
+{
+   Setup s({});
+   AskPane pane([&] { return s.asker.data(); }, "papers");
+
+   s.source->_guide = "Bills are by year";
+   s.source->_slow = true;
+   pane.editGuide();
+
+   auto *dialog = pane.findChild<QDialog *>("askGuideEdit");
+   QVERIFY(dialog);
+   auto *edit = dialog->findChild<QPlainTextEdit *>("guideText");
+   auto *save = dialog->findChild<QDialogButtonBox *>()
+                   ->button(QDialogButtonBox::Save);
+
+   // what is there cannot be lost by saving before it has come
+   QVERIFY(!edit->isEnabled());
+   QVERIFY(!save->isEnabled());
+   s.source->_ready();
+   QVERIFY(edit->isEnabled());
+   QCOMPARE(edit->toPlainText(), QString("Bills are by year"));
+   edit->appendPlainText("Letters are by sender");
+   save->click();
+   QVERIFY(!dialog->isVisible());
+   QCOMPARE(s.source->_guide,
+            QString("Bills are by year\nLetters are by sender"));
+
+   // nor if it does not come at all
+   QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+   s.source->_refresh_error = "gone";
+   pane.editGuide();
+   dialog = pane.findChild<QDialog *>("askGuideEdit");
+   QVERIFY(dialog);
+   s.source->_ready();
+   QVERIFY(!dialog->findChild<QDialogButtonBox *>()
+               ->button(QDialogButtonBox::Save)->isEnabled());
 }
 
 

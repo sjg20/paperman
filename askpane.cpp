@@ -173,6 +173,14 @@ AskPane::AskPane (const Maker &maker, const QString &where, QWidget *parent)
    }
 
 
+void AskPane::setChanger (const Changer &changer)
+   {
+   _changer = changer;
+   if (_entries.isEmpty ())
+      showIntro ();
+   }
+
+
 Asker *AskPane::asker ()
    {
    if (_asker)
@@ -257,10 +265,15 @@ void AskPane::keyPressEvent (QKeyEvent *event)
 
 void AskPane::showIntro ()
    {
-   _log->setHtml ("<p>" + tr ("Ask a question, or ask for papers to be found "
-      "and shown, named or filed. It can be about the folder you are in or "
-      "the stacks you have selected. Nothing is changed until you agree.")
-         .toHtmlEscaped () + "</p><p>"
+   const QString what = _changer
+      ? tr ("Ask a question, or ask for papers to be found and shown, named "
+            "or filed. It can be about the folder you are in or the stacks "
+            "you have selected. Nothing is changed until you agree.")
+      : tr ("Ask a question, or ask for papers to be found and shown. It can "
+            "be about the folder you are in or the stacks you have "
+            "selected.");
+
+   _log->setHtml ("<p>" + what.toHtmlEscaped () + "</p><p>"
       + tr ("Your question, the names of folders and of stacks which may "
             "help, which stacks are selected, and the text of pages in them "
             "are sent to the AI model.").toHtmlEscaped () + "</p>");
@@ -282,6 +295,7 @@ void AskPane::editGuide ()
       QDialogButtonBox::Save | QDialogButtonBox::Cancel, dialog);
    QPushButton *draft = box->addButton (tr ("Draft"),
                                         QDialogButtonBox::ActionRole);
+   QPushButton *save = box->button (QDialogButtonBox::Save);
 
    dialog->setObjectName ("askGuideEdit");
    dialog->setWindowTitle (tr ("About my filing"));
@@ -292,7 +306,6 @@ void AskPane::editGuide ()
    edit->setObjectName ("guideText");
    edit->setPlaceholderText (tr ("Power bills are in bills, by year and "
                                  "month\nNorthwind made the heat pump"));
-   edit->setPlainText (asker ()->source ()->guide ());
    draft->setObjectName ("guideDraft");
    layout->addWidget (note);
    layout->addWidget (edit, 1);
@@ -301,13 +314,17 @@ void AskPane::editGuide ()
 
    connect (box, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
    connect (box, &QDialogButtonBox::accepted, dialog,
-            [this, dialog, edit, status] () {
-      QString error = _asker->source ()->setGuide (edit->toPlainText ());
-
-      if (error.isEmpty ())
-         dialog->accept ();
-      else
-         status->setText (tr ("Cannot save: %1").arg (error));
+            [this, dialog, edit, status, save] () {
+      save->setEnabled (false);
+      _asker->source ()->setGuide (edit->toPlainText (), dialog,
+                                   [dialog, status, save] (
+                                      const QString &error) {
+         save->setEnabled (true);
+         if (error.isEmpty ())
+            dialog->accept ();
+         else
+            status->setText (tr ("Cannot save: %1").arg (error));
+      });
    });
    connect (draft, &QPushButton::clicked, dialog,
             [this, dialog, edit, status, draft] () {
@@ -332,6 +349,25 @@ void AskPane::editGuide ()
             edit->ensureCursorVisible ();
             }
       });
+   });
+
+   /* those there are may have to come from a server first. Until they do,
+      nothing can be saved, as it would take their place */
+   for (QWidget *widget : QList<QWidget *> {edit, save, draft})
+      widget->setEnabled (false);
+   status->setText (tr ("Getting your notes..."));
+   asker ()->source ()->refresh (dialog, [this, edit, status, save, draft] (
+                                    const QString &error) {
+      if (!error.isEmpty ())
+         {
+         status->setText (tr ("Cannot get your notes: %1").arg (error));
+         return;
+         }
+      for (QWidget *widget : QList<QWidget *> {edit, save, draft})
+         widget->setEnabled (true);
+      status->clear ();
+      edit->setPlainText (_asker->source ()->guide ());
+      edit->setFocus ();
    });
    dialog->resize (560, 460);
    dialog->open ();

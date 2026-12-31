@@ -93,6 +93,12 @@ namespace askfiles
    Pages readPages (const QString &path, const QList<int> &pages,
                     const Engine &engine);
 
+   /** some of the stacks in a repository, chosen to show what is in each
+       folder
+
+      \param stacks  the path of every stack */
+   QStringList examples (const QStringList &stacks);
+
    /** what the user has written about how the papers in a repository are
        filed, if anything
 

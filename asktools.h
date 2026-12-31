@@ -90,7 +90,16 @@ public:
        stack was left alone, as it has some already or cannot keep them */
    typedef std::function<void (bool kept, const QString &error)> Kept;
 
+   //! called once something is done, with why not if it could not be
+   typedef std::function<void (const QString &error)> Finished;
+
    virtual ~AskSource () {}
+
+   /** bring up to date what the calls which answer at once go by, such as
+       folders() and stacks(). This is for a repository which can only be
+       asked about them with a wait, and has to be done before each question.
+       Otherwise there is nothing to do, and \p done is called at once */
+   virtual void refresh (QObject *context, Finished done);
 
    //! the folders in the repository, the ones nearest the top first
    virtual QStringList folders () = 0;
@@ -145,10 +154,9 @@ public:
    //! what the user has written about how the papers are filed, if anything
    virtual QString guide () { return QString (); }
 
-   /** keep that with the papers; empty for none
-
-      \returns why it cannot be kept, or empty if ok */
-   virtual QString setGuide (const QString &text);
+   //! keep that with the papers; empty for none
+   virtual void setGuide (const QString &text, QObject *context,
+                          Finished done);
 
    /** a stack has moved, or has another name, so look for it at its new
        path. These are both paths below the top of the repository, though

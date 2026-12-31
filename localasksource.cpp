@@ -436,31 +436,13 @@ QString LocalAskSource::guide ()
    }
 
 
-QString LocalAskSource::setGuide (const QString &text)
+void LocalAskSource::setGuide (const QString &text, QObject *, Finished done)
    {
-   return askfiles::setGuide (_root, text);
+   done (askfiles::setGuide (_root, text));
    }
 
 
 QStringList LocalAskSource::examples ()
    {
-   /* a few from each folder: with every folder's first stack, then every
-      folder's second and so on, there is something from each however soon
-      the caller stops */
-   const int each = 5;
-   QMap<QString, QStringList> by_folder;
-   QStringList list;
-
-   for (const QString &path : stacks ())
-      {
-      QStringList &there = by_folder [path.section ('/', 0, -2)];
-
-      if (there.size () < each)
-         there << path;
-      }
-   for (int i = 0; i < each; i++)
-      for (const QStringList &there : by_folder)
-         if (i < there.size ())
-            list << there [i];
-   return list;
+   return askfiles::examples (stacks ());
    }

@@ -91,7 +91,7 @@ public:
    void setPrepare (const Prepare &prepare) { _prepare = prepare; }
 
    //! set what changes stacks; without this, no changes are offered
-   void setChanger (const Changer &changer) { _changer = changer; }
+   void setChanger (const Changer &changer);
 
    /** a stack has moved, or has another name, whoever did it, so anything
        here which leads to it must follow

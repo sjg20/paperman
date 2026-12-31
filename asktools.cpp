@@ -28,9 +28,15 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include "searchindex.h"
 
 
-QString AskSource::setGuide (const QString &)
+void AskSource::refresh (QObject *, Finished done)
    {
-   return QObject::tr ("Notes cannot be kept here");
+   done (QString ());
+   }
+
+
+void AskSource::setGuide (const QString &, QObject *, Finished done)
+   {
+   done (QObject::tr ("Notes cannot be kept here"));
    }
 
 

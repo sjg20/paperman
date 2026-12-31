@@ -25,6 +25,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include <QFileInfo>
 #include <QImage>
 #include <QLocale>
+#include <QMap>
 #include <QObject>
 #include <QSaveFile>
 
@@ -154,6 +155,30 @@ askfiles::Pages askfiles::readPages (const QString &path,
       result.text [page] = text;
       }
    return result;
+   }
+
+
+QStringList askfiles::examples (const QStringList &stacks)
+   {
+   /* a few from each folder: with every folder's first stack, then every
+      folder's second and so on, there is something from each however soon
+      the caller stops */
+   const int each = 5;
+   QMap<QString, QStringList> by_folder;
+   QStringList list;
+
+   for (const QString &path : stacks)
+      {
+      QStringList &there = by_folder [path.section ('/', 0, -2)];
+
+      if (there.size () < each)
+         there << path;
+      }
+   for (int i = 0; i < each; i++)
+      for (const QStringList &there : by_folder)
+         if (i < there.size ())
+            list << there [i];
+   return list;
    }
 
 
