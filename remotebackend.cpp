@@ -1242,6 +1242,49 @@ void RemoteBackend::searchNames(const QString &repo, const QString &text,
 }
 
 
+void RemoteBackend::askAbout(const QString &repo, const QString &what,
+                             const Query &query, const QString &etag,
+                             QObject *context, Done done)
+{
+   QUrlQuery q;
+
+   for (const auto &item : query)
+      if (!item.second.isEmpty())
+         addItem(q, item.first, item.second);
+
+   QString path = repoPathFor(repo) + "/" + what;
+
+   if (!q.isEmpty())
+      path += "?" + q.query(QUrl::FullyEncoded);
+   whenFinished(startGet(path, etag, kWorkTimeoutMs), context, done);
+}
+
+
+void RemoteBackend::fetchText(const QString &repo, const QString &path,
+                              const QList<int> &pages, QObject *context,
+                              Done done)
+{
+   QStringList numbers;
+
+   for (int page : pages)
+      numbers << QString::number(page + 1);   // the server's are 1-based
+   whenFinished(startGet(stackPathFor(repo, path, "/text?pages=")
+                         + numbers.join(','), QString(), kWorkTimeoutMs),
+                context, done);
+}
+
+
+void RemoteBackend::setGuide(const QString &repo, const QString &text,
+                             QObject *context, Done done)
+{
+   whenFinished(startPost(repoPathFor(repo) + "/guide",
+                          QJsonDocument(QJsonObject {{"guide", text}})
+                             .toJson(QJsonDocument::Compact),
+                          QStringLiteral("application/json")),
+                context, done);
+}
+
+
 void RemoteBackend::listFolders(const QString &repo, QObject *context,
                                 FoldersDone done)
 {
@@ -1479,8 +1522,13 @@ void RemoteBackend::handleEvents(const QString &repo, QByteArray &buf)
 
       /* the server has recorded a change by now, ours or not,
          which is all that one who shows its record needs */
-      if (!frame.startsWith("event: layoutChanged"))
+      if (!frame.startsWith("event: layoutChanged")) {
          emit recordGrown(o.value("repo").toString(repo));
+         emit stackNoted(o.value("repo").toString(repo),
+                         o.value("op").toString(),
+                         o.value("path").toString(),
+                         o.value("name").toString());
+      }
       if (o.value("origin").toString() == _clientId)
          continue;      // our own change, already applied
       if (frame.startsWith("event: layoutChanged")) {
@@ -2121,6 +2169,21 @@ QJsonObject RemoteBackend::Result::json() const
 }
 
 
+QString RemoteBackend::Result::fault() const
+{
+   const QJsonObject obj = json();
+
+   // one which has not changed since is sent with nothing in it
+   if (ok && (status == 304 || obj.value("success").toBool()))
+      return QString();
+
+   const QString why = obj.value("error").toString();
+
+   return !why.isEmpty() ? why : !error.isEmpty() ? error
+      : QStringLiteral("the server gave no answer");
+}
+
+
 void RemoteBackend::whenFinished(QNetworkReply *reply, QObject *context,
                                  Done done)
 {
@@ -2138,6 +2201,7 @@ void RemoteBackend::whenFinished(QNetworkReply *reply, QObject *context,
       else if (result.status >= 400)
          result.error = QString("HTTP %1").arg(result.status);
       result.ok = result.error.isEmpty();
+      result.etag = QString::fromUtf8(reply->rawHeader("ETag"));
       reply->deleteLater();
       done(result);
    });

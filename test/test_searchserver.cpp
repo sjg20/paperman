@@ -29,7 +29,9 @@
 #include "../pagecover.h"
 #include "../op.h"
 #include "../pagemodel.h"
+#include "../remoteasksource.h"
 #include "../remotebackend.h"
+#include "../searchindex.h"
 #include "../searchserver.h"
 #include "../pdfio.h"
 #include "../tokenstore.h"
@@ -5536,6 +5538,229 @@ void TestSearchServer::testGuide()
     QVERIFY(keep(" \n").ok());
     QCOMPARE(guide(), QString());
     QVERIFY(!file.exists());
+}
+
+void TestSearchServer::testRemoteAskSource()
+{
+    START_AFRESH();
+
+    QTemporaryDir tmpDir;
+    QVERIFY(tmpDir.isValid());
+    const QString dir = tmpDir.path() + "/";
+    const QString repo = QFileInfo(tmpDir.path()).fileName();
+    const QString march = "bills/water march.max";
+    const QString november = "bills/power november.max";
+    const QString school = "letters/school.max";
+    QVERIFY(makeAskRepo(dir, testSrc));
+    QVERIFY(QDir(dir).mkpath("letters/empty"));
+
+    SearchServer server(tmpDir.path(), PORT);
+    server.setTextIndex(true);
+    server.setReadPages(0, [](QImage &, OcrPage &page) {
+        page.size = QSize(100, 100);
+        page.words << OcrWord{QRect(0, 0, 10, 10), "fresh", 90, 0, 0};
+        return QString();
+    });
+    QVERIFY(server.start());
+    auto stop = qScopeGuard([&] { server.stop(); });
+
+    RemoteBackend backend(QUrl(QString("http://localhost:%1").arg(PORT)));
+    RemoteAskSource source([&] { return &backend; }, repo);
+
+    // there is nothing until the server has been asked, which it says
+    QVERIFY(source.stacks().isEmpty());
+    QVERIFY(!source.warning().isEmpty());
+
+    auto refresh = [&] {
+        QString error = "none";
+
+        source.refresh(this, [&](const QString &why) { error = why; });
+        return QTest::qWaitFor([&] { return error != "none"; }, 10000)
+            ? error : "no answer";
+    };
+
+    /* the index is made meanwhile, and the warning keeps up with that as
+       long as it is asked for */
+    QTRY_COMPARE_WITH_TIMEOUT(source.warning(), QString(), 20000);
+    QVERIFY(backend.hasAsk());
+    QCOMPARE(source.stacks(), QStringList({november, march, school}));
+    QCOMPARE(source.folders(), QStringList({"bills", "letters",
+                                            "letters/empty"}));
+    QVERIFY(source.isFolder(""));
+    QVERIFY(source.isFolder("letters/empty"));
+    QVERIFY(!source.isFolder("letters/none"));
+    QCOMPARE(source.realStack(march), march);
+    QCOMPARE(source.realStack("../" + march), QString());
+    QCOMPARE(source.examples().size(), 3);
+    QVERIFY(source.examples().mid(0, 2).contains(school));
+
+    AskSource::Results got;
+    bool found = false;
+    auto take = [&](const AskSource::Results &results) {
+        got = results;
+        found = true;
+    };
+    auto hits = [&] {
+        QStringList list;
+
+        if (!QTest::qWaitFor([&] { return found; }, 10000))
+            return QStringList("no answer");
+        found = false;
+        for (const AskSource::Hit &hit : got.hits)
+            list << hit.stack;
+        return list;
+    };
+    AskSource::Search search;
+
+    // by name
+    search.words = "water";
+    source.findNames(search, this, take);
+    QCOMPARE(hits(), QStringList(march));
+    QCOMPARE(got.error, QString());
+    QCOMPARE(got.hits[0].about, QString("file dated 20 Mar 2026"));
+    QVERIFY(got.hits[0].facts.startsWith("bill, Clearwater, 2026-03-14"));
+    QVERIFY(got.hits[0].pages.isEmpty());
+
+    // by the text on the pages, which are counted from 0 here
+    search.words = "electricity";
+    search.folder = "bills";
+    source.findText(search, this, take);
+    QCOMPARE(hits(), QStringList(november));
+    QCOMPARE(got.hits[0].pages, QList<int>({2}));
+    QVERIFY(got.hits[0].about.contains("electricity"));
+    QVERIFY(!got.hits[0].about.contains('<'));
+    search.words = "electricity parents";
+    search.folder.clear();
+    source.findText(search, this, take);
+    QCOMPARE(hits().size(), 2);
+    QVERIFY(got.some);
+    search.words = "invoice";
+    search.from = QDate(2026, 1, 1);
+    source.findText(search, this, take);
+    QCOMPARE(hits(), QStringList(march));
+
+    // by facts
+    FactsQuery query;
+    query.type = "bill";
+    source.findFacts(query, 1, this, take);
+    QCOMPARE(hits(), QStringList(march));
+    QVERIFY(got.more);
+
+    // the text, with that of a page which no one has read
+    QHash<int, QString> text;
+    int pagecount = 0;
+    source.readPages(november, {1, 2, 99}, this,
+                     [&](const QHash<int, QString> &pages, int count,
+                         const QString &error) {
+        text = pages;
+        pagecount = count;
+        QCOMPARE(error, QString());
+    });
+    QTRY_COMPARE(pagecount, 5);
+    QCOMPARE(text.size(), 2);
+    QCOMPARE(text[1], QString("fresh"));
+    QCOMPARE(text[2], QString("electricity invoice november"));
+
+    // notes, which another client then has too
+    QString error = "none";
+    source.setGuide("Bills by year", this,
+                    [&](const QString &why) { error = why; });
+    QTRY_COMPARE(error, QString());
+    QCOMPARE(source.guide(), QString("Bills by year"));
+    RemoteAskSource other([&] { return &backend; }, repo);
+    QTRY_COMPARE(other.guide(), QString("Bills by year"));
+
+    // a stack which moves is known by its new path at once
+    source.stackMoved(school, "bills/school.max");
+    QVERIFY(source.realStack(school).isEmpty());
+    QCOMPARE(source.realStack("bills/school.max"),
+             QString("bills/school.max"));
+    source.stackMoved("bills/school.max", ".maxview-trash/school.max");
+    QCOMPARE(source.stacks().size(), 2);
+
+    // the server has it still where it was, and that is what counts
+    QCOMPARE(refresh(), QString());
+    QCOMPARE(source.stacks(), QStringList({november, march, school}));
+
+    // if nothing has changed the list stays, though it is not sent
+    QCOMPARE(refresh(), QString());
+    QCOMPARE(source.stacks(), QStringList({november, march, school}));
+    QVERIFY(backend.moveStack(repo, school, "bills", false, nullptr));
+    QCOMPARE(refresh(), QString());
+    QVERIFY(source.stacks().contains("bills/school.max"));
+    QVERIFY(!source.stacks().contains(school));
+}
+
+void TestSearchServer::testRemoteAskSourceLimits()
+{
+    START_AFRESH();
+
+    QTemporaryDir tmpDir;
+    QVERIFY(tmpDir.isValid());
+    const QString repo = QFileInfo(tmpDir.path()).fileName();
+    QVERIFY(makeAskRepo(tmpDir.path() + "/", testSrc));
+
+    // one with no index of the text
+    SearchServer server(tmpDir.path(), PORT);
+    QVERIFY(server.start());
+    auto stop = qScopeGuard([&] { server.stop(); });
+
+    auto backend = std::make_unique<RemoteBackend>(
+        QUrl(QString("http://localhost:%1").arg(PORT)));
+    RemoteAskSource source([&] { return backend.get(); }, repo);
+
+    QTRY_COMPARE(source.stacks().size(), 3);
+    QTRY_VERIFY(source.warning().contains("only found by name"));
+
+    // to search for facts is of no use, but nothing has gone wrong
+    AskSource::Results got;
+    int count = 0;
+    auto take = [&](const AskSource::Results &results) {
+        got = results;
+        count++;
+    };
+    FactsQuery query;
+    query.type = "bill";
+    source.findFacts(query, 5, this, take);
+    QCOMPARE(count, 1);
+    QCOMPARE(got.error, QString());
+
+    // a search of the text says why it cannot be done
+    AskSource::Search search;
+    search.words = "invoice";
+    source.findText(search, this, take);
+    QTRY_COMPARE(count, 2);
+    QVERIFY(got.error.contains("No text index"));
+
+    // names are found all the same
+    search.words = "water";
+    source.findNames(search, this, take);
+    QTRY_COMPARE(count, 3);
+    QCOMPARE(got.hits.size(), 1);
+
+    // a question which is given up on gets no answer
+    auto *context = new QObject;
+    source.findNames(search, context, take);
+    delete context;
+    source.findNames(search, this, take);
+    QTRY_COMPARE(count, 4);
+    QTest::qWait(100);
+    QCOMPARE(count, 4);
+
+    // the server stops
+    QString error;
+    server.stop();
+    source.refresh(this, [&](const QString &why) { error = why; });
+    QTRY_VERIFY_WITH_TIMEOUT(!error.isEmpty(), 10000);
+    QVERIFY(source.warning().contains(error));
+
+    // and then the user removes it
+    backend.reset();
+    error.clear();
+    source.refresh(this, [&](const QString &why) { error = why; });
+    QVERIFY(error.contains("not connected"));
+    source.findText(search, this, take);
+    QVERIFY(got.error.contains("not connected"));
 }
 
 void TestSearchServer::testAskNeedsAccess()

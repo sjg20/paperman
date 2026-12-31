@@ -223,6 +223,7 @@ HEADERS += desktopwidget.h \
     asktools.h \
     askfiles.h \
     localasksource.h \
+    remoteasksource.h \
     mcpserver.h \
     stackedit.h \
     askpane.h \
@@ -326,6 +327,7 @@ SOURCES += desktopwidget.cpp \
     asktools.cpp \
     askfiles.cpp \
     localasksource.cpp \
+    remoteasksource.cpp \
     mcpserver.cpp \
     stackedit.cpp \
     askpane.cpp \

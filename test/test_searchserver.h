@@ -134,6 +134,12 @@ private slots:
    //! the notes about the filing are kept with the papers
    void testGuide();
 
+   //! a desktop answers questions from a server as it does from its own disk
+   void testRemoteAskSource();
+
+   //! it says what the server cannot do, and when it has gone
+   void testRemoteAskSourceLimits();
+
    //! all that is only for a user who may see the repository
    void testAskNeedsAccess();
 
