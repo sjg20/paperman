@@ -98,6 +98,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include "mainwindow.h"
 #include "maxview.h"
 #include "pagewidget.h"
+#include "remoteasksource.h"
 #include "remotebackend.h"
 #include "senddialog.h"
 #include "utils.h"
@@ -2678,26 +2679,64 @@ bool Desktopwidget::showStack (const QString &pathname, int page)
    }
 
 
+void Desktopwidget::showStackLater (const QString &pathname, int page,
+                                    std::function<void (bool ok)> done)
+   {
+   if (!Dirmodel::isServerPath (pathname))
+      {
+      done (showStack (pathname, page));
+      return;
+      }
+
+   // the folder may not be in the tree yet, if it is on a server
+   dirIndexLater (pathname.left (pathname.lastIndexOf ('/')), this,
+                  [this, pathname, page, done] (const QModelIndex &ind) {
+      done (ind.isValid () && showStack (pathname, page));
+   });
+   }
+
+
+/** tidy a path to compare it with others. That of a stack on a server is
+    not one to clean, as this would lose a slash from its address */
+static QString tidyPath (const QString &path)
+   {
+   return Dirmodel::isServerPath (path) ? path : QDir::cleanPath (path);
+   }
+
+
 AskPane *Desktopwidget::askPane (QString &why)
    {
    // the folder shown says which repository, not one pointed at in the tree
    QModelIndex root_ind = _model->findRoot (_model->index (_path));
    QString root = _model->data (root_ind, Dirmodel::FilePathRole).toString ();
+   auto server = [this, root] () {
+      return dynamic_cast<RemoteBackend *> (_model->backendForRoot (root));
+   };
+   const bool remote = Dirmodel::isServerPath (root);
 
    why.clear ();
    if (!Assistant::enabled ())
       why = tr ("Asking about your papers uses an AI model, which is off");
    else if (!root_ind.isValid ())
       why = tr ("There is no folder to ask about");
-   else if (Dirmodel::isServerPath (root))
-      why = tr ("Asking about papers on a server is not possible yet");
+   else if (remote && (!server () || !server ()->hasAsk ()))
+      why = tr ("Asking about the papers on this server needs a later version "
+                "of paperman-server on it");
    if (!why.isEmpty ())
       return nullptr;
    if (_asks.value (root))
       return _asks.value (root);
 
    QPersistentModelIndex persist (root_ind);
-   auto maker = [this, persist, root] () {
+   auto maker = [this, persist, root, remote, server] () {
+      auto backend = std::make_unique<ClaudeCommandBackend> (
+            Assistant::command (), Assistant::model ());
+
+      if (remote)
+         return new Asker (std::move (backend),
+                           std::make_unique<RemoteAskSource> (server,
+                                 QFileInfo (root).fileName ()));
+
       auto files = [this, persist, root] () {
          Operation op (tr ("Looking for files"), 0, this);
 
@@ -2707,8 +2746,6 @@ AskPane *Desktopwidget::askPane (QString &why)
       };
       auto source = std::make_unique<LocalAskSource> (root, files,
             LocalAskSource::indexPathFor (root));
-      auto backend = std::make_unique<ClaudeCommandBackend> (
-            Assistant::command (), Assistant::model ());
 
       /* only one File may write to a stack, which is the model's if it has
          one. The reader of text may have its own, so leave alone a stack
@@ -2734,17 +2771,19 @@ AskPane *Desktopwidget::askPane (QString &why)
    AskPane *pane = new AskPane (maker, QFileInfo (root).fileName ());
 
    // the settings and the view may have changed since the last question
-   pane->setPrepare ([this, root] (Asker *asker) {
+   pane->setPrepare ([this, root, remote] (Asker *asker) {
       asker->setBackend (std::make_unique<ClaudeCommandBackend> (
             Assistant::command (), Assistant::model ()));
       asker->setExcluded (Asker::excludedSetting ());
-      asker->setKeepFacts (Asker::keepFactsSetting ());
+      asker->setKeepFacts (!remote && Asker::keepFactsSetting ());
       asker->setView (lookingAt (root));
    });
    connect (pane, &AskPane::openPage, this,
             [this, root] (const QString &stack, int page) {
-      if (!showStack (root + "/" + stack, page))
-         emit newContents (tr ("%1 is not there any more").arg (stack));
+      showStackLater (root + "/" + stack, page, [this, stack] (bool ok) {
+         if (!ok)
+            emit newContents (tr ("%1 is not there any more").arg (stack));
+      });
    });
    connect (pane, &AskPane::showStacks, this,
             [this, root, pane] (const QStringList &stacks,
@@ -2759,15 +2798,16 @@ AskPane *Desktopwidget::askPane (QString &why)
                             ? question.left (57) + "..." : question))
          emit newContents (tr ("The stacks found are not there any more"));
    });
-   pane->setChanger ([this, root] (QList<Asker::Change> &changes) {
-      return makeChanges (root, changes);
-   });
+   if (!remote)
+      pane->setChanger ([this, root] (QList<Asker::Change> &changes) {
+         return makeChanges (root, changes);
+      });
 
    // whatever moves a stack, the pane can still lead to it
    connect (_contents, &Desktopmodel::stackMoved, pane,
             [pane, root] (const QString &from, const QString &to) {
       const QString top = root + "/";
-      const QString was = QDir::cleanPath (from), now = QDir::cleanPath (to);
+      const QString was = tidyPath (from), now = tidyPath (to);
 
       if (was.startsWith (top) && now.startsWith (top))
          pane->stackMoved (was.mid (top.size ()), now.mid (top.size ()));
@@ -2940,8 +2980,10 @@ int Desktopwidget::showStacks (const QString &root, const QStringList &stacks,
    {
    QStringList there;
 
+   // one on a server is taken to be there, as it was when it was found
    for (const QString &stack : stacks)
-      if (QFileInfo (root + "/" + stack).isFile ())
+      if (Dirmodel::isServerPath (root)
+          || QFileInfo (root + "/" + stack).isFile ())
          there << stack;
    if (there.isEmpty ())
       return 0;
@@ -2968,7 +3010,7 @@ Asker::View Desktopwidget::lookingAt (const QString &root)
    Asker::View view;
    const QString top = root + "/";
    auto below = [&top] (const QString &path) {
-      return QDir::cleanPath (path).mid (top.size ());
+      return tidyPath (path).mid (top.size ());
    };
 
    view.results = _toolbar->searchEnabled ();
@@ -2979,7 +3021,7 @@ Asker::View Desktopwidget::lookingAt (const QString &root)
 
    for (const QModelIndex &ind : chosen)
       {
-      QString path = ind.data (Desktopmodel::Role_pathname).toString ();
+      const QString path = _contents->fullPath (ind);
 
       if (path.startsWith (top))
          view.selected << below (path);

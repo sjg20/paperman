@@ -12,6 +12,7 @@ License: GPL-2
 #include <QScopeGuard>
 #include <QStandardPaths>
 #include <QTableView>
+#include <QTextBrowser>
 #include <QtConcurrent>
 #include <QtTest/QtTest>
 
@@ -21,6 +22,8 @@ License: GPL-2
 #include "../backendstats.h"
 #include "../blockwatch.h"
 #include "../desk.h"
+#include "../askpane.h"
+#include "../assistant.h"
 #include "../desktopmodel.h"
 #include "../desktopundo.h"
 #include "../desktopview.h"
@@ -2055,6 +2058,92 @@ void TestAsync::testNewSubdirectory ()
    QTRY_VERIFY_WITH_TIMEOUT (QFileInfo (serverPath ("receipts")).isDir (),
                              kDelayMs * 10);
    CHECK_ASYNC (check, nullptr);
+   }
+
+
+void TestAsync::testAsk ()
+   {
+   // a stack in a folder which the tree has not come to yet
+   const QString deep = "letters/2026/march/school.max";
+   const QString first = "papers/testfile.max";
+   const QString repo = QFileInfo (_repo->path ()).fileName ();
+
+   QVERIFY (QDir (_repo->path ()).mkpath ("letters/2026/march"));
+   QVERIFY (QFile::copy (testSrc + "/testfile.max",
+                         _repo->path () + "/" + deep));
+   indexServer ();
+   connectServer ();
+   openFolder ();
+   QSettings ().remove ("assistant");
+   Assistant::setEnabled (true);
+
+   auto off = qScopeGuard ([] { Assistant::setEnabled (false); });
+   AsyncCheck check;
+   Desktopmodel *model = _desktop->getModel ();
+   QString why;
+   AskPane *pane = _desktop->askPane (why);
+
+   QVERIFY2 (pane, qPrintable (why));
+
+   // it can find papers, but there is nothing said of changing them
+   QVERIFY (!pane->findChild<QTextBrowser *> ("askLog")->toPlainText ()
+                .contains ("changed"));
+
+   AskSource *source = pane->asker ()->source ();
+
+   QTRY_COMPARE (source->stacks (), QStringList ({deep, first}));
+   QVERIFY (source->folders ().contains ("letters/2026/march"));
+
+   // the user is looking at a folder there, with a stack selected
+   _desktop->getView ()->selectAll ();
+
+   Asker::View view = _desktop->lookingAt (repoPath ());
+
+   QCOMPARE (view.folder, QString ("papers"));
+   QCOMPARE (view.selected, QStringList (first));
+
+   // a link goes to a stack, though its folder has to be listed first
+   emit pane->openPage (deep, 2);
+   QTRY_COMPARE_WITH_TIMEOUT (_desktop->getView ()->currentIndex ()
+                                 .data (Desktopmodel::Role_filename)
+                                 .toString (), QString ("school.max"),
+                              kDelayMs * 30);
+   QCOMPARE (model->fullPath (stackIndex ()), repoPath () + "/" + deep);
+
+   // the stacks found are shown together, from whichever folders
+   emit pane->showStacks ({first, deep}, "which", true);
+
+   Desktopview *stacks = _desktop->getView ();
+
+   QTRY_COMPARE (stacks->model ()->rowCount (stacks->rootIndex ()), 2);
+   stacks->selectAll ();
+   view = _desktop->lookingAt (repoPath ());
+   view.selected.sort ();
+   QVERIFY (view.results);
+   QCOMPARE (view.selected, QStringList ({deep, first}));
+
+   CHECK_ASYNC (check, nullptr);
+
+   /* it follows a stack which is moved by someone else, and one which is
+      renamed here */
+   RemoteBackend other (_server->url ());
+
+   _waitsAllowed = true;
+   QVERIFY (other.moveStack (repo, deep, "papers", false, nullptr));
+   QTRY_COMPARE (source->realStack ("papers/school.max"),
+                 QString ("papers/school.max"));
+   QVERIFY (source->realStack (deep).isEmpty ());
+   openFolder ();
+
+   QModelIndex parent = stackIndex ().parent ();
+   QModelIndex ind = model->index ("testfile.max", parent);
+
+   QVERIFY (ind.isValid ());
+   model->renameStack (ind, "power bill");
+   QTRY_VERIFY_WITH_TIMEOUT (!model->opsPending (), kDelayMs * 10);
+   QTRY_COMPARE (source->realStack ("papers/power bill.max"),
+                 QString ("papers/power bill.max"));
+   QVERIFY (source->realStack (first).isEmpty ());
    }
 
 

@@ -796,6 +796,14 @@ public:
       \returns true if they are all there now */
    bool makeFolders (const QStringList &paths, QString *error);
 
+   /** the full path of a stack. One on a server is within its address, as
+       in 'http://host:8080/papers/bills/water.max', rather than where its
+       copy is kept here
+
+      \param index  the stack, by its source model index
+      \returns its path, or empty if there is no such stack */
+   QString fullPath (const QModelIndex &index) const;
+
    /** change directory. Supports undo
 
       The root directory is used to set up a trash directory for the model.
@@ -1694,15 +1702,17 @@ signals:
        requestContent() or requestPage() has come, or failed to */
    void contentFetched ();
 
-   /** emitted when a stack on this computer has been moved to another
-       folder, or to or from the trash, which gives it another File
+   /** emitted when a stack has been moved to another folder, or to or from
+       the trash, which gives it another File. One on a server may have been
+       renamed instead, and by anyone
 
-      \param from  the full path it had
+      \param from  the full path it had, as fullPath() gives it
       \param to    the full path it has now */
    void stackMoved (const QString &from, const QString &to);
 
-   /** emitted when a stack on this computer has been split, or put together
-       with others, or one of these undone
+   /** emitted when a stack has been split, or put together with others, or
+       one of these undone. One on a server may have been changed in some
+       other way, and by anyone
 
       \param path  the full path of a stack which has other pages now, or
                    which has come or gone */
@@ -2796,6 +2806,10 @@ private:
     *  first use.  Null otherwise, meaning fetch the whole file. */
    class Filemax *sparseFor (File *file, class RemoteBackend *remote,
                              Desk *desk);
+
+   /** Follow a server: its thumbnails, and the changes made on it, whoever
+    *  makes them.  This does nothing if it is followed already */
+   void connectServerSignals (class RemoteBackend *remote);
 
    /** Connect a backend's fetch signals to this model, once */
    void connectContentSignals (class RemoteBackend *remote);

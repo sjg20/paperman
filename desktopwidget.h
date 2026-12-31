@@ -328,6 +328,13 @@ public:
       \returns true if its folder is one which can be shown */
    bool showStack (const QString &pathname, int page = -1);
 
+   /** go to a stack, as showStack() does, without waiting for a server: a
+       folder on one may have to be listed first, with those above it
+
+      \param done  called with true if it is shown */
+   void showStackLater (const QString &pathname, int page,
+                        std::function<void (bool ok)> done);
+
    /** get the pane which answers questions about the papers in the
        repository shown, with an AI model. Each has its own, as its questions
        are its own
@@ -340,7 +347,7 @@ public:
    /** show stacks from anywhere in a repository, in place of the folder, as
        the results of a search are. Those which are not there are left out
 
-      \param root      the top of the repository, which is on this computer
+      \param root      the top of the repository
       \param stacks    their paths below that
       \param question  what they were found for, which is shown
       \returns how many there are; the view stays as it is if none */

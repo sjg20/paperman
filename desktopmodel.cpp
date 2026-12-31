@@ -2280,19 +2280,7 @@ void Desktopmodel::scheduleRemoteThumbnails(Desk *desk,
 {
    if (!backend)
       return;
-   if (!_connectedBackends.contains(backend)) {
-      connect(backend, &RemoteBackend::thumbnailReady,
-              this, &Desktopmodel::onThumbnailReady);
-      /* queued so a change arriving inside a nested event loop (e.g.
-         while a sync request waits) is handled on a clean turn */
-      connect(backend, &RemoteBackend::stackEvent,
-              this, &Desktopmodel::onRemoteStackEvent,
-              Qt::QueuedConnection);
-      connect(backend, &RemoteBackend::layoutChanged,
-              this, &Desktopmodel::onRemoteLayoutEvent,
-              Qt::QueuedConnection);
-      _connectedBackends.insert(backend);
-   }
+   connectServerSignals(backend);
 
    /* follow other clients' changes to this repository */
    backend->subscribeEvents(repoName);
@@ -3056,18 +3044,41 @@ Filemax *Desktopmodel::sparseFor (File *file, RemoteBackend *remote,
    }
 
 
+void Desktopmodel::connectServerSignals (RemoteBackend *remote)
+   {
+   if (_connectedBackends.contains (remote))
+      return;
+   connect (remote, &RemoteBackend::thumbnailReady,
+            this, &Desktopmodel::onThumbnailReady);
+
+   /* queued so a change arriving inside a nested event loop (e.g.
+      while a sync request waits) is handled on a clean turn */
+   connect (remote, &RemoteBackend::stackEvent,
+            this, &Desktopmodel::onRemoteStackEvent, Qt::QueuedConnection);
+   connect (remote, &RemoteBackend::layoutChanged,
+            this, &Desktopmodel::onRemoteLayoutEvent, Qt::QueuedConnection);
+   connect (remote, &RemoteBackend::stackNoted, this,
+            [this, remote] (const QString &repo, const QString &op,
+                            const QString &path, const QString &name) {
+      const QString top = remote->baseUrl ().toString () + "/" + repo + "/";
+
+      if (_closing)
+         return;
+      if (op == "move")
+         emit stackMoved (top + path, top + name);
+      else if (op == "rename")
+         emit stackMoved (top + path,
+                          top + path.left (path.lastIndexOf ('/') + 1) + name);
+      else
+         emit stackChanged (top + path);
+   }, Qt::QueuedConnection);
+   _connectedBackends.insert (remote);
+   }
+
+
 void Desktopmodel::connectContentSignals (RemoteBackend *remote)
    {
-   if (!_connectedBackends.contains (remote))
-      {
-      connect (remote, &RemoteBackend::thumbnailReady,
-               this, &Desktopmodel::onThumbnailReady);
-      connect (remote, &RemoteBackend::stackEvent,
-               this, &Desktopmodel::onRemoteStackEvent, Qt::QueuedConnection);
-      connect (remote, &RemoteBackend::layoutChanged,
-               this, &Desktopmodel::onRemoteLayoutEvent, Qt::QueuedConnection);
-      _connectedBackends.insert (remote);
-      }
+   connectServerSignals (remote);
    if (!_contentBackends.contains (remote))
       {
       connect (remote, &RemoteBackend::cachedFileReady,
@@ -3198,12 +3209,7 @@ bool Desktopmodel::requestPageImage (const QModelIndex &ind, int pagenum,
 
    Desk *desk = f->desk ();
 
-   if (!_connectedBackends.contains (remote))
-      {
-      connect (remote, &RemoteBackend::thumbnailReady,
-               this, &Desktopmodel::onThumbnailReady);
-      _connectedBackends.insert (remote);
-      }
+   connectServerSignals (remote);
    quint64 token = remote->fetchThumbnailAsync (desk->repoName (),
                                                 remoteStackPath (desk, f),
                                                 pagenum + 1, size,
