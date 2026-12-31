@@ -113,7 +113,8 @@ expensive?*
 
 Ask for papers to be named or filed too, such as *name these by who they
 are from and the month*, or *file the scans in the inbox*. It can split a
-pile of papers, put pages together and throw things away as well. See
+pile of papers, put pages together and throw things away as well, or go
+through a whole folder, such as with *sort my inbox*. See
 :ref:`file-by-asking`.
 
 The pane takes its room from the page view, so the stacks stay as they
@@ -185,6 +186,31 @@ which was moved, renamed or deleted later on.
 A PDF or a Paperman stack takes pages from any type of file, but a JPEG stack
 takes only those of another. Papers on a server cannot be changed in this way
 yet.
+
+Going through many papers
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Something can be done to more papers than the model can read at once, such as
+*sort my inbox* or *name everything in this folder by who it is from and the
+month*. It can be for the stacks in one folder or several, or for all those
+you have selected. Paperman goes through them 12 stacks at a time, giving the
+model the first three pages of each, and lists what it suggests for those.
+
+A bar below the list says how far it has got:
+
+- **Do it and go on** does what is ticked, then looks at the next stacks.
+- **Next** goes on without doing what is listed.
+- **Finish** leaves the rest as they are. You can still do what is listed.
+
+If what it suggests is not what you want, say so, as with any other question:
+*put the year first*, or *leave the school letters here*. It suggests again
+for the same stacks, and bears it in mind for the rest.
+
+Nothing more is read or sent until you go on, except that stacks which need
+nothing done are passed over, up to 60 of them at a time. Each lot is a step
+of its own for **Edit > Undo**. The place it has got to is forgotten when
+Paperman closes, but those already filed are no longer in the folder, so just
+ask again.
 
 What is kept and sent
 ~~~~~~~~~~~~~~~~~~~~~
