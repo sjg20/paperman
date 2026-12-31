@@ -1,6 +1,7 @@
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QtTest/QtTest>
+#include <csignal>
 #include <cstring>
 
 #include "test.h"
@@ -151,6 +152,16 @@ int test_run(int, char **in_argv, QApplication *,
    /* Scans are kept as they are made, as .max files, which most tests
     * look inside; those about keeping scans as PDFs ask for that */
    ScanFormat::setPdf(false);
+
+#ifndef Q_OS_WIN
+   /* A client can be writing to a server just as a test stops it, which
+    * raises SIGPIPE where a write cannot ask for it not to, as on macOS.
+    * Qt has this ignored when a program first uses the network, but each
+    * suite sets its own handler, which takes it to be a crash and stops
+    * the run while it gets a backtrace. It leaves alone one ignored
+    * already */
+   signal(SIGPIPE, SIG_IGN);
+#endif
 
    /* QtTest stops a run when a test takes over five minutes, but when
     * tests follow each other quickly it can miss that a new one has

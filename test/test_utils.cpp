@@ -3,6 +3,7 @@
 #include "../config.h"
 
 #ifndef Q_OS_WIN
+#include <cerrno>
 #include <pwd.h>
 #include <sys/time.h>
 #include <unistd.h>
@@ -33,6 +34,25 @@ extern "C" {
 #include <QDirIterator>
 #include <QLineEdit>
 #include <QTextEdit>
+
+void TestUtils::testBrokenPipe()
+{
+#ifndef Q_OS_WIN
+   int fds[2];
+
+   QVERIFY(!pipe(fds));
+   ::close(fds[0]);
+
+   const auto done = ::write(fds[1], "a", 1);
+   const int err = errno;
+
+   ::close(fds[1]);
+   QCOMPARE(int(done), -1);
+   QCOMPARE(err, EPIPE);
+#else
+   QSKIP("There is no SIGPIPE here");
+#endif
+}
 
 /* the time a scan took, as the end-of-scan message shows it */
 
