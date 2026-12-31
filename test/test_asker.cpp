@@ -2064,3 +2064,152 @@ void TestAsker::testPaneArrange()
    QVERIFY(list->item(0)->text().endsWith("(changed since)"));
    QVERIFY(!do_it->isEnabled());
 }
+
+
+void TestAsker::testPaneJob()
+{
+   const int batch = Asker::max_batch, count = batch * 3 + 1;
+   auto scan = [](int num) { return QString("inbox/scan %1.max").arg(num); };
+   auto file = [&](int num) {
+      return suggest("By sender", {{scan(num), "", "home"},
+                                   {scan(num + 1), "", "home"}});
+   };
+   Setup s({job("Sort", {"inbox"}), file(1)});
+
+   fillInbox(s.source, count);
+
+   AskPane pane([&] { return s.asker.data(); }, "papers");
+   auto *bar = pane.findChild<QFrame *>("askJob");
+   auto *offer = pane.findChild<QFrame *>("askChanges");
+   auto *list = pane.findChild<QListWidget *>("askChangeList");
+   auto *do_it = pane.findChild<QPushButton *>("askDoIt");
+   auto *cancel = pane.findChild<QPushButton *>("askCancel");
+   auto *next = pane.findChild<QPushButton *>("askNext");
+   auto *finish = pane.findChild<QPushButton *>("askFinish");
+   auto *ask = pane.findChild<QPushButton *>("askButton");
+   QList<QStringList> made;
+   QStringList excluded;
+   QString error;
+
+   QVERIFY(bar && offer && list && do_it && cancel && next && finish && ask);
+   pane.setPrepare([&](Asker *asker) { asker->setExcluded(excluded); });
+   pane.setChanger([&](QList<Asker::Change> &changes) {
+      made << listed(changes);
+      for (const Asker::Change &change : changes)
+         pane.stackMoved(change.stack, change.to);
+      return error;
+   });
+   pane.resize(300, 600);
+   pane.show();
+   QVERIFY(bar->isHidden());
+
+   // the first batch is there at once, and nothing goes on by itself
+   pane.ask("Sort my inbox");
+   QVERIFY(!bar->isHidden());
+   QVERIFY(!offer->isHidden());
+   QCOMPARE(bar->findChild<QLabel *>()->text(),
+            QString("%1 of %2 stacks looked at").arg(batch).arg(count));
+   QCOMPARE(next->text(), QString("Next %1").arg(batch));
+   QCOMPARE(do_it->text(), QString("Do it and go on (2)"));
+   QVERIFY(pane.transcript().contains(QString("Stacks 1 to %1 of %2")
+                                         .arg(batch).arg(count)));
+   QTest::qWait(10);
+   QCOMPARE(s.prompts.size(), 2);
+
+   // doing them goes on to the next, with what is ticked
+   s.backend->_replies = {file(batch + 1)};
+   list->item(1)->setCheckState(Qt::Unchecked);
+   do_it->click();
+   QCOMPARE(made.size(), 1);
+   QCOMPARE(made[0], QStringList(scan(1) + ">home/scan 1.max"));
+   QCOMPARE(s.prompts.size(), 3);
+   QVERIFY(!offer->isHidden());
+   QVERIFY(list->item(0)->text().startsWith(QString("scan %1")
+                                               .arg(batch + 1)));
+   QVERIFY(pane.transcript().contains(QString("Stacks %1 to %2 of %3")
+                 .arg(batch + 1).arg(batch * 2).arg(count)));
+
+   // without them it waits, for something to be said or to go on
+   cancel->click();
+   QVERIFY(offer->isHidden());
+   QVERIFY(!bar->isHidden());
+   QCOMPARE(s.prompts.size(), 3);
+   QCOMPARE(made.size(), 1);
+
+   // a batch which fails can be tried again, and stopped
+   s.backend->_error = "No network";
+   next->click();
+   QVERIFY(pane.transcript().contains("No network"));
+   QVERIFY(!bar->isHidden());
+   s.backend->_error.clear();
+   s.backend->_later = true;
+   s.backend->_replies = {file(1)};
+   next->click();
+   QVERIFY(bar->isHidden());
+   ask->click();
+   QVERIFY(!bar->isHidden());
+   QCOMPARE(bar->findChild<QLabel *>()->text(),
+            QString("%1 of %2 stacks looked at").arg(batch * 2).arg(count));
+   s.backend->_later = false;
+
+   // if something goes wrong with the changes, it does not go on
+   s.backend->_replies = {file(batch * 2 + 1)};
+   next->click();
+   QCOMPARE(next->text(), QString("Next 1"));
+   error = "One is locked";
+   do_it->click();
+   QCOMPARE(made.size(), 2);
+   QVERIFY(offer->isHidden());
+   QCOMPARE(next->text(), QString("Next 1"));
+   error.clear();
+
+   // with the last, it is over
+   const int last = count;
+
+   s.backend->_replies = {suggest("Last", {{scan(last), "", "home"}})};
+   next->click();
+   QVERIFY(bar->isHidden());
+   QCOMPARE(do_it->text(), QString("Do it"));
+   QVERIFY(pane.transcript().contains(QString("the last of the %1 stacks")
+                                         .arg(count)));
+
+   const int asked = s.prompts.size();
+
+   do_it->click();
+   QCOMPARE(made.size(), 3);
+   QCOMPARE(int(s.prompts.size()), asked);
+
+   // a batch which needs nothing is passed over, but only so many of them
+   s.source->_pages.clear();
+   fillInbox(s.source, batch * (AskPane::max_passed + 3));
+   s.backend->_replies = {job("Name", {"inbox"})};
+   for (int i = 0; i < AskPane::max_passed + 3; i++)
+      s.backend->_replies << say("These are fine");
+   pane.ask("Name those with no name");
+   QTRY_COMPARE(int(s.prompts.size()), asked + 1 + AskPane::max_passed);
+   QTest::qWait(20);
+   QCOMPARE(int(s.prompts.size()), asked + 1 + AskPane::max_passed);
+   QVERIFY(!bar->isHidden());
+
+   // the rest can be left, and what is listed can still be done
+   s.backend->_replies = {suggest("One", {
+      {scan(batch * AskPane::max_passed + 1), "", "home"}})};
+   next->click();
+   QCOMPARE(do_it->text(), QString("Do it and go on"));
+   finish->click();
+   QVERIFY(bar->isHidden());
+   QVERIFY(!offer->isHidden());
+   QCOMPARE(do_it->text(), QString("Do it"));
+
+   // it is over if the settings now leave it out
+   s.backend->_replies = {job("Sort", {"inbox"}), file(3)};
+   pane.ask("Sort my inbox");
+   QVERIFY(!bar->isHidden());
+   excluded << "inbox";
+
+   const int before = s.prompts.size();
+
+   next->click();
+   QVERIFY(bar->isHidden());
+   QCOMPARE(int(s.prompts.size()), before);
+}

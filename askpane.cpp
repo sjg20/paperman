@@ -104,6 +104,31 @@ AskPane::AskPane (const Maker &maker, const QString &where, QWidget *parent)
    offer->addLayout (choose);
    layout->addWidget (_offer);
 
+   _job = new QFrame (this);
+   _job->setObjectName ("askJob");
+   _job->setFrameShape (QFrame::StyledPanel);
+   _job->hide ();
+
+   QHBoxLayout *job = new QHBoxLayout (_job);
+   QPushButton *finish = new QPushButton (tr ("Finish"), _job);
+
+   job->setContentsMargins (4, 4, 4, 4);
+   _job_text = new QLabel (_job);
+   _job_text->setTextFormat (Qt::PlainText);
+   _job_text->setWordWrap (true);
+   job->addWidget (_job_text, 1);
+   _next = new QPushButton (_job);
+   _next->setObjectName ("askNext");
+   _next->setToolTip (tr ("Go on to these stacks, leaving any changes which "
+                          "are listed now"));
+   connect (_next, &QPushButton::clicked, this, &AskPane::nextBatch);
+   job->addWidget (_next);
+   finish->setObjectName ("askFinish");
+   finish->setToolTip (tr ("Leave the rest of the stacks as they are"));
+   connect (finish, &QPushButton::clicked, this, &AskPane::finishJob);
+   job->addWidget (finish);
+   layout->addWidget (_job);
+
    _status = new QLabel (this);
    _status->setObjectName ("askStatus");
    _status->setTextFormat (Qt::PlainText);
@@ -317,21 +342,94 @@ void AskPane::ask (const QString &question)
    {
    if (question.trimmed ().isEmpty () || asker ()->busy ())
       return;
+   _question->clear ();
+   _passed = 0;
+   if (_prepare)
+      _prepare (_asker);
+   begin (question.trimmed ());
+   _asker->ask (question);
+   }
 
+
+void AskPane::begin (const QString &what)
+   {
    Entry entry;
 
-   entry.question = question.trimmed ();
+   entry.question = what;
    _entries << entry;
-   _question->clear ();
    showEntries (true);
    setBusy (true);
 
    // the answer can come before this returns
    _status->setText (tr ("Thinking..."));
+   _asker->setSuggest (_changer != nullptr);
+   }
+
+
+bool AskPane::hasJob () const
+   {
+   return _asker && _asker->nextOfJob ().count;
+   }
+
+
+QString AskPane::batchName (const Asker::Batch &batch)
+   {
+   const int last = batch.first + batch.count;
+
+   return batch.count == 1
+      ? tr ("Stack %1 of %2").arg (last).arg (batch.total)
+      : tr ("Stacks %1 to %2 of %3").arg (batch.first + 1).arg (last)
+           .arg (batch.total);
+   }
+
+
+void AskPane::showJob ()
+   {
+   const bool show = hasJob () && !_asker->busy ();
+
+   if (show)
+      {
+      const Asker::Batch next = _asker->nextOfJob ();
+
+      _job_text->setText (tr ("%1 of %2 stacks looked at").arg (next.first)
+                             .arg (next.total));
+      _next->setText (tr ("Next %1").arg (next.count));
+      }
+   _job->setVisible (show);
+   countTicks ();
+   }
+
+
+void AskPane::goOn ()
+   {
+   if (!_asker || _asker->busy ())
+      return;
+
+   // the settings may leave out some of it now, and then it is over
    if (_prepare)
       _prepare (_asker);
-   _asker->setSuggest (_changer != nullptr);
-   _asker->ask (question);
+   if (!hasJob ())
+      {
+      showJob ();
+      return;
+      }
+   begin (batchName (_asker->nextOfJob ()));
+   _asker->nextBatch ();
+   }
+
+
+void AskPane::nextBatch ()
+   {
+   dropChanges ();
+   _passed = 0;
+   goOn ();
+   }
+
+
+void AskPane::finishJob ()
+   {
+   _asker->endJob ();
+   showJob ();
    }
 
 
@@ -352,6 +450,12 @@ void AskPane::setBusy (bool busy)
    _button->setText (busy ? tr ("Stop") : tr ("Ask"));
    if (!busy)
       showWarning ();
+
+   // the question may be busy only once this returns
+   if (busy)
+      _job->hide ();
+   else
+      showJob ();
    }
 
 
@@ -448,10 +552,19 @@ void AskPane::finished (const QString &html)
 
 void AskPane::showAnswer (const Asker::Answer &answer)
    {
+   const Asker::Batch &batch = answer.batch;
+   const bool batches = batch.total > batch.count;
    QString html = "<p>" + answer.text.toHtmlEscaped ().replace ("\n", "<br>")
                   + "</p>";
    QStringList links;
    Entry &entry = _entries.last ();
+
+   // the first batch comes under the question, so say which it is
+   if (batches && !batch.first)
+      html = "<p><i>" + batchName (batch).toHtmlEscaped () + "</i></p>" + html;
+   if (batches && !batch.left ())
+      html += "<p>" + tr ("That was the last of the %1 stacks.")
+                         .arg (batch.total).toHtmlEscaped () + "</p>";
 
    /* only a few, by name, with the rest in the details: the folder is given
       if the name does not say which it is */
@@ -513,6 +626,13 @@ void AskPane::showAnswer (const Asker::Answer &answer)
       offerChanges (answer);
    if (!answer.show.isEmpty ())
       emit showStacks (answer.show, question, false);
+
+   /* there is nothing to agree to if a batch needs no changes, so go on to
+      the next, though not for ever, as each is sent to the model */
+   if (batch.count && answer.changes.isEmpty () && ++_passed < max_passed)
+      QTimer::singleShot (0, this, &AskPane::goOn);
+   else
+      _passed = 0;
    }
 
 
@@ -771,8 +891,11 @@ void AskPane::countTicks ()
 
    for (int i = 0; i < _offer_list->count (); i++)
       count += _offer_list->item (i)->checkState () == Qt::Checked;
-   _do_it->setText (_changes.size () > 1 ? tr ("Do it (%1)").arg (count)
-                                         : tr ("Do it"));
+
+   const QString what = hasJob () ? tr ("Do it and go on") : tr ("Do it");
+
+   _do_it->setText (_changes.size () > 1
+                       ? tr ("%1 (%2)").arg (what).arg (count) : what);
    _do_it->setEnabled (count > 0);
    }
 
@@ -834,6 +957,10 @@ void AskPane::doChanges ()
                              ? tr ("Show it") : tr ("Show them"));
 
    closeChanges (changes, "<p>" + outcome.toHtmlEscaped () + link + "</p>");
+
+   // if something went wrong, let the user see to that first
+   if (error.isEmpty ())
+      goOn ();
    }
 
 
