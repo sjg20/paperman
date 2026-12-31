@@ -81,6 +81,29 @@
 #include "fakescan/fakescan.h"
 #include "scansettings.h"
 
+/* Wait until each stack shown has been read and has its picture. They are
+   read one at a time once they are drawn, and until then a stack is only an
+   outline, of another size and with no pages, which a slow machine can still
+   be showing some time after the window appears */
+static bool waitForStacks(Desktopview *view, int count)
+{
+   return QTest::qWaitFor([view, count] {
+      QAbstractItemModel *model = view->model();
+      const QModelIndex root = view->rootIndex();
+      bool ready = model->rowCount(root) == count;
+
+      // asking for the picture has the stack read, even if it is out of view
+      for (int row = 0; row < model->rowCount(root); row++) {
+         const QModelIndex ind = model->index(row, 0, root);
+
+         if (ind.data(Desktopmodel::Role_pixmap).value<QPixmap>().isNull()
+             || !ind.data(Desktopmodel::Role_valid).toBool())
+            ready = false;
+      }
+      return ready;
+   }, 20000);
+}
+
 void TestDesktopUi::setupShown(Mainwindow *me, Desktopmodel *&model,
                                QModelIndex &repo_ind)
 {
@@ -100,6 +123,7 @@ void TestDesktopUi::setupShown(Mainwindow *me, Desktopmodel *&model,
    me->resize(1600, 1000);
    me->show();
    QVERIFY(QTest::qWaitForWindowExposed(me));
+   QVERIFY(waitForStacks(desktop->getView(), 2));
    QTest::qWait(50);
 }
 
@@ -732,10 +756,10 @@ void TestDesktopUi::testViewFind()
    me.resize(1600, 1000);
    me.show();
    QVERIFY(QTest::qWaitForWindowExposed(&me));
-   QTest::qWait(50);
 
    Desktopview *view = desktop->getView();
-   QTRY_COMPARE(view->model()->rowCount(view->rootIndex()), 4);
+   QVERIFY(waitForStacks(view, 4));
+   QTest::qWait(50);
    view->selectionModel()->clear();
 
    // the stacks are in the order they are read: across, then down
