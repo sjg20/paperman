@@ -63,9 +63,14 @@ public:
         QString error;       //!< why not, if it did not
         int status = 0;      //!< the HTTP status; 0 if none came back
         QByteArray body;     //!< what the server sent
+        QString etag;        //!< what it calls this version, if it does
 
         //! the body as a JSON object; empty if it is not one
         QJsonObject json() const;
+
+        /** Why the request did not do what was asked, as the server puts
+         *  it if it does, or empty if it did */
+        QString fault() const;
     };
 
     //! called with what a request came back with
@@ -235,6 +240,43 @@ public:
                                          const QStringList &paths)>;
     void searchNames(const QString &repo, const QString &text,
                      const QString &dir, QObject *context, NamesDone done);
+
+    /** True if the server has all that it takes to answer questions about
+     *  its papers (the "ask" feature), so askAbout(), fetchText() and
+     *  setGuide() work. */
+    bool hasAsk() const { return _features.contains(QStringLiteral("ask")); }
+
+    //! what a request asks for, as a name and a value for each part of it
+    using Query = QList<QPair<QString, QString>>;
+
+    /** Ask for something to help answer a question about the papers in a
+     *  repository; see "Asking about Papers" in doc/api.rst
+     *
+     *  @param repo      the repository
+     *  @param what      "stacks", "folders", "names", "search", "facts" or
+     *                   "guide"
+     *  @param query     what to look for
+     *  @param etag      the version which there is already, so that the
+     *                   server can say it is still the same: the status is
+     *                   then 304. Empty if there is none
+     *  @param context   what the reply is tied to; nothing is called
+     *                   once it has gone
+     *  @param done      called with the reply */
+    void askAbout(const QString &repo, const QString &what,
+                  const Query &query, const QString &etag, QObject *context,
+                  Done done);
+
+    /** Fetch the text of some of a stack's pages, which the server reads if
+     *  no one has
+     *
+     *  @param pages  the pages wanted, from 0 */
+    void fetchText(const QString &repo, const QString &path,
+                   const QList<int> &pages, QObject *context, Done done);
+
+    /** Keep notes about how the papers in a repository are filed, in place
+     *  of any there; empty for none */
+    void setGuide(const QString &repo, const QString &text, QObject *context,
+                  Done done);
 
     /** True if the server lists a repository's folders (the "folders"
      *  feature), so listFolders() works. */
@@ -691,6 +733,10 @@ signals:
     /** The server has announced a change to a stack of @p repo, made
      *  by this client or another, so its record of activity has grown */
     void recordGrown(const QString &repo);
+
+    /** The same, with what the change is, as for stackEvent() */
+    void stackNoted(const QString &repo, const QString &op,
+                    const QString &path, const QString &name);
 
     /** A change made by another client arrived on the event stream */
     void stackEvent(const QString &repo, const QString &op,
