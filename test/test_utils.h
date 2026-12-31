@@ -25,6 +25,9 @@ private slots:
 
    void testUserName();
 
+   //! writing to something which has gone is an error, not the end of the run
+   void testBrokenPipe();
+
    void testTimeStr();
    void testDetectYear();
    void testDetectMonth();
