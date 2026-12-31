@@ -181,7 +181,11 @@ unstacking, stacking, duplicating, converting, unfolding and deleting
 stacks. Each has a form which calls back once done and one which waits,
 for code that cannot go on until it has. An operation needing several
 requests, such as unstacking every page of a stack, makes them one after
-another with ``Desktopmodel::runSteps()``. A stack the server changed is
+another with ``Desktopmodel::runSteps()``. What the assistant suggests can
+be many changes at once, of any kind and in any folder, so it is turned into
+steps which ``serverchanges::run()`` asks the server for in turn. Each step
+gives those which put it back, using the names the stacks really got, and one
+which fails is left out of both. A stack the server changed is
 fetched afresh, rather than having the change mirrored onto its cached
 copy.
 

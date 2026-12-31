@@ -1159,6 +1159,10 @@ A stack's ``path`` is as it was when the entry was made. To find where
 the stack is now, follow the entries after it, as the page above
 describes. A repository which the server does not hold is a 404.
 
+A change is recorded as the user's (``who``), unless the request for it has the
+header ``X-Paperman-Who: assistant``. A client sends this for a change which
+its AI assistant suggested and the user agreed to.
+
 12. Asking about Papers (v1)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

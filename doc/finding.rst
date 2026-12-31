@@ -184,8 +184,7 @@ which was made goes again too, unless something else is in it by then. **View
 which was moved, renamed or deleted later on.
 
 A PDF or a Paperman stack takes pages from any type of file, but a JPEG stack
-takes only those of another. Papers on a server cannot be changed in this way
-yet (see :ref:`ask-server`).
+takes only those of another.
 
 Going through many papers
 ~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -278,8 +277,12 @@ no AI of its own, and it is told what words to look for but not your question.
   ``--index`` (see :doc:`server`). Without it they are only found by name,
   which the pane says. A page which has not been read is read by the server
   when the model asks for it, if it has ``tesseract``.
-- Papers cannot be named, filed or changed by asking yet, and no facts are
-  kept with them. Facts which they have already are used.
+- Papers can be named, filed and changed by asking too. The server is asked
+  for one thing at a time, so many changes can take a while. If some cannot be
+  done, the pane says so, and **Edit > Undo** puts back only those which were.
+- A folder which was made stays there when this is undone.
+- No facts are kept with the papers read. Facts which they have already are
+  used.
 
 An AI app, such as Claude Code, can also look in your papers for itself (see
 :doc:`mcp`).
