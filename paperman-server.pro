@@ -73,6 +73,8 @@ HEADERS += builddate.h \
     pagecover.h \
     pagecrop.h \
     docfacts.h \
+    askfiles.h \
+    asktools.h \
     activitylog.h \
     backgroundwork.h \
     zip.h \
@@ -113,6 +115,8 @@ SOURCES += searchserver.cpp \
     pagecover.cpp \
     pagecrop.cpp \
     docfacts.cpp \
+    askfiles.cpp \
+    asktools.cpp \
     activitylog.cpp \
     backgroundwork.cpp \
     zip.cpp

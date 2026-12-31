@@ -46,6 +46,10 @@ public:
     /** Take @p files, from scanRepo(), as the file cache for @p rootPath */
     void setCache(const QString &rootPath, const QList<CachedFile> &files);
 
+    /** Whether there is a file cache for @p rootPath yet */
+    bool hasCache(const QString &rootPath) const
+        { return _fileCache.contains(rootPath); }
+
     /** Number of files cached for @p rootPath. */
     int cacheCount(const QString &rootPath) const;
 
