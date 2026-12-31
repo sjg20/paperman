@@ -24,12 +24,10 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
-#include <QFile>
 #include <QFileInfo>
 #include <QFutureWatcher>
 #include <QLocale>
 #include <QMap>
-#include <QSaveFile>
 #include <QSet>
 #include <QStandardPaths>
 #include <QtConcurrent>
@@ -40,19 +38,14 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include <unistd.h>
 #endif
 
+#include "askfiles.h"
 #include "err.h"
 #include "file.h"
 #include "filemax.h"
 #include "localasksource.h"
-#include "ocrpage.h"
-#include "ocrtess.h"
 #include "repoindex.h"
 #include "stackedit.h"
 #include "utils.h"
-
-//! stacks are only put in order of date when there are no more than this,
-//! since it takes a look at each
-static const int max_by_date = 500;
 
 
 LocalAskSource::LocalAskSource (const QString &root, const Files &files,
@@ -188,70 +181,24 @@ QStringList LocalAskSource::folders ()
 void LocalAskSource::findNames (const Search &search, QObject *,
                                 Found found)
    {
-   QString prefix = search.folder.isEmpty () ? QString ()
-                                             : search.folder + "/";
-   const QStringList wanted = search.words.split (' ', Qt::SkipEmptyParts);
-   const bool dated = search.from.isValid () || search.to.isValid ();
-   QList<QPair<QDateTime, QString> > match;
-   int most = 0;
-
-   // those with the most words, which is all of them if any stack has
-   for (const QString &path : stacks ())
-      {
-      int count = 0;
-
-      if (!path.startsWith (prefix))
-         continue;
-      for (const QString &word : wanted)
-         count += path.contains (word, Qt::CaseInsensitive);
-      if (!count || count < most)
-         continue;
-
-      QDateTime date;
-
-      if (dated)
-         {
-         date = QFileInfo (_root + "/" + path).lastModified ();
-         if ((search.from.isValid () && date.date () < search.from)
-             || (search.to.isValid () && date.date () > search.to))
-            continue;
-         }
-      if (count > most)
-         match.clear ();
-      most = count;
-      match << qMakePair (date, path);
-      }
-
-   // the newest first, as those are the likeliest to be wanted
-   if (dated || match.size () <= max_by_date)
-      {
-      for (auto &item : match)
-         if (!item.first.isValid ())
-            item.first = QFileInfo (_root + "/" + item.second)
-                            .lastModified ();
-      std::stable_sort (match.begin (), match.end (),
-                        [] (const QPair<QDateTime, QString> &a,
-                            const QPair<QDateTime, QString> &b) {
-         return a.first > b.first;
-      });
-      }
-
+   askfiles::Names names = askfiles::findNames (stacks (), search,
+         [this] (const QString &stack) {
+      return QFileInfo (_root + "/" + stack).lastModified ();
+   });
    Results results;
 
-   for (const auto &item : match.mid (0, search.max))
+   for (const auto &item : names.stacks)
       {
       Hit hit;
 
-      hit.stack = item.second;
-      if (item.first.isValid ())
-         hit.about = "file dated " + QLocale::c ().toString (
-                                        item.first.date (), "d MMM yyyy");
+      hit.stack = item.first;
+      hit.about = askfiles::aboutDate (item.second);
       if (_index)
-         hit.facts = _index->facts (item.second).toLine ();
+         hit.facts = _index->facts (item.first).toLine ();
       results.hits << hit;
       }
-   results.more = match.size () > search.max;
-   results.some = most < wanted.size ();
+   results.more = names.more;
+   results.some = names.some;
    found (results);
    }
 
@@ -298,85 +245,23 @@ void LocalAskSource::findText (const Search &search, QObject *, Found found)
    }
 
 
-namespace {
-
-//! what was read from a stack's pages
-struct PagesRead
-   {
-   QHash<int, QString> text;
-   int pagecount = 0;
-   QString error;
-   };
-
-}
-
-
-static PagesRead readStack (const QString &path, const QList<int> &pages,
-                            const LocalAskSource::Engine &engine)
-   {
-   PagesRead result;
-   QFileInfo fi (path);
-   std::unique_ptr<File> file (File::createFile (fi.absolutePath () + "/",
-         fi.fileName (), nullptr, File::typeFromName (fi.fileName ())));
-   err_info *err = file ? file->load () : nullptr;
-
-   if (!file || err)
-      {
-      result.error = err ? QString (err->errstr)
-                         : QObject::tr ("it is not a stack");
-      return result;
-      }
-   result.pagecount = file->pagecount ();
-   for (int page : pages)
-      {
-      if (page < 0 || page >= result.pagecount)
-         continue;
-
-      QString text = file->textOfPage (page);
-
-      if (text.isEmpty ())
-         {
-         QImage image;
-         QSize size, true_size;
-         OcrPage ocr;
-         int bpp;
-
-         if (!file->getImage (page, false, image, size, true_size, bpp, false)
-             && !image.isNull () && engine (image, ocr).isEmpty ())
-            text = ocr.text ();
-         }
-      result.text [page] = text;
-      }
-   return result;
-   }
-
-
 void LocalAskSource::readPages (const QString &stack,
                                 const QList<int> &pages, QObject *context,
                                 Read read)
    {
    Engine engine = _engine;
    QString path = _root + "/" + stack;
+   auto *watcher = new QFutureWatcher<askfiles::Pages> (context);
 
-   if (!engine)
-      engine = [] (QImage &image, OcrPage &page) {
-         Ocrtess tesseract;
-         err_info *err = tesseract.imageToPage (image, page);
-
-         return err ? QString (err->errstr) : QString ();
-      };
-
-   auto *watcher = new QFutureWatcher<PagesRead> (context);
-
-   QObject::connect (watcher, &QFutureWatcher<PagesRead>::finished, context,
-                     [watcher, read] () {
-      PagesRead result = watcher->result ();
+   QObject::connect (watcher, &QFutureWatcher<askfiles::Pages>::finished,
+                     context, [watcher, read] () {
+      askfiles::Pages result = watcher->result ();
 
       watcher->deleteLater ();
       read (result.text, result.pagecount, result.error);
    });
    watcher->setFuture (QtConcurrent::run (&_pool, [path, pages, engine] () {
-      return readStack (path, pages, engine);
+      return askfiles::readPages (path, pages, engine);
    }));
    }
 
@@ -545,40 +430,15 @@ QString LocalAskSource::warning ()
    }
 
 
-QString LocalAskSource::guidePath () const
-   {
-   return _root + "/.paperguide";
-   }
-
-
 QString LocalAskSource::guide ()
    {
-   QFile file (guidePath ());
-
-   if (!file.open (QIODevice::ReadOnly))
-      return QString ();
-   return QString::fromUtf8 (file.readAll ());
+   return askfiles::guide (_root);
    }
 
 
 QString LocalAskSource::setGuide (const QString &text)
    {
-   if (text.trimmed ().isEmpty ())
-      {
-      QFile file (guidePath ());
-
-      return !file.exists () || file.remove () ? QString ()
-                                               : file.errorString ();
-      }
-
-   // in one step, so that what was there is not lost if this fails
-   QSaveFile file (guidePath ());
-
-   if (!file.open (QIODevice::WriteOnly)
-       || file.write (text.toUtf8 ()) < 0 || !file.commit ())
-      return file.errorString ();
-   utilSetGroup (guidePath ());
-   return QString ();
+   return askfiles::setGuide (_root, text);
    }
 
 
