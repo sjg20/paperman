@@ -4729,6 +4729,109 @@ void TestSearchServer::testSearchNamesWalks()
                               3000);
 }
 
+void TestSearchServer::testOddNames()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    auto restoreStdPaths = qScopeGuard([] {
+        QStandardPaths::setTestModeEnabled(false);
+    });
+
+    QTemporaryDir tmpDir;
+    QVERIFY(tmpDir.isValid());
+
+    // Windows does not allow a question mark
+    QString folder = QString::fromUtf8("50%20 & b+c #2 caf\xc3\xa9");
+#ifndef Q_OS_WIN
+    folder += " who?";
+#endif
+    const QString repo = "my papers+more 100%";
+    const QString root = tmpDir.path() + "/" + repo;
+    const QString stack = folder + "/" + folder + ".max";
+    QVERIFY(QDir().mkpath(root + "/" + folder));
+    QVERIFY(QFile::copy(testSrc + "/testfile.max", root + "/" + stack));
+
+    SearchServer server(root, PORT);
+    server.setTextIndex(true);
+    QVERIFY(server.start());
+    auto stop = qScopeGuard([&] { server.stop(); });
+
+    RemoteBackend backend(QUrl(QString("http://localhost:%1").arg(PORT)));
+    QVERIFY(!backend.serverId().isEmpty());
+
+    // each kind of request names the repository, and some a stack in it
+    DirectoryListing listing = backend.browseDirectory(repo, folder);
+    QVERIFY2(listing.ok, qPrintable(listing.error));
+    QCOMPARE(listing.entries.size(), 1);
+    QCOMPARE(listing.entries.at(0).path, stack);
+    QVERIFY(!backend.fetchThumbnail(repo, stack, 1).isEmpty());
+
+    QStringList folders;
+    QString error = "none";
+    backend.listFolders(repo, this, [&](const QString &err,
+                                        const QStringList &list) {
+        error = err;
+        folders = list;
+    });
+    QTRY_COMPARE(error, QString());
+    QCOMPARE(folders, QStringList(folder));
+
+    error = "none";
+    backend.searchText(repo, "nothing", folder, 10, this,
+                       [&](const QString &err,
+                           const QList<RemoteBackend::TextHit> &, bool) {
+        error = err;
+    });
+    QTRY_COMPARE(error, QString());
+
+    QStringList names;
+    error = "none";
+    backend.searchNames(repo, "b+c", folder, this,
+                        [&](const QString &err, const QStringList &paths) {
+        error = err;
+        names = paths;
+    });
+    QTRY_COMPARE(error, QString());
+    QCOMPARE(names, QStringList(stack));
+
+    error = "none";
+    backend.makeFolder(repo, folder + "/new", this,
+                       [&](const QString &err) { error = err; });
+    QTRY_COMPARE(error, QString());
+    QVERIFY(QDir(root + "/" + folder + "/new").exists());
+
+    // the stack's structure, a page of it, and the whole
+    backend.invalidatePageDir(repo, stack);
+    QVERIFY2(!backend.fetchStackInfo(repo, stack).isEmpty(),
+             qPrintable(backend.lastError()));
+    QVERIFY(!backend.fetchPage(repo, stack, 2).isEmpty());
+    backend.invalidatePageDir(repo, stack);
+    QVERIFY(!backend.ensureCachedFile(repo, stack).isEmpty());
+
+    // a change is heard of by others
+    RemoteBackend other(QUrl(QString("http://localhost:%1").arg(PORT)));
+    QSignalSpy heard(&other, &RemoteBackend::stackEvent);
+    other.subscribeEvents(repo);
+    QTRY_COMPARE(server.eventClientCount(), 1);
+
+    QString name;
+    QVERIFY2(backend.moveStack(repo, stack, folder + "/new", false, &name),
+             qPrintable(backend.lastError()));
+    QVERIFY(QFile::exists(root + "/" + folder + "/new/" + folder + ".max"));
+    QTRY_COMPARE(heard.count(), 1);
+    QCOMPARE(heard.at(0).at(0).toString(), repo);
+    QCOMPARE(heard.at(0).at(2).toString(), stack);
+
+    int count = -1;
+    error = "none";
+    backend.fetchActivity(repo, 10, this,
+                          [&](const QString &err, const QList<Activity> &acts) {
+        error = err;
+        count = acts.size();
+    });
+    QTRY_COMPARE(error, QString());
+    QVERIFY(count > 0);
+}
+
 void TestSearchServer::testListFolders()
 {
     QTemporaryDir tmpDir;
