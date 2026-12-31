@@ -374,10 +374,8 @@ AskTools::Result AskTools::list (const QJsonObject &request)
          stacks << path;
    stacks.sort ();
 
-   /* one with nothing in it is not known of either. Say the same of one
-      which is left out, so as not to give it away */
-   if (isExcluded (folder)
-       || (!folder.isEmpty () && folders.isEmpty () && stacks.isEmpty ()))
+   // say the same of one which is left out, so as not to give it away
+   if (isExcluded (folder) || !_source->isFolder (folder))
       {
       result.text = text + "(there is no folder with this path)\n";
       result.error = QObject::tr ("there is no folder with this path");

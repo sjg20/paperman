@@ -650,11 +650,17 @@ void TestAsker::testChanges()
    // it can look in a folder, and change what is there
    s.asker->setView(Asker::View {"home", false, {}, -1});
    s.asker->setExcluded({"medical", "home/old"});
-   s.backend->_replies << QJsonObject {{"list", QJsonArray {"home", "medical"}}}
+   s.source->_folders << "empty";
+   s.backend->_replies << QJsonObject {{"list", QJsonArray {
+                                "home", "medical", "empty", "nowhere"}}}
                        << suggest("", {{scan, "Letter", ""}});
    s.asker->ask("Name what is in home");
    QVERIFY(s.prompts.last().contains("=== list: home ===\nStacks:\n- "));
    QVERIFY(s.prompts.last().contains("=== list: medical ===\n(there is no"));
+
+   // one with nothing in it is there all the same
+   QVERIFY(s.prompts.last().contains("=== list: empty ===\n(nothing"));
+   QVERIFY(s.prompts.last().contains("=== list: nowhere ===\n(there is no"));
    QVERIFY(!s.prompts.last().contains("blood"));
    QCOMPARE(listed(s.answer.changes),
             QStringList(scan + ">home/Letter.max"));
