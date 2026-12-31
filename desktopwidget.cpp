@@ -2799,8 +2799,12 @@ AskPane *Desktopwidget::askPane (QString &why)
          emit newContents (tr ("The stacks found are not there any more"));
    });
    if (!remote)
-      pane->setChanger ([this, root] (QList<Asker::Change> &changes) {
-         return makeChanges (root, changes);
+      pane->setChanger ([this, root] (const QList<Asker::Change> &changes,
+                                      AskPane::Changed changed) {
+         QList<Asker::Change> done = changes;
+         const QString error = makeChanges (root, done);
+
+         changed (done, error);
       });
 
    // whatever moves a stack, the pane can still lead to it

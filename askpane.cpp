@@ -31,6 +31,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPlainTextEdit>
+#include <QPointer>
 #include <QPushButton>
 #include <QScrollBar>
 #include <QSet>
@@ -376,7 +377,7 @@ void AskPane::editGuide ()
 
 void AskPane::ask (const QString &question)
    {
-   if (question.trimmed ().isEmpty () || asker ()->busy ())
+   if (question.trimmed ().isEmpty () || _changing || asker ()->busy ())
       return;
    _question->clear ();
    _passed = 0;
@@ -438,7 +439,7 @@ void AskPane::showJob ()
 
 void AskPane::goOn ()
    {
-   if (!_asker || _asker->busy ())
+   if (!_asker || _changing || _asker->busy ())
       return;
 
    // the settings may leave out some of it now, and then it is over
@@ -954,12 +955,40 @@ void AskPane::doChanges ()
       changes offered to them are out of date */
    _changes.clear ();
 
-   const QString error = _changer (changes);
+   // this can take a while on a server, with nothing else to be done to them
+   const int number = _offered;
+   QPointer<AskPane> self (this);
+
+   _changing = true;
+   _offer->setEnabled (false);
+   _job->setEnabled (false);
+   _button->setEnabled (false);
+   _status->setText (wanted == 1 ? tr ("Making the change...")
+                                 : tr ("Making %1 changes...").arg (wanted));
+   _changer (changes, [self, number, offered, wanted] (
+                         const QList<Asker::Change> &done,
+                         const QString &error) {
+      if (self)
+         self->changed (number, offered, wanted, done, error);
+   });
+   }
+
+
+void AskPane::changed (int number, const QList<Asker::Change> &offered,
+                       int wanted, const QList<Asker::Change> &changes,
+                       const QString &error)
+   {
+   _changing = false;
+   _offer->setEnabled (true);
+   _job->setEnabled (true);
+   _button->setEnabled (true);
+   _status->clear ();
 
    // leave the list there if this is just not the time
    if (changes.isEmpty ())
       {
-      _changes = offered;
+      if (_offered == number)
+         _changes = offered;
       _status->setText (error.isEmpty () ? tr ("Nothing could be changed")
                                          : error);
       return;
@@ -984,7 +1013,7 @@ void AskPane::doChanges ()
       outcome += " " + error + ".";
    outcome += " " + tr ("Edit > Undo puts this back.");
    for (const Entry &entry : _entries)
-      if (entry.number == _offered)
+      if (entry.number == number)
          question = entry.question;
 
    // there is nothing to show of a folder with nothing in it
@@ -992,7 +1021,7 @@ void AskPane::doChanges ()
       : " " + stacksLink (stacks, question, stacks.size () == 1
                              ? tr ("Show it") : tr ("Show them"));
 
-   closeChanges (changes, "<p>" + outcome.toHtmlEscaped () + link + "</p>");
+   closeChanges (number, changes, "<p>" + outcome.toHtmlEscaped () + link + "</p>");
 
    // if something went wrong, let the user see to that first
    if (error.isEmpty ())
@@ -1003,22 +1032,25 @@ void AskPane::doChanges ()
 void AskPane::dropChanges ()
    {
    if (_offered)
-      closeChanges (QList<Asker::Change> (),
+      closeChanges (_offered, QList<Asker::Change> (),
                     "<p>" + tr ("Nothing was changed.").toHtmlEscaped ()
                        + "</p>");
    }
 
 
-void AskPane::closeChanges (const QList<Asker::Change> &done,
+void AskPane::closeChanges (int number, const QList<Asker::Change> &done,
                             const QString &outcome)
    {
-   _asker->changesDone (_offered, done);
+   _asker->changesDone (number, done);
    for (Entry &entry : _entries)
-      if (entry.number == _offered)
+      if (entry.number == number)
          entry.outcome = outcome;
-   _offered = 0;
-   _changes.clear ();
-   _offer->hide ();
+   if (_offered == number)
+      {
+      _offered = 0;
+      _changes.clear ();
+      _offer->hide ();
+      }
    showEntries (false);
    if (!_asker->busy ())
       showWarning ();
