@@ -251,12 +251,35 @@ QList<RepositoryInfo> RemoteBackend::parseRepositories(const QByteArray &body)
 }
 
 
+/* The start of the path of each request about a repository, and about a
+   stack in it with @verb for what is asked of that.  Both are encoded, as
+   startGet() and startPost() take them, so that a name can have a space or
+   any other character in it */
+static QString repoPathFor(const QString &repo)
+{
+   return "/v1/repos/" + QString::fromUtf8(QUrl::toPercentEncoding(repo));
+}
+
+static QString stackPathFor(const QString &repo, const QString &path,
+                            const QString &verb)
+{
+   return repoPathFor(repo) + "/stacks/"
+          + QString::fromUtf8(QUrl::toPercentEncoding(path, "/")) + verb;
+}
+
+/* Add an item to a query.  QUrlQuery takes what it is given as encoded in
+   part, so it would lose a '%' or a '+' in a name */
+static void addItem(QUrlQuery &q, const QString &key, const QString &value)
+{
+   q.addQueryItem(key, QString::fromUtf8(QUrl::toPercentEncoding(value)));
+}
+
 /* Build the "/browse?repo=...&path=..." path-with-query string. */
 static QString browsePathFor(const QString &repo, const QString &dir)
 {
    QUrlQuery q;
-   q.addQueryItem("repo", repo);
-   q.addQueryItem("path", dir);
+   addItem(q, "repo", repo);
+   addItem(q, "path", dir);
    return "/browse?" + q.toString();
 }
 
@@ -399,8 +422,8 @@ FileFetch RemoteBackend::readFile(const QString &repo, const QString &path)
    FileFetch out;
 
    QUrlQuery q;
-   q.addQueryItem("repo", repo);
-   q.addQueryItem("path", path);
+   addItem(q, "repo", repo);
+   addItem(q, "path", path);
    QString pq = "/file?" + q.toString();
 
    QByteArray body = getRequest(pq);
@@ -427,10 +450,10 @@ static QString thumbnailPathFor(const QString &repo, const QString &path,
                                 int page, const QString &size)
 {
    QUrlQuery q;
-   q.addQueryItem("repo", repo);
-   q.addQueryItem("path", path);
-   q.addQueryItem("page", QString::number(page));
-   q.addQueryItem("size", size);
+   addItem(q, "repo", repo);
+   addItem(q, "path", path);
+   addItem(q, "page", QString::number(page));
+   addItem(q, "size", size);
    return "/thumbnail?" + q.toString();
 }
 
@@ -518,9 +541,9 @@ QNetworkReply *RemoteBackend::startGet(const QString &pathAndQuery,
    QUrl url(_baseUrl);
    int q = pathAndQuery.indexOf('?');
    if (q < 0) {
-      url.setPath(pathAndQuery);
+      url.setPath(pathAndQuery, QUrl::TolerantMode);
    } else {
-      url.setPath(pathAndQuery.left(q));
+      url.setPath(pathAndQuery.left(q), QUrl::TolerantMode);
       url.setQuery(pathAndQuery.mid(q + 1));
    }
    QNetworkRequest req(url);
@@ -640,10 +663,7 @@ bool RemoteBackend::transformPage(const QString &repo, const QString &path,
 {
    _lastError.clear();
 
-   /* Build the (decoded) endpoint path; postRequest() percent-encodes
-      special characters via QUrl::setPath while keeping the slashes as
-      path separators, which the server splits on. */
-   QString endpoint = "/v1/repos/" + repo + "/stacks/" + path + "/transform";
+   QString endpoint = stackPathFor(repo, path, "/transform");
 
    QJsonObject body;
    body["page"] = page;
@@ -675,7 +695,7 @@ bool RemoteBackend::postStackOp(const QString &repo, const QString &path,
                                 const QString &verb, const QJsonObject &body,
                                 QJsonObject *out)
 {
-   QString endpoint = "/v1/repos/" + repo + "/stacks/" + path + verb;
+   QString endpoint = stackPathFor(repo, path, verb);
    QByteArray data = QJsonDocument(body).toJson(QJsonDocument::Compact);
 
    QByteArray resp = postRequest(endpoint, data,
@@ -702,7 +722,7 @@ void RemoteBackend::postStackOp(const QString &repo, const QString &path,
                                 const QString &verb, const QJsonObject &body,
                                 QObject *context, Done done)
 {
-   QString endpoint = "/v1/repos/" + repo + "/stacks/" + path + verb;
+   QString endpoint = stackPathFor(repo, path, verb);
    QByteArray data = QJsonDocument(body).toJson(QJsonDocument::Compact);
 
    whenFinished(startPost(endpoint, data, QStringLiteral("application/json"),
@@ -1067,7 +1087,7 @@ void RemoteBackend::uploadFile(const QString &repo, const QString &path,
                                const QByteArray &bytes, bool overwrite,
                                QObject *context, Done done)
 {
-   QString endpoint = "/v1/repos/" + repo + "/stacks/" + path + "/upload";
+   QString endpoint = stackPathFor(repo, path, "/upload");
    if (overwrite)
       endpoint += "?overwrite=true";
 
@@ -1092,7 +1112,7 @@ bool RemoteBackend::uploadFile(const QString &repo, const QString &path,
                                const QByteArray &bytes, QString *finalName,
                                QString *etag, bool overwrite, bool quick)
 {
-   QString endpoint = "/v1/repos/" + repo + "/stacks/" + path + "/upload";
+   QString endpoint = stackPathFor(repo, path, "/upload");
    if (overwrite)
       endpoint += "?overwrite=true";
 
@@ -1118,9 +1138,8 @@ bool RemoteBackend::uploadFile(const QString &repo, const QString &path,
 void RemoteBackend::fetchActivity(const QString &repo, int max,
                                   QObject *context, ActivityDone done)
 {
-   whenFinished(startGet("/v1/repos/"
-                         + QString::fromUtf8(QUrl::toPercentEncoding(repo))
-                         + "/activity?max=" + QString::number(max),
+   whenFinished(startGet(repoPathFor(repo) + "/activity?max="
+                         + QString::number(max),
                          QString(), kWorkTimeoutMs),
                 context, [done](const Result &result) {
       QJsonObject obj = result.json();
@@ -1153,14 +1172,13 @@ void RemoteBackend::searchText(const QString &repo, const QString &text,
 {
    QUrlQuery q;
 
-   q.addQueryItem("text", text);
+   addItem(q, "text", text);
    if (!dir.isEmpty())
-      q.addQueryItem("path", dir);
-   q.addQueryItem("max", QString::number(maxHits));
+      addItem(q, "path", dir);
+   addItem(q, "max", QString::number(maxHits));
 
-   whenFinished(startGet("/v1/repos/"
-                         + QString::fromUtf8(QUrl::toPercentEncoding(repo))
-                         + "/search?" + q.query(QUrl::FullyEncoded),
+   whenFinished(startGet(repoPathFor(repo) + "/search?"
+                         + q.query(QUrl::FullyEncoded),
                          QString(), kWorkTimeoutMs),
                 context, [done](const Result &result) {
       // the server says why it failed, which is more use than the status
@@ -1196,11 +1214,11 @@ void RemoteBackend::searchNames(const QString &repo, const QString &text,
 {
    QUrlQuery q;
 
-   q.addQueryItem("repo", repo);
-   q.addQueryItem("q", text);
+   addItem(q, "repo", repo);
+   addItem(q, "q", text);
    if (!dir.isEmpty())
-      q.addQueryItem("path", dir);
-   q.addQueryItem("recursive", "true");
+      addItem(q, "path", dir);
+   addItem(q, "recursive", "true");
 
    whenFinished(startGet("/search?" + q.query(QUrl::FullyEncoded), QString(),
                          kWorkTimeoutMs),
@@ -1227,9 +1245,7 @@ void RemoteBackend::searchNames(const QString &repo, const QString &text,
 void RemoteBackend::listFolders(const QString &repo, QObject *context,
                                 FoldersDone done)
 {
-   whenFinished(startGet("/v1/repos/"
-                         + QString::fromUtf8(QUrl::toPercentEncoding(repo))
-                         + "/folders", QString(), kWorkTimeoutMs),
+   whenFinished(startGet(repoPathFor(repo) + "/folders", QString(), kWorkTimeoutMs),
                 context, [done](const Result &result) {
       QJsonObject obj = result.json();
       QStringList folders;
@@ -1258,9 +1274,7 @@ void RemoteBackend::makeFolder(const QString &repo, const QString &path,
    QJsonObject body;
 
    body["path"] = path;
-   whenFinished(startPost("/v1/repos/"
-                          + QString::fromUtf8(QUrl::toPercentEncoding(repo))
-                          + "/folders",
+   whenFinished(startPost(repoPathFor(repo) + "/folders",
                           QJsonDocument(body).toJson(QJsonDocument::Compact),
                           QStringLiteral("application/json"), kWorkTimeoutMs),
                 context, [done](const Result &result) {
@@ -1321,9 +1335,7 @@ void RemoteBackend::moveInLayout(const QString &repo, const QString &dir,
                                  const Positions &stacks, QObject *context,
                                  MovesDone done)
 {
-   whenFinished(startPost("/v1/repos/"
-                          + QString::fromUtf8(QUrl::toPercentEncoding(repo))
-                          + "/layout", layoutBody(dir, stacks),
+   whenFinished(startPost(repoPathFor(repo) + "/layout", layoutBody(dir, stacks),
                           QStringLiteral("application/json")),
                 context, [done](const Result &result) {
       QJsonObject obj = result.json();
@@ -1348,11 +1360,8 @@ bool RemoteBackend::moveInLayout(const QString &repo, const QString &dir,
                                  const Positions &stacks, QStringList *moved,
                                  bool quick)
 {
-   QByteArray resp = postRequest("/v1/repos/"
-                                 + QString::fromUtf8(
-                                      QUrl::toPercentEncoding(repo))
-                                 + "/layout", layoutBody(dir, stacks),
-                                 "application/json",
+   QByteArray resp = postRequest(repoPathFor(repo) + "/layout",
+                                 layoutBody(dir, stacks), "application/json",
                                  quick ? kRequestTimeoutMs : 0);
    QJsonObject obj = QJsonDocument::fromJson(resp).object();
 
@@ -1379,7 +1388,7 @@ void RemoteBackend::subscribeEvents(const QString &repo)
 void RemoteBackend::startEventStream(const QString &repo)
 {
    QUrl url(_baseUrl);
-   url.setPath("/v1/repos/" + repo + "/events");
+   url.setPath(repoPathFor(repo) + "/events", QUrl::TolerantMode);
    auto buf = std::make_shared<QByteArray>();
 
    /* the stream is wanted from now on, and connected once the server
@@ -1544,8 +1553,8 @@ QString RemoteBackend::cachePathFor(const QString &repo,
 static QString wholeFilePathFor(const QString &repo, const QString &path)
 {
    QUrlQuery q;
-   q.addQueryItem("repo", repo);
-   q.addQueryItem("path", path);
+   addItem(q, "repo", repo);
+   addItem(q, "path", path);
    return "/file?" + q.toString();
 }
 
@@ -1791,7 +1800,7 @@ void RemoteBackend::invalidateCachedFile(const QString &repo,
 static QString stackInfoPathFor(const QString &repo, const QString &path,
                                 bool withText)
 {
-   QString p = "/v1/repos/" + repo + "/stacks/" + path + "/info";
+   QString p = stackPathFor(repo, path, "/info");
    if (withText)
       p += "?text=1";
    return p;
@@ -1801,7 +1810,7 @@ static QString stackInfoPathFor(const QString &repo, const QString &path,
 static QString stackPagePathFor(const QString &repo, const QString &path,
                                 int page)
 {
-   return "/v1/repos/" + repo + "/stacks/" + path + "/pages/"
+   return stackPathFor(repo, path, "/pages/")
           + QString::number(page);
 }
 
@@ -2084,9 +2093,9 @@ QNetworkReply *RemoteBackend::startPost(const QString &path,
    QUrl url(_baseUrl);
    int q = path.indexOf('?');
    if (q < 0) {
-      url.setPath(path);
+      url.setPath(path, QUrl::TolerantMode);
    } else {
-      url.setPath(path.left(q));
+      url.setPath(path.left(q), QUrl::TolerantMode);
       url.setQuery(path.mid(q + 1));
    }
    QNetworkRequest req(url);

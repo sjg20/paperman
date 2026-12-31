@@ -92,6 +92,9 @@ private slots:
    //! put there behind its back once it walks the repository again
    void testSearchNamesWalks();
 
+   //! a repository, folder or stack can have any character in its name
+   void testOddNames();
+
    //! the server lists a repository's folders, as a scan of them would
    void testListFolders();
 

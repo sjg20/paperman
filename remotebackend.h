@@ -775,12 +775,13 @@ private:
                                  = QStringLiteral("application/json"),
                              int timeoutMs = 0);
 
-    /** Construct an async GET against pathAndQuery.  Caller takes
-     *  responsibility for the returned reply's signals; reply will
-     *  call deleteLater on itself once consumed.  @p ifNoneMatch, when
-     *  non-empty, is sent as an If-None-Match header.  @p timeoutMs
-     *  overrides the default per-request transfer timeout, which is far
-     *  too short for fetching a whole stack. */
+    /** Construct an async GET against pathAndQuery, in which any name has
+     *  to be percent-encoded.  Caller takes responsibility for the
+     *  returned reply's signals; reply will call deleteLater on itself
+     *  once consumed.  @p ifNoneMatch, when non-empty, is sent as an
+     *  If-None-Match header.  @p timeoutMs overrides the default
+     *  per-request transfer timeout, which is far too short for fetching
+     *  a whole stack. */
     QNetworkReply *startGet(const QString &pathAndQuery,
                             const QString &ifNoneMatch = QString(),
                             int timeoutMs = 0);
