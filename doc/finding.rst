@@ -185,7 +185,7 @@ which was moved, renamed or deleted later on.
 
 A PDF or a Paperman stack takes pages from any type of file, but a JPEG stack
 takes only those of another. Papers on a server cannot be changed in this way
-yet.
+yet (see :ref:`ask-server`).
 
 Going through many papers
 ~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -261,7 +261,25 @@ gives, above all where something depends on it.
   make an index, which can take an hour or more for a large one. Questions
   can be asked meanwhile, and the pane says how far it has got. The index
   is kept on the computer, not in the repository.
-- Papers on a server cannot be asked about yet.
+
+.. _ask-server:
+
+Papers on a server
+~~~~~~~~~~~~~~~~~~
+
+The pane works for a repository on a server too. The server searches and
+reads its papers, and Paperman passes what it finds to the model from your
+computer, with the AI command which you have set up there. So the server needs
+no AI of its own, and it is told what words to look for but not your question.
+
+- The server must be recent enough, else the pane says that it needs a later
+  version.
+- To find papers by what their pages say, the server must be run with
+  ``--index`` (see :doc:`server`). Without it they are only found by name,
+  which the pane says. A page which has not been read is read by the server
+  when the model asks for it, if it has ``tesseract``.
+- Papers cannot be named, filed or changed by asking yet, and no facts are
+  kept with them. Facts which they have already are used.
 
 An AI app, such as Claude Code, can also look in your papers for itself (see
 :doc:`mcp`).
