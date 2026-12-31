@@ -33,6 +33,7 @@
 #include "../remotebackend.h"
 #include "../searchindex.h"
 #include "../searchserver.h"
+#include "../serverchanges.h"
 #include "../pdfio.h"
 #include "../tokenstore.h"
 #include "../userstore.h"
@@ -5761,6 +5762,232 @@ void TestSearchServer::testRemoteAskSourceLimits()
     QVERIFY(error.contains("not connected"));
     source.findText(search, this, take);
     QVERIFY(got.error.contains("not connected"));
+}
+
+//! every stack below a folder, with how many pages each has
+static QStringList stacksIn(const QString &dir)
+{
+    QDirIterator it(dir, {"*.max"}, QDir::Files | QDir::Hidden,
+                    QDirIterator::Subdirectories);
+    QStringList list;
+
+    while (it.hasNext()) {
+        const QFileInfo fi(it.next());
+        Filemax max(fi.path() + "/", fi.fileName(), nullptr);
+
+        list << fi.filePath().mid(dir.size()) + ":"
+                + (max.load() ? QString("bad")
+                              : QString::number(max.pagecount()));
+    }
+    list.sort();
+    return list;
+}
+
+//! do some steps and wait for them
+static serverchanges::Report runSteps(RemoteBackend &backend,
+                                      const QString &repo,
+                                      const QList<serverchanges::Step> &steps,
+                                      Activity::e_who who = Activity::W_user)
+{
+    serverchanges::Report report;
+    QObject context;
+    bool finished = false;
+
+    report.error = "no answer";
+    serverchanges::run(&backend, repo, steps, who, &context,
+                       [&](const serverchanges::Report &got) {
+        report = got;
+        finished = true;
+    });
+    if (!QTest::qWaitFor([&] { return finished; }, 20000))
+        qWarning() << "the steps did not finish";
+    return report;
+}
+
+void TestSearchServer::testServerChanges()
+{
+    START_AFRESH();
+
+    QTemporaryDir tmpDir;
+    QVERIFY(tmpDir.isValid());
+    const QString dir = tmpDir.path() + "/";
+    const QString repo = QFileInfo(tmpDir.path()).fileName();
+
+    QVERIFY(QDir(dir).mkpath("inbox"));
+    for (const char *name : {"pile", "one", "two", "three", "old"})
+        QVERIFY(QFile::copy(testSrc + "/testfile.max",
+                            dir + "inbox/" + name + ".max"));
+
+    const QStringList before = stacksIn(dir);
+
+    SearchServer server(tmpDir.path(), PORT);
+    QVERIFY(server.start());
+    auto stop = qScopeGuard([&] { server.stop(); });
+    RemoteBackend backend(QUrl(QString("http://localhost:%1").arg(PORT)));
+
+    // one of each kind of change, given in no useful order
+    Asker::Change trash, split, move, join, folder;
+
+    trash.kind = Asker::C_trash;
+    trash.stack = "inbox/old.max";
+    split.kind = Asker::C_split;
+    split.stack = "inbox/pile.max";
+    split.to = "bills/2026/first.max";
+    split.pages = 5;
+    split.parts << Asker::Part {1, "inbox/second.max"}
+                << Asker::Part {3, "bills/2026/third.max"};
+    move.stack = "inbox/one.max";
+    move.to = "bills/2026/power.max";
+    join.kind = Asker::C_join;
+    join.stack = "inbox/two.max";
+    join.to = "inbox/report.max";
+    join.others << "inbox/three.max";
+    folder.kind = Asker::C_folder;
+    folder.to = "bills/2026";
+
+    const QList<Asker::Change> changes {trash, split, move, join, folder};
+    serverchanges::Report report = runSteps(backend, repo,
+                                            serverchanges::stepsFor(changes),
+                                            Activity::W_assistant);
+
+    QCOMPARE(report.error, QString());
+
+    const QStringList after {".maxview-trash/old.max:5",
+                             "bills/2026/first.max:1",
+                             "bills/2026/power.max:5",
+                             "bills/2026/third.max:2",
+                             "inbox/report.max:10",
+                             "inbox/second.max:2"};
+    QCOMPARE(stacksIn(dir), after);
+
+    // it says what was done to each
+    const QList<Asker::Change> done = serverchanges::resultOf(changes,
+                                                              report.done);
+    QCOMPARE(done.size(), 5);
+    QCOMPARE(done[0].to, QString(".maxview-trash/old.max"));
+    QCOMPARE(done[1].to, split.to);
+    QCOMPARE(done[1].parts.size(), 2);
+    QCOMPARE(done[1].parts[0].to, QString("inbox/second.max"));
+    QCOMPARE(done[1].parts[1].to, QString("bills/2026/third.max"));
+    QCOMPARE(done[2].to, move.to);
+    QCOMPARE(done[3].others, join.others);
+    QCOMPARE(done[4].to, folder.to);
+    QCOMPARE(serverchanges::whereNow("inbox/one.max", report.done), move.to);
+    QCOMPARE(serverchanges::whereNow("inbox/old.max", report.done),
+             QString());
+    QCOMPARE(serverchanges::whereNow("inbox/three.max", report.done),
+             QString());
+    QCOMPARE(serverchanges::whereNow("a/b.max", report.done),
+             QString("a/b.max"));
+
+    // the record says that the assistant did it, but not what comes after
+    QList<Activity> acts;
+    QVERIFY(!ActivityLog(tmpDir.path()).read(acts));
+    QVERIFY(acts.size() >= 6);
+    for (const Activity &act : acts)
+        QCOMPARE(act.who, Activity::W_assistant);
+    const int count = acts.size();
+
+    // put it all back, but for the folder, then do it again, and back
+    report = runSteps(backend, repo, report.back);
+    QCOMPARE(report.error, QString());
+    QCOMPARE(stacksIn(dir), before);
+    QVERIFY(QDir(dir + "bills/2026").exists());
+    acts.clear();
+    QVERIFY(!ActivityLog(tmpDir.path()).read(acts));
+    QVERIFY(acts.size() > count);
+    QCOMPARE(acts.last().who, Activity::W_user);
+
+    report = runSteps(backend, repo, report.back);
+    QCOMPARE(report.error, QString());
+    QCOMPARE(stacksIn(dir), after);
+    report = runSteps(backend, repo, report.back);
+    QCOMPARE(report.error, QString());
+    QCOMPARE(stacksIn(dir), before);
+
+    // the pages are as they were too, in the same order
+    Filemax was(testSrc + "/", "testfile.max", nullptr);
+    Filemax now(dir + "inbox/", "pile.max", nullptr);
+    QVERIFY(!was.load() && !now.load());
+    for (int page = 0; page < 5; page++) {
+        QImage a, b;
+        QSize size, trueSize;
+        int bpp;
+
+        QVERIFY(!was.getImage(page, false, a, size, trueSize, bpp, false));
+        QVERIFY(!now.getImage(page, false, b, size, trueSize, bpp, false));
+        QVERIFY2(a == b, qPrintable(QString::number(page)));
+    }
+}
+
+void TestSearchServer::testServerChangesFail()
+{
+    START_AFRESH();
+
+    QTemporaryDir tmpDir;
+    QVERIFY(tmpDir.isValid());
+    const QString dir = tmpDir.path() + "/";
+    const QString repo = QFileInfo(tmpDir.path()).fileName();
+
+    QVERIFY(QDir(dir).mkpath("inbox"));
+    QVERIFY(QDir(dir).mkpath("bills"));
+    for (const char *path : {"inbox/one", "inbox/two", "inbox/three",
+                             "bills/one", "bills/power"})
+        QVERIFY(QFile::copy(testSrc + "/testfile.max",
+                            dir + path + ".max"));
+
+    const QStringList before = stacksIn(dir);
+
+    SearchServer server(tmpDir.path(), PORT);
+    QVERIFY(server.start());
+    auto stop = qScopeGuard([&] { server.stop(); });
+    auto backend = std::make_unique<RemoteBackend>(
+        QUrl(QString("http://localhost:%1").arg(PORT)));
+
+    /* the first has gone since it was suggested, the second has something
+       in its way by now, and the last cannot be put together, so it is not
+       given the name for that */
+    Asker::Change gone, clash, join;
+
+    gone.stack = "inbox/gone.max";
+    gone.to = "bills/gone.max";
+    clash.stack = "inbox/one.max";
+    clash.to = "bills/power.max";
+    join.kind = Asker::C_join;
+    join.stack = "inbox/two.max";
+    join.to = "inbox/report.max";
+    join.others << "inbox/gone too.max";
+
+    const QList<Asker::Change> changes {gone, clash, join};
+    serverchanges::Report report = runSteps(*backend, repo,
+                                            serverchanges::stepsFor(changes));
+
+    QVERIFY(report.error.contains("gone"));
+
+    const QList<Asker::Change> done = serverchanges::resultOf(changes,
+                                                              report.done);
+    QCOMPARE(done.size(), 1);
+    QCOMPARE(done[0].stack, clash.stack);
+
+    // it says which name the stack got, and both are there
+    QVERIFY(done[0].to != clash.to);
+    QVERIFY(done[0].to.startsWith("bills/power"));
+    QVERIFY(QFile::exists(dir + done[0].to));
+    QVERIFY(QFile::exists(dir + clash.to));
+    QVERIFY(QFile::exists(dir + "inbox/two.max"));
+
+    // only that is undone, by the name which it got
+    report = runSteps(*backend, repo, report.back);
+    QCOMPARE(report.error, QString());
+    QCOMPARE(stacksIn(dir), before);
+
+    // nothing works without a server, but it does say so
+    server.stop();
+    report = runSteps(*backend, repo, serverchanges::stepsFor({clash}));
+    QVERIFY(!report.error.isEmpty());
+    QVERIFY(report.done.isEmpty());
+    QVERIFY(report.back.isEmpty());
+    QCOMPARE(stacksIn(dir), before);
 }
 
 void TestSearchServer::testAskNeedsAccess()

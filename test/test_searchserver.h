@@ -140,6 +140,12 @@ private slots:
    //! it says what the server cannot do, and when it has gone
    void testRemoteAskSourceLimits();
 
+   //! several changes are made to stacks on a server, and undone
+   void testServerChanges();
+
+   //! what cannot be done is left out, with the rest still done and undone
+   void testServerChangesFail();
+
    //! all that is only for a user who may see the repository
    void testAskNeedsAccess();
 
