@@ -170,6 +170,10 @@ private slots:
    /** the pane which answers questions knows what is on the server, shows
        what it finds, and keeps up with changes there */
    void testAsk ();
+
+   /** what the assistant suggests is done to stacks on a server, and undone
+       as one step, with what is shown keeping up */
+   void testAskChanges ();
    void testMoveKey ();
    void testCopyKey ();
 

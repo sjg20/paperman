@@ -66,6 +66,7 @@ struct max_page_info;
 #include "docfacts.h"
 #include "file.h"
 #include "iostats.h"
+#include "serverchanges.h"
 
 #include "qabstractitemmodel.h"
 
@@ -795,6 +796,17 @@ public:
       \param error  returns why one could not be made, if so
       \returns true if they are all there now */
    bool makeFolders (const QStringList &paths, QString *error);
+
+   /** change some stacks on a server, one step after another, and show what
+       came of it wherever they are on a desk
+
+      \param root   the top of the repository on the server
+      \param steps  what to do
+      \param who    whose doing it is
+      \param done   called with what was done */
+   void opServerSteps (const QString &root,
+                       const QList<serverchanges::Step> &steps,
+                       Activity::e_who who, serverchanges::Done done);
 
    /** the full path of a stack. One on a server is within its address, as
        in 'http://host:8080/papers/bills/water.max', rather than where its
@@ -1717,6 +1729,13 @@ signals:
       \param path  the full path of a stack which has other pages now, or
                    which has come or gone */
    void stackChanged (const QString &path);
+
+   /** emitted when some stacks on a server have been changed at once
+
+      \param root   the top of the repository on the server
+      \param steps  what was done */
+   void serverStepsDone (const QString &root,
+                         const QList<serverchanges::Step> &steps);
 
    /** a scanned stack has been turned into a PDF, which takes its place
 
@@ -2806,6 +2825,11 @@ private:
     *  first use.  Null otherwise, meaning fetch the whole file. */
    class Filemax *sparseFor (File *file, class RemoteBackend *remote,
                              Desk *desk);
+
+   /** List again each folder which is on a desk, of some in a repository
+    *  on a server where stacks have changed */
+   void refreshServerDesks (class RemoteBackend *remote, const QString &repo,
+                            const QStringList &folders);
 
    /** Follow a server: its thumbnails, and the changes made on it, whoever
     *  makes them.  This does nothing if it is followed already */

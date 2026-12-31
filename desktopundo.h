@@ -31,6 +31,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include "activitylog.h"
 #include "docfacts.h"
 #include "err.h"
+#include "serverchanges.h"
 
 #include <memory>
 
@@ -266,6 +267,40 @@ public:
 private:
    QStringList _paths;     //!< the folders to make, in order
    QStringList _made;
+   };
+
+
+/** change several stacks on a server, as the assistant suggested. The server is
+asked for one thing at a time, without waiting, so what can be undone is only
+known once it has answered: see serverchanges */
+
+class UCServerChanges : public Desktopundocmd
+   {
+public:
+   /** \param root   the top of the repository on the server
+       \param steps  what to do
+       \param first  called once this has been done for the first time, with
+                     what was. After that, the user is told of any error */
+   UCServerChanges (Desktopmodel *model, const QString &root,
+                    const QList<serverchanges::Step> &steps,
+                    serverchanges::Done first);
+   void redo () override;
+   void undo () override;
+
+private:
+   //! do the steps which are next, whether that is to do this or undo it
+   void go ();
+
+   /** what is shared with the steps on their way to the server, as they may
+       outlast this */
+   struct State
+      {
+      QList<serverchanges::Step> todo;    //!< the steps to do next
+      serverchanges::Done first;          //!< nullptr once called
+      };
+
+   QString _root;
+   std::shared_ptr<State> _state;
    };
 
 

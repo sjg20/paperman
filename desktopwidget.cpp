@@ -295,6 +295,8 @@ Desktopwidget::Desktopwidget (QWidget *parent)
     // position the items when the model is reset, otherwise things
     // move and look ugly for a while
     connect (_contents, SIGNAL (modelReset ()), _view, SLOT (setPositions ()));
+    connect (_contents, &Desktopmodel::serverStepsDone, this,
+             &Desktopwidget::serverStepsDone);
 
    createPage();
 
@@ -2798,14 +2800,20 @@ AskPane *Desktopwidget::askPane (QString &why)
                             ? question.left (57) + "..." : question))
          emit newContents (tr ("The stacks found are not there any more"));
    });
-   if (!remote)
-      pane->setChanger ([this, root] (const QList<Asker::Change> &changes,
-                                      AskPane::Changed changed) {
-         QList<Asker::Change> done = changes;
-         const QString error = makeChanges (root, done);
+   pane->setChanger ([this, root, remote] (
+                        const QList<Asker::Change> &changes,
+                        AskPane::Changed changed) {
+      if (remote)
+         {
+         makeServerChanges (root, changes, changed);
+         return;
+         }
 
-         changed (done, error);
-      });
+      QList<Asker::Change> done = changes;
+      const QString error = makeChanges (root, done);
+
+      changed (done, error);
+   });
 
    // whatever moves a stack, the pane can still lead to it
    connect (_contents, &Desktopmodel::stackMoved, pane,
@@ -2979,6 +2987,86 @@ QString Desktopwidget::makeChanges (const QString &root,
    }
 
 
+void Desktopwidget::makeServerChanges (const QString &root,
+                                       const QList<Asker::Change> &changes,
+                                       AskPane::Changed changed)
+   {
+   if (_main->isScanning ())
+      {
+      changed ({}, tr ("This has to wait until the scan is over"));
+      return;
+      }
+
+   Desktopundostack *undo = _contents->getUndoStack ();
+   auto cmd = std::make_shared<QUndoCommand *> (nullptr);
+
+   *cmd = new UCServerChanges (_contents, root,
+                               serverchanges::stepsFor (changes),
+                               [undo, cmd, changes, changed] (
+                                  const serverchanges::Report &report) {
+      /* if it all failed there is nothing to undo, so take it off again,
+         unless something has been done since */
+      if (report.done.isEmpty () && undo->index ()
+          && undo->command (undo->index () - 1) == *cmd)
+         {
+         (*cmd)->setObsolete (true);
+         undo->undo ();
+         }
+      changed (serverchanges::resultOf (changes, report.done), report.error);
+   });
+   undo->push (*cmd);
+   }
+
+
+void Desktopwidget::serverStepsDone (const QString &root,
+                                     const QList<serverchanges::Step> &steps)
+   {
+   // the tree does not hear of a folder which is made on a server
+   for (const serverchanges::Step &step : steps)
+      if (step.kind == serverchanges::Step::S_folder)
+         _model->folderMade (root + "/" + step.path);
+
+   if (!_toolbar->searchEnabled ())
+      return;
+
+   /* the results of a search are a list of its own, which is not listed
+      again as a folder is, so show the same stacks where they are now */
+   const QModelIndex parent = _view->rootIndexSource ();
+   const QString top = root + "/";
+   QStringList stacks;
+   bool moved = false;
+
+   for (int row = 0; row < _contents->rowCount (parent); row++)
+      {
+      const QString path = _contents->fullPath (_contents->index (row, 0,
+                                                                  parent));
+
+      if (!path.startsWith (top))
+         return;      // these are from elsewhere
+
+      const QString was = path.mid (top.size ());
+      const QString now = serverchanges::whereNow (was, steps);
+
+      moved |= now != was;
+      if (!now.isEmpty ())
+         stacks << now;
+      }
+   if (moved)
+      showFound (root, stacks);
+   }
+
+
+void Desktopwidget::showFound (const QString &root, const QStringList &stacks)
+   {
+   QModelIndex ind = _contents->finishFileSearch (root, root, stacks,
+                                                  _view->getMeasure ());
+
+   _modelconv->indexToProxy (ind.model (), ind);
+   _view->setRootIndex (ind);
+   _view->scrollToTop ();
+   }
+
+
 int Desktopwidget::showStacks (const QString &root, const QStringList &stacks,
                                const QString &question)
    {
@@ -2994,13 +3082,7 @@ int Desktopwidget::showStacks (const QString &root, const QStringList &stacks,
 
    _main->showDesktop ();
    _toolbar->match->clear ();
-
-   QModelIndex ind = _contents->finishFileSearch (root, root, there,
-                                                  _view->getMeasure ());
-
-   _modelconv->indexToProxy (ind.model (), ind);
-   _view->setRootIndex (ind);
-   _view->scrollToTop ();
+   showFound (root, there);
    specialView (there.size () == 1
                 ? tr ("Showing 1 stack found for '%1'").arg (question)
                 : tr ("Showing %1 stacks found for '%2'")
