@@ -96,6 +96,9 @@ private slots:
 
    //! It says what is to be split, put together, made or thrown away
    void testPaneArrange();
+
+   //! It goes through a job a batch at a time, as the user agrees to each
+   void testPaneJob();
 };
 
 #endif

@@ -55,7 +55,12 @@ class QUrl;
     or to split one, this is listed above the question box, each thing with a
     tick. Nothing is changed until the user says to, and then only those which
     are ticked. A folder which is to be made has a tick of its own, which
-    goes with those of what is to go in it */
+    goes with those of what is to go in it.
+
+    A job, which is something to do to many stacks, is done a batch at a time.
+    Each is an answer with changes like any other. Between them there is a bar
+    with how far it has got, and buttons to go on or to finish there. Doing the
+    changes goes on as well */
 class AskPane : public QWidget
    {
    Q_OBJECT
@@ -118,6 +123,9 @@ public:
    //! the most lines of the list of changes seen at once
    static constexpr int max_lines = 10;
 
+   //! the most batches of a job which suggest nothing before it waits
+   static constexpr int max_passed = 5;
+
    //! how often to bring the warning up to date, in milliseconds
    static constexpr int refresh_ms = 1000;
 
@@ -167,6 +175,12 @@ private slots:
    //! the user does not want the changes
    void dropChanges ();
 
+   //! go on to the next batch of a job, without the changes offered, if any
+   void nextBatch ();
+
+   //! do no more of the job
+   void finishJob ();
+
 private:
    //! a question, and what came of it
    struct Entry
@@ -210,6 +224,23 @@ private:
       \param text      what the link says */
    QString stacksLink (const QStringList &stacks, const QString &question,
                        const QString &text);
+
+   /** something is about to be asked, so make an entry for it and get ready
+
+      \param what  the question, or what is asked about */
+   void begin (const QString &what);
+
+   //! go on to the next batch, if there is one and nothing else is going on
+   void goOn ();
+
+   //! whether there is more of a job to do
+   bool hasJob () const;
+
+   //! say how far the job has got, if there is one which can go on
+   void showJob ();
+
+   //! which of a job's stacks are in a batch
+   static QString batchName (const Asker::Batch &batch);
 
    //! a question is being answered, or no longer
    void setBusy (bool busy);
@@ -271,6 +302,10 @@ private:
    QLabel *_offer_title;
    QListWidget *_offer_list;      //!< a row for each of _changes
    QPushButton *_do_it;
+   QFrame *_job;                  //!< shown while there is a job to go on with
+   QLabel *_job_text;
+   QPushButton *_next;
+   int _passed = 0;               //!< batches in a row which suggest nothing
    QList<Asker::Change> _changes; //!< the changes offered
    int _offered = 0;              //!< the number of the answer they are from
    QTimer *_refresh;              //!< runs while there is a warning to update
