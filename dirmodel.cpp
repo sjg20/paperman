@@ -828,6 +828,30 @@ QModelIndex Dirmodel::mkdir(const QModelIndex &par, const QString &name,
 }
 
 
+void Dirmodel::folderMade(const QString &path)
+{
+   for (Diritem *item : _item) {
+      const QString top = item->dir();
+
+      if (!path.startsWith(top + "/"))
+         continue;
+
+      /* those above it may be new too, or not listed yet, so find the
+         first which the tree has */
+      QString dir = path;
+      QModelIndex ind;
+
+      while (!ind.isValid() && dir.size() > top.size()) {
+         dir.truncate(dir.lastIndexOf('/'));
+         ind = index(dir);
+      }
+      if (ind.isValid())
+         refresh(ind);
+      return;
+   }
+}
+
+
 bool Dirmodel::mkdirLater(const QString &path, QObject *context,
                           std::function<void(const QString &error)> done)
 {
@@ -840,24 +864,13 @@ bool Dirmodel::mkdirLater(const QString &path, QObject *context,
       if (!remote)
          return false;
 
-      QString parentPath = QFileInfo(path).path();
       QPointer<Dirmodel> self(this);
 
       remote->makeFolder(QFileInfo(dir).fileName(),
                          path.mid(dir.size() + 1), context,
-                         [self, parentPath, done](const QString &error) {
-         /* list the parent again, if it is listed, so that the folder
-            shows in the tree */
-         if (self && error.isEmpty()) {
-            DirNode *parent = self->nodeFromIndex(self->index(parentPath));
-
-            if (parent && parent->populated) {
-               self->beginResetModel();
-               self->deleteChildren(parent);
-               parent->populated = false;
-               self->endResetModel();
-            }
-         }
+                         [self, path, done](const QString &error) {
+         if (self && error.isEmpty())
+            self->folderMade(path);
          done(error);
       });
       return true;
