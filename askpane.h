@@ -72,12 +72,18 @@ public:
    //! gets it ready for a question
    typedef std::function<void (Asker *asker)> Prepare;
 
-   /** changes some stacks, as the user has agreed
+   /** called once stacks have been changed
 
-      \param changes  what to do. Returns what was done, with the path each
-                      stack got; empty if nothing was
-      \returns why something could not be done, or empty if all was */
-   typedef std::function<QString (QList<Asker::Change> &changes)> Changer;
+      \param done   what was done, with the path each stack got; empty if
+                    nothing was
+      \param error  why something could not be done, or empty if all was */
+   typedef std::function<void (const QList<Asker::Change> &done,
+                               const QString &error)> Changed;
+
+   /** changes some stacks, as the user has agreed, calling @p changed when
+       it has, which may be before it returns */
+   typedef std::function<void (const QList<Asker::Change> &changes,
+                               Changed changed)> Changer;
 
    /** \param maker    makes what answers the questions, which this takes
                         over. It starts to go through the papers when made,
@@ -251,12 +257,25 @@ private:
    //! list some changes for the user to agree to
    void offerChanges (const Asker::Answer &answer);
 
-   /** put away the list of changes
+   /** say what came of the changes which an answer suggested, and put away
+       the list of them if it is still there
 
+      \param number   the number of the answer
       \param done     what was done, empty if nothing was
       \param outcome  what to say of it below the answer */
-   void closeChanges (const QList<Asker::Change> &done,
+   void closeChanges (int number, const QList<Asker::Change> &done,
                       const QString &outcome);
+
+   /** the changes which the user agreed to have been made, or as many as
+       could be
+
+      \param number   the number of the answer which they are from
+      \param offered  all those which were listed
+      \param wanted   how many of them were wanted
+      \param done     those which were done
+      \param error    why some could not be, if so */
+   void changed (int number, const QList<Asker::Change> &offered, int wanted,
+                 const QList<Asker::Change> &done, const QString &error);
 
    //! say on the button how many changes are ticked
    void countTicks ();
@@ -308,6 +327,7 @@ private:
    int _passed = 0;               //!< batches in a row which suggest nothing
    QList<Asker::Change> _changes; //!< the changes offered
    int _offered = 0;              //!< the number of the answer they are from
+   bool _changing = false;        //!< changes are being made now
    QTimer *_refresh;              //!< runs while there is a warning to update
    QList<Asker::Source> _links;   //!< what the links open, by number
    QList<Stacks> _stacks;         //!< what the links show, by number

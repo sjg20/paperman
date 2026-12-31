@@ -241,6 +241,21 @@ QJsonObject say(const QString &answer, const QString &stack = QString(),
 } // namespace
 
 
+/* What makes changes for a pane at once, as on this computer.  @change is
+   given what to do, and leaves what was done; it returns any error */
+static AskPane::Changer atOnce(
+   const std::function<QString (QList<Asker::Change> &)> &change)
+{
+   return [change](const QList<Asker::Change> &changes,
+                   AskPane::Changed changed) {
+      QList<Asker::Change> done = changes;
+      const QString error = change(done);
+
+      changed(done, error);
+   };
+}
+
+
 void TestAsker::testRounds()
 {
    const QString stack = "home/boiler service.max";
@@ -1944,7 +1959,7 @@ void TestAsker::testPaneChanges()
    pane.setPrepare([&](Asker *asker) {
       asker->setView(Asker::View {"home", false, s.source->_pages.keys(), -1});
    });
-   pane.setChanger([&](QList<Asker::Change> &changes) {
+   pane.setChanger(atOnce([&](QList<Asker::Change> &changes) {
       changes = changes.mid(0, most);
       made << listed(changes);
 
@@ -1952,7 +1967,7 @@ void TestAsker::testPaneChanges()
       for (const Asker::Change &change : changes)
          pane.stackMoved(change.stack, change.to);
       return error;
-   });
+   }));
    pane.resize(300, 600);
    pane.show();
    QVERIFY(offer->isHidden());
@@ -2082,10 +2097,10 @@ void TestAsker::testPaneArrange()
    pane.setPrepare([&](Asker *asker) {
       asker->setView(Asker::View {"home", false, {batch, a, b}, -1});
    });
-   pane.setChanger([&](QList<Asker::Change> &changes) {
+   pane.setChanger(atOnce([&](QList<Asker::Change> &changes) {
       made = changes;
       return QString();
-   });
+   }));
    pane.show();
    pane.ask("Tidy up");
    QVERIFY(!offer->isHidden());
@@ -2204,12 +2219,12 @@ void TestAsker::testPaneJob()
 
    QVERIFY(bar && offer && list && do_it && cancel && next && finish && ask);
    pane.setPrepare([&](Asker *asker) { asker->setExcluded(excluded); });
-   pane.setChanger([&](QList<Asker::Change> &changes) {
+   pane.setChanger(atOnce([&](QList<Asker::Change> &changes) {
       made << listed(changes);
       for (const Asker::Change &change : changes)
          pane.stackMoved(change.stack, change.to);
       return error;
-   });
+   }));
    pane.resize(300, 600);
    pane.show();
    QVERIFY(bar->isHidden());
