@@ -1159,6 +1159,140 @@ A stack's ``path`` is as it was when the entry was made. To find where
 the stack is now, follow the entries after it, as the page above
 describes. A repository which the server does not hold is a 404.
 
+12. Asking about Papers (v1)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A client which answers questions about the papers, such as one which uses
+an AI model, needs more than a user does who looks through a folder. A
+server with ``ask`` in the ``features`` array of ``GET /v1/status`` has the
+requests below. The server itself sends nothing to any model.
+
+Each is for a user who may see the repository, else it is a 403. A
+repository which the server does not hold is a 404, and something in a
+request which makes no sense, such as a date which is not one, is a 400. The
+trash and hidden folders are left out.
+
+These parameters mean the same in each search:
+
+-  ``text``: the words to find, whatever their case
+-  ``path`` (optional): a folder in the repository to search in,
+   including its subfolders
+-  ``max`` (optional): the most stacks to return, 100 by default and at
+   most 1000. If there are others, ``more`` is true in the reply
+
+**Endpoint**: ``GET /v1/repos/{repo}/stacks``
+
+The path of every stack. Use ``GET /v1/repos/{repo}/folders`` for the
+folders, some of which may be empty:
+
+.. code:: json
+
+   {"success": true, "stacks": ["bills/water.max", "letters/school.max"]}
+
+The reply has an ``ETag``, and a request with that in ``If-None-Match``
+gets a 304 if the stacks are still the same. A server started with
+``--no-cache`` has not looked for its stacks. It starts to when it is first
+asked, and replies with a 503 until it has. This goes for ``names`` as well.
+
+**Endpoint**: ``GET /v1/repos/{repo}/names?text=...``
+
+The stacks with every word somewhere in their paths. If there are none,
+``some`` is true and these are the ones with the most of the words. They
+come newest first, unless there are too many to put in order.
+``date_from`` and ``date_to`` (optional, such as ``2026-03-14``) give the
+first and last day on which the file may have changed:
+
+.. code:: json
+
+   {
+     "success": true, "more": false, "some": false,
+     "results": [
+       {"path": "bills/water.max", "modified": "2026-03-20T12:00:00",
+        "facts": {"type": "bill", "from": "Clearwater",
+                  "date": "2026-03-14", "amount": "84.20",
+                  "currency": "NZD"}}
+     ]
+   }
+
+``facts`` holds what is kept about the stack's document, and is left out if
+there is nothing, or the server has no index.
+
+**Endpoint**: ``GET /v1/repos/{repo}/search?loose=1&text=...``
+
+The stacks with the words on their pages. The plain search in *Text Search
+(v1)* gives what was typed and no more, while this makes the best of words
+which do not all match, as a person who asks a question seldom has the
+exact ones. A word which is on no page is taken to be misread, so ones like
+it are looked for, and are given in ``likes``. Failing that, pages with only
+some of the words are found, and ``some`` is true. It takes ``date_from``
+and ``date_to`` as above:
+
+.. code:: json
+
+   {
+     "success": true, "complete": true, "more": false, "some": false,
+     "likes": [],
+     "results": [
+       {"path": "bills/water.max", "pages": [3, 1],
+        "snippet": "...quarterly <b>water</b> bill for the...",
+        "facts": {"type": "bill"}}
+     ]
+   }
+
+``pages`` has the pages which match, from 1, best first. A server with no
+index gives a 404, and ``complete`` is false while the index is first being
+built.
+
+**Endpoint**: ``GET /v1/repos/{repo}/facts``
+
+The stacks with facts which match, the latest document first. Each of
+these is optional, and all of those given must match:
+
+-  ``type``: the kind of document, such as ``bill``
+-  ``from``: part of the name of who it is from
+-  ``currency``: the currency of its amount, such as ``NZD``
+-  ``date_from`` and ``date_to``: the document's own date, as a year, a
+   month or a day (``2025``, ``2025-03`` or ``2025-03-14``)
+-  ``min_amount`` and ``max_amount``: the least and the most it is for
+-  ``text``: words which are each somewhere in the facts
+
+.. code:: json
+
+   {
+     "success": true, "complete": true, "more": false,
+     "results": [
+       {"path": "bills/water.max", "facts": {"type": "bill"}}
+     ]
+   }
+
+This takes an index too.
+
+**Endpoint**: ``GET /v1/repos/{repo}/stacks/{path}/text?pages=1,3``
+
+What some of a stack's pages say. ``pages`` lists up to 20 pages, from 1,
+and is just the first page if left out. Those the stack does not have are
+left out of the reply:
+
+.. code:: json
+
+   {"success": true, "pagecount": 4,
+    "pages": [{"page": 1, "text": "Quarterly water bill"},
+              {"page": 3, "text": ""}]}
+
+A page which has not been read by OCR is read for this, which can take
+several seconds. What is read is not kept: see ``/ocr`` for that.
+
+**Endpoints**: ``GET`` and ``POST /v1/repos/{repo}/guide``
+
+What the user has written about how the papers are filed, which is kept
+in ``.paperguide`` at the top of the repository. The body to change it is
+as the reply is, but for ``success``. Empty text removes it, and it can
+have at most 65536 characters:
+
+.. code:: json
+
+   {"success": true, "guide": "Bills go in a folder for each year"}
+
 --------------
 
 Security Considerations
