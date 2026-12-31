@@ -2155,6 +2155,8 @@ QNetworkReply *RemoteBackend::startPost(const QString &path,
    req.setHeader(QNetworkRequest::ContentTypeHeader, contentType);
    if (!_token.isEmpty())
       req.setRawHeader("Authorization", "Bearer " + _token.toUtf8());
+   if (_who == Activity::W_assistant)
+      req.setRawHeader("X-Paperman-Who", "assistant");
 
    QNetworkReply *reply = _nam->post(req, body);
 

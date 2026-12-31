@@ -364,6 +364,10 @@ public:
     void readStack(const QString &repo, const QString &path,
                    QObject *context, Done done);
 
+    /** Say whose doing the changes asked for from now on are, for the
+     *  server's record of activity.  It is the user's, unless said. */
+    void setWho(Activity::e_who who) { _who = who; }
+
     /** The bearer token currently in use (empty if not authenticated). */
     QString bearerToken() const { return _token; }
 
@@ -860,6 +864,7 @@ private:
     int _thumbnails = 0;     //!< how the server makes thumbnails, if it says
     QString _apiVersion;     //!< from /v1/status
     bool _lacksV1 = false;   //!< see lacksV1Api()
+    Activity::e_who _who = Activity::W_user;   //!< see setWho()
     QString _clientId;
     QString _lastError;
     QNetworkAccessManager *_nam;
