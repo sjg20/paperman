@@ -491,6 +491,57 @@ void UCMakeFolders::undo (void)
    }
 
 
+UCServerChanges::UCServerChanges (Desktopmodel *model, const QString &root,
+                                  const QList<serverchanges::Step> &steps,
+                                  serverchanges::Done first)
+      : Desktopundocmd (model), _root (root), _state (new State {steps, first})
+   {
+   setText (QApplication::translate ("UCServerChanges", "Arrange stacks"));
+   }
+
+
+void UCServerChanges::go (void)
+   {
+   Desktopmodel *model = _model;
+   const QString root = _root;
+   std::shared_ptr<State> state = _state;
+
+   // nothing could be done, or nothing of it can be undone
+   if (!state->first && state->todo.isEmpty ())
+      return;
+
+   queue (root, [model, root, state] (Desktopmodel::OpDone done) {
+      // it is only the first time that this is the assistant's doing
+      model->opServerSteps (root, state->todo, state->first
+                               ? Activity::W_assistant : Activity::W_user,
+                            [state, done] (
+                               const serverchanges::Report &report) {
+         const serverchanges::Done first = state->first;
+
+         state->todo = report.back;
+         state->first = nullptr;
+         if (first)
+            first (report);
+         done (first || report.error.isEmpty () ? nullptr
+                  : err_make (ERRFN, ERR_remote_op_failed2, "change",
+                              qPrintable (report.error)));
+      });
+   }, true);
+   }
+
+
+void UCServerChanges::redo (void)
+   {
+   go ();
+   }
+
+
+void UCServerChanges::undo (void)
+   {
+   go ();
+   }
+
+
 UCFileStacks::UCFileStacks (Desktopmodel *model,
                             const QList<StackMove> &moves)
       : Desktopundocmd (model), _todo (moves)

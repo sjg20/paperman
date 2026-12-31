@@ -2371,12 +2371,18 @@ void Desktopmodel::onRemoteStackEvent(const QString &repo,
    /* refresh any shown desk for the affected directory so adds,
       removes and renames appear; content-only changes come back via
       the re-fetched thumbnails and revalidation on next open */
-   int slash = path.lastIndexOf('/');
-   QString dirInRepo = slash > 0 ? path.left(slash) : "";
+   refreshServerDesks(remote, repo, {path.section('/', 0, -2)});
+}
+
+
+void Desktopmodel::refreshServerDesks(RemoteBackend *remote,
+                                      const QString &repo,
+                                      const QStringList &folders)
+{
    for (Desk *desk : _desks) {
       if (desk->backend() != remote || desk->repoName() != repo)
          continue;
-      if (remoteRelDir(desk, desk->dir()) != dirInRepo)
+      if (!folders.contains(remoteRelDir(desk, desk->dir())))
          continue;
       if (desk == _scan_desk)
          continue;         // never yank a desk we are scanning into

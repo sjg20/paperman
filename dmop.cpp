@@ -1675,6 +1675,49 @@ QString Desktopmodel::stackLocation (File *file) const
    }
 
 
+void Desktopmodel::opServerSteps (const QString &root,
+                                  const QList<serverchanges::Step> &steps,
+                                  Activity::e_who who,
+                                  serverchanges::Done done)
+   {
+   QString repo, rel;
+   RemoteBackend *remote = serverForDir (root, repo, rel);
+
+   if (!remote)
+      {
+      serverchanges::Report report;
+
+      report.error = tr ("The server is not connected any more");
+      done (report);
+      return;
+      }
+   serverchanges::run (remote, repo, steps, who, this,
+                       [this, remote, root, repo, done] (
+                          const serverchanges::Report &report) {
+      if (_closing)
+         return;      // the model is going, with what it showed
+
+      QStringList folders;
+
+      for (const serverchanges::Step &step : report.done)
+         {
+         if (step.kind == serverchanges::Step::S_folder)
+            continue;
+         for (const QString &path : {step.path, step.to})
+            {
+            // the copy kept here is of what it was
+            remote->invalidateCachedFile (repo, path);
+            remote->invalidatePageDir (repo, path);
+            folders << path.section ('/', 0, -2);
+            }
+         }
+      refreshServerDesks (remote, repo, folders);
+      emit serverStepsDone (root, report.done);
+      done (report);
+   });
+   }
+
+
 QString Desktopmodel::fullPath (const QModelIndex &index) const
    {
    File *file = index.isValid () ? getFile (index) : nullptr;

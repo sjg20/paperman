@@ -22,9 +22,10 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 */
 
 #include "asker.h"
+#include "askpane.h"
+#include "serverchanges.h"
 #include "docfacts.h"
 
-class AskPane;
 class Assistant;
 class OcrPage;
 class QCheckBox;
@@ -364,6 +365,14 @@ public:
                       is its path there
       \returns why something could not be done, or empty if all was */
    QString makeChanges (const QString &root, QList<Asker::Change> &changes);
+
+   /** do the same on a server, without waiting for it
+
+      \param root     the top of the repository on the server
+      \param changed  called once it has been done, with what was */
+   void makeServerChanges (const QString &root,
+                           const QList<Asker::Change> &changes,
+                           AskPane::Changed changed);
 
    /** get what the user is looking at, for a question about it
 
@@ -965,6 +974,19 @@ private:
        selected, in the box where its name is typed; otherwise in a window
        to check them in, which renames the stacks the user agrees to */
    void showNames (std::shared_ptr<NamesJob> job);
+
+   /** some stacks on a server have been changed at once, so bring what is
+       shown up to date
+
+      \param root   the top of the repository on the server
+      \param steps  what was done */
+   void serverStepsDone (const QString &root,
+                         const QList<serverchanges::Step> &steps);
+
+   /** show stacks from anywhere in a repository in place of the folder
+
+      \param stacks  their paths below its top */
+   void showFound (const QString &root, const QStringList &stacks);
 
    //! folders being asked for, for several stacks: see suggestFolder()
    struct FoldersJob;

@@ -12,7 +12,6 @@ License: GPL-2
 #include <QScopeGuard>
 #include <QStandardPaths>
 #include <QTableView>
-#include <QTextBrowser>
 #include <QtConcurrent>
 #include <QtTest/QtTest>
 
@@ -2085,10 +2084,6 @@ void TestAsync::testAsk ()
 
    QVERIFY2 (pane, qPrintable (why));
 
-   // it can find papers, but there is nothing said of changing them
-   QVERIFY (!pane->findChild<QTextBrowser *> ("askLog")->toPlainText ()
-                .contains ("changed"));
-
    AskSource *source = pane->asker ()->source ();
 
    QTRY_COMPARE (source->stacks (), QStringList ({deep, first}));
@@ -2144,6 +2139,126 @@ void TestAsync::testAsk ()
    QTRY_COMPARE (source->realStack ("papers/power bill.max"),
                  QString ("papers/power bill.max"));
    QVERIFY (source->realStack (first).isEmpty ());
+   }
+
+
+void TestAsync::testAskChanges ()
+   {
+   for (const char *name : {"scan1.max", "scan2.max"})
+      QVERIFY (QFile::copy (testSrc + "/testfile.max", serverPath (name)));
+
+   // the server looks for its stacks when it starts, so start it again
+   _server.reset (new ServerThread (_repo->path (), kPort));
+   QVERIFY (_server->begin ());
+   _server->setDelay (kDelayMs);
+   connectServer ();
+   openFolder ();
+   QSettings ().remove ("assistant");
+   Assistant::setEnabled (true);
+
+   auto off = qScopeGuard ([] { Assistant::setEnabled (false); });
+   AsyncCheck check;
+   Desktopmodel *model = _desktop->getModel ();
+   Desktopview *view = _desktop->getView ();
+   QString why;
+   AskPane *pane = _desktop->askPane (why);
+
+   QVERIFY2 (pane, qPrintable (why));
+   QTRY_COMPARE (pane->asker ()->source ()->stacks ().size (), 3);
+
+   auto names = [&] {
+      QStringList list;
+      const QModelIndex parent = view->rootIndexSource ();
+
+      for (int row = 0; row < model->rowCount (parent); row++)
+         list << model->fullPath (model->index (row, 0, parent))
+                    .mid (repoPath ().size () + 1);
+      list.sort ();
+      return list;
+   };
+   const QStringList before {"papers/scan1.max", "papers/scan2.max",
+                             "papers/testfile.max"};
+
+   QTRY_COMPARE (names (), before);
+
+   // a new folder, a stack to go there with another name, and one to trash
+   Asker::Change folder, move, trash;
+
+   folder.kind = Asker::C_folder;
+   folder.to = "bills/2026";
+   move.stack = "papers/scan1.max";
+   move.to = "bills/2026/power bill.max";
+   trash.kind = Asker::C_trash;
+   trash.stack = "papers/scan2.max";
+
+   QList<Asker::Change> done;
+   QString error = "none";
+   Desktopundostack *undo = model->getUndoStack ();
+   const int steps = undo->index ();
+   auto change = [&] (const QList<Asker::Change> &changes) {
+      error = "none";
+      _desktop->makeServerChanges (repoPath (), changes,
+            [&] (const QList<Asker::Change> &got, const QString &what) {
+         done = got;
+         error = what;
+      });
+   };
+
+   change ({folder, move, trash});
+   QCOMPARE (error, QString ("none"));    // it does not wait
+   QTRY_COMPARE_WITH_TIMEOUT (error, QString (), kDelayMs * 30);
+   QCOMPARE (done.size (), 3);
+   QCOMPARE (undo->index (), steps + 1);
+
+   // the folder shown has just what is left, and the tree has the new one
+   QTRY_COMPARE_WITH_TIMEOUT (names (), QStringList ("papers/testfile.max"),
+                              kDelayMs * 20);
+   QTRY_VERIFY_WITH_TIMEOUT (_desktop->getDirIndex (repoPath ()
+                                + "/bills/2026").isValid (), kDelayMs * 20);
+   QVERIFY (QFile::exists (_repo->path () + "/" + move.to));
+
+   // the pane has heard where they went
+   QTRY_COMPARE (pane->asker ()->source ()->realStack (move.to), move.to);
+   QTRY_VERIFY (pane->asker ()->source ()->realStack (trash.stack)
+                    .isEmpty ());
+
+   // undo puts it all back, as one step, and redo does it again
+   undo->undo ();
+   QVERIFY (model->opsPending ());
+   QTRY_VERIFY_WITH_TIMEOUT (!model->opsPending (), kDelayMs * 30);
+   QTRY_COMPARE_WITH_TIMEOUT (names (), before, kDelayMs * 20);
+   undo->redo ();
+   QTRY_VERIFY_WITH_TIMEOUT (!model->opsPending (), kDelayMs * 30);
+   QTRY_COMPARE_WITH_TIMEOUT (names (), QStringList ("papers/testfile.max"),
+                              kDelayMs * 20);
+   undo->undo ();
+   QTRY_VERIFY_WITH_TIMEOUT (!model->opsPending (), kDelayMs * 30);
+   QTRY_COMPARE_WITH_TIMEOUT (names (), before, kDelayMs * 20);
+
+   // stacks which were found stay on the screen when they are moved
+   QCOMPARE (_desktop->showStacks (repoPath (),
+                                   {before [0], before [1]}, "scans"), 2);
+   QTRY_COMPARE (names (), before.mid (0, 2));
+   move.stack = before [0];
+   move.to = "bills/2026/water bill.max";
+   change ({move});
+   QTRY_COMPARE_WITH_TIMEOUT (error, QString (), kDelayMs * 30);
+   QTRY_COMPARE (names (), QStringList ({move.to, before [1]}));
+   undo->undo ();
+   QTRY_VERIFY_WITH_TIMEOUT (!model->opsPending (), kDelayMs * 30);
+   QTRY_COMPARE (names (), before.mid (0, 2));
+
+   // if nothing can be done, there is nothing to undo
+   const int index = undo->index ();
+
+   move.stack = "papers/gone.max";
+   change ({move});
+   QTRY_VERIFY_WITH_TIMEOUT (error != "none", kDelayMs * 30);
+   QVERIFY (error.contains ("gone.max"));
+   QVERIFY (done.isEmpty ());
+   QCOMPARE (undo->index (), index);
+   QTRY_VERIFY_WITH_TIMEOUT (!model->opsPending (), kDelayMs * 10);
+   CHECK_ASYNC (check, nullptr);
    }
 
 
