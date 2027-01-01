@@ -1,3 +1,7 @@
+#include <QCheckBox>
+#include <QRadioButton>
+#include <QTableWidget>
+#include <QVBoxLayout>
 #include <QtTest/QtTest>
 
 #include "../config.h"
@@ -1211,6 +1215,57 @@ void TestUtils::testAppearance ()
       QVERIFY (qAbs (pal.color (QPalette::Text).lightness ()
                      - pal.color (QPalette::Base).lightness ()) > 150);
    }
+}
+
+//! how much the lightest part of a picture stands out from its corner
+static int standsOut (const QImage &image)
+{
+   int most = 0;
+
+   for (int y = 0; y < image.height (); y++)
+      for (int x = 0; x < image.width (); x++)
+         most = qMax (most, image.pixelColor (x, y).lightness ());
+   return most - image.pixelColor (0, 0).lightness ();
+}
+
+void TestUtils::testDarkTicks ()
+{
+   auto restore = qScopeGuard ([] {
+      Appearance::setMode (Appearance::Mode_system); });
+
+   Appearance::setMode (Appearance::Mode_dark);
+
+   QWidget window;
+   QVBoxLayout layout (&window);
+   QCheckBox box;
+   QRadioButton button;
+   QTableWidget table (1, 1);
+   QTableWidgetItem *item = new QTableWidgetItem;
+
+   item->setFlags (Qt::ItemIsEnabled | Qt::ItemIsUserCheckable);
+   item->setCheckState (Qt::Unchecked);
+   table.setItem (0, 0, item);
+   table.setShowGrid (false);
+   layout.addWidget (&box);
+   layout.addWidget (&button);
+   layout.addWidget (&table);
+   window.resize (300, 300);
+   window.show ();
+   QVERIFY (QTest::qWaitForWindowExposed (&window));
+
+   // nothing is ticked, nor has any text, so only the edge can be seen
+   auto check = [] (QWidget *widget) {
+      return standsOut (widget->grab ().toImage ());
+   };
+
+   QVERIFY2 (check (&box) > 60, qPrintable (QString::number (check (&box))));
+   QVERIFY2 (check (&button) > 60,
+             qPrintable (QString::number (check (&button))));
+
+   int out = standsOut (table.viewport ()->grab (table.visualItemRect (item))
+                           .toImage ());
+
+   QVERIFY2 (out > 60, qPrintable (QString::number (out)));
 }
 
 

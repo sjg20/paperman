@@ -23,16 +23,59 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 
 #include <QApplication>
 #include <QDebug>
+#include <QPainter>
+#include <QProxyStyle>
 #include "wasm/noprocess.h"
 #include <QSettings>
 #include <QStandardPaths>
 #include <QStyle>
 #include <QStyleFactory>
 #include <QStyleHints>
+#include <QStyleOption>
 #include <QWidget>
 
 #include "appearance.h"
 #include "utils.h"
+
+/** Fusion, with an edge which can be seen around the boxes to tick and the
+    round buttons. Fusion draws that in a darker shade of the window, which
+    is lost when the window is dark, and so is the box. The colours may be
+    the desktop's own, so they cannot be chosen to suit */
+class TickStyle : public QProxyStyle
+   {
+public:
+   TickStyle () : QProxyStyle (QStyleFactory::create ("Fusion"))
+      {
+      }
+
+   // the boxes in lists are drawn through here too
+   void drawPrimitive (PrimitiveElement element, const QStyleOption *option,
+                       QPainter *painter, const QWidget *widget) const override
+      {
+      QProxyStyle::drawPrimitive (element, option, painter, widget);
+      if ((element != PE_IndicatorCheckBox && element != PE_IndicatorRadioButton)
+          || option->palette.color (QPalette::Base).lightness () >= 128)
+         return;
+
+      QColor edge = option->palette.color (QPalette::Text);
+
+      edge.setAlphaF (0.5);
+      painter->save ();
+      painter->setPen (edge);
+      painter->setBrush (Qt::NoBrush);
+      painter->setRenderHint (QPainter::Antialiasing);
+
+      // along the middle of the pixels at the edge, so that it is sharp
+      QRectF rect = QRectF (option->rect).adjusted (0.5, 0.5, -0.5, -0.5);
+
+      if (element == PE_IndicatorCheckBox)
+         painter->drawRoundedRect (rect, 1.5, 1.5);
+      else
+         painter->drawEllipse (rect);
+      painter->restore ();
+      }
+   };
+
 
 static const char *const mode_names[Appearance::Mode_count] =
    {
@@ -193,6 +236,8 @@ QString Appearance::styleName ()
 
    if (!style)
       return QString ();
+   if (dynamic_cast<TickStyle *> (style))
+      return "fusion";
 #if QT_VERSION >= QT_VERSION_CHECK(6, 1, 0)
    return style->name ();
 #else
@@ -246,10 +291,15 @@ void Appearance::update ()
       {
       /* Fusion takes any colours, where a native style may draw some
          parts in its own */
-      QApplication::setStyle (QStyleFactory::create ("Fusion"));
+      QApplication::setStyle (new TickStyle);
       QApplication::setPalette (palette (want_dark));
       _overriding = true;
       }
+
+   // the desktop's own theme may come with Fusion too, as GNOME's does
+   else if (!styleName ().compare ("fusion", Qt::CaseInsensitive)
+            && !dynamic_cast<TickStyle *> (QApplication::style ()))
+      QApplication::setStyle (new TickStyle);
 
    /* a style sheet which names a colour of the palette keeps the colour it
       had when the widget was polished, so polish those widgets again */

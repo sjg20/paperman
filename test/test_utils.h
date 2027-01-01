@@ -82,6 +82,9 @@ private slots:
    //! at once
    void testAppearance();
 
+   //! a box to tick can be seen when it is dark, before it is ticked
+   void testDarkTicks();
+
    //! each icon draws, in the palette's text colour, or its own for status
    void testIcons();
 
