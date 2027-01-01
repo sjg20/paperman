@@ -36,6 +36,7 @@ class QPushButton;
 class QStackedWidget;
 
 class Activitydialog;
+class Maildialog;
 class Backgrounddialog;
 
 class Desktopwidget;
@@ -208,6 +209,9 @@ public slots:
     virtual void on_actionAddServer_triggered(bool);
     virtual void on_actionDocuments_triggered(bool);
     virtual void on_actionDirectory_triggered(bool);
+
+    //! look for papers in the user's Gmail
+    virtual void on_actionGmail_triggered(bool);
     void on_actionFullScreen_triggered(bool);
 
     //! show the work going on in the background, which can be stopped there
@@ -289,6 +293,7 @@ private:
     //! the window showing the work going on in the background, once asked for
     Backgrounddialog *_background = nullptr;
     Activitydialog *_activity = nullptr;   //!< the window of what was done
+    Maildialog *_mail = nullptr;    //!< the window for papers in Gmail
 
     /** have the Activity window show the record for a folder: the one in
         its repository, or its server's */

@@ -190,6 +190,7 @@ HEADERS += desktopwidget.h \
  googleauth.h \
  gmail.h \
  mailrecord.h \
+ maildialog.h \
  ocr.h \
  file.h \
  filemax.h \
@@ -298,6 +299,7 @@ SOURCES += desktopwidget.cpp \
  googleauth.cpp \
  gmail.cpp \
  mailrecord.cpp \
+ maildialog.cpp \
  ocr.cpp \
  dmop.cpp \
  dmuserop.cpp \

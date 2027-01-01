@@ -81,6 +81,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include "desktopundo.h"
 #include "desktopwidget.h"
 #include "help.h"
+#include "maildialog.h"
 #include "dirmodel.h"
 #include "mainwidget.h"
 
@@ -118,6 +119,9 @@ Mainwindow::Mainwindow(QWidget* parent, const char* name, Qt::WindowFlags fl)
 
    // nor can it run the assistant's command
    actionAsk->setVisible (false);
+
+   // nor wait for the user to come back from signing in to Google
+   actionGmail->setVisible (false);
 #endif
    utilSetIcons(this);
 
@@ -1249,6 +1253,21 @@ void Mainwindow::on_actionDirectory_triggered(bool)
    if (!dirName.isEmpty())
       _desktop->showImports(dirName);
 
+}
+
+void Mainwindow::on_actionGmail_triggered(bool)
+{
+   // it is kept, as what it fetched may be needed to do an undo again
+   if (!_mail)
+      _mail = new Maildialog([this](const QStringList &paths,
+                                    const QStringList &from,
+                                    const QString &folder,
+                                    Maildialog::Added done) {
+         _desktop->addPapers(paths, from, folder, _mail, done);
+      }, this);
+   _mail->show();
+   _mail->raise();
+   _mail->activateWindow();
 }
 
 void Mainwindow::on_actionFullScreen_triggered(bool)

@@ -51,6 +51,9 @@ private slots:
 
    //! What has become of each paper is remembered for each account
    void testRecord();
+
+   //! The window takes the user from nothing to papers in their inbox
+   void testWindow();
 };
 
 #endif

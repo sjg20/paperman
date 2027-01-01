@@ -1,16 +1,29 @@
 #include <QtTest/QtTest>
+#include <QCheckBox>
+#include <QComboBox>
 #include <QCryptographicHash>
 #include <QDesktopServices>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QLabel>
+#include <QLineEdit>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
+#include <QPushButton>
 #include <QSignalSpy>
+#include <QStackedWidget>
+#include <QTableWidget>
 #include <QUrlQuery>
 
+#include "../desktopmodel.h"
+#include "../desktopundo.h"
+#include "../desktopview.h"
+#include "../desktopwidget.h"
 #include "../gmail.h"
 #include "../googleauth.h"
+#include "../maildialog.h"
 #include "../mailrecord.h"
+#include "../mainwindow.h"
 
 #include "fakegoogle.h"
 #include "test_mail.h"
@@ -628,4 +641,148 @@ void TestMail::testRecord()
    QCOMPARE(record.state("a", "2"), Mailrecord::s_added);
    QCOMPARE(record.state("a", "3"), Mailrecord::s_new);
    QCOMPARE(record.state("b", "1"), Mailrecord::s_new);
+}
+
+
+void TestMail::testWindow()
+{
+   FakeGoogle google;
+   Browser browser;
+   QTemporaryDir files;
+   QString path = setupRepo();
+   Mainwindow me;
+   Desktopwidget *desktop = me.getDesktop();
+   Desktopmodel *model = desktop->getModel();
+
+   QVERIFY(!desktop->addDir(path));
+   me.resize(1024, 768);
+   me.show();
+   QVERIFY(QTest::qWaitForWindowExposed(&me));
+   desktop->selectDir(desktop->getDirIndex(path));
+
+   google.addMessage("Power <b>March</b>", "bill.pdf",
+                     testFile("testpdf.pdf"));
+   google.addMessage("Sham", "sham.pdf", "nothing");
+   google.addMessage("Water", "bill.pdf", testFile("testpdf.pdf"));
+
+   me.actionGmail->trigger();
+
+   Maildialog *dialog = me.findChild<Maildialog *>();
+
+   QVERIFY(dialog);
+   dialog->auth()->setOpener(browser.opener());
+
+   auto pages = dialog->findChild<QStackedWidget *>();
+   auto table = dialog->findChild<QTableWidget *>("papers");
+   auto add = dialog->findChild<QPushButton *>("add");
+   auto sign_in = dialog->findChild<QPushButton *>("signIn");
+   auto status = dialog->findChild<QLabel *>("status");
+   auto names = [&]() {
+      QStringList list;
+
+      for (int row = 0; row < table->rowCount(); row++)
+         if (!table->isRowHidden(row))
+            list << table->item(row, Maildialog::col_subject)->text();
+      return list;
+   };
+
+   // first it needs the file from Google
+   QCOMPARE(pages->currentIndex(), int(Maildialog::page_client));
+   QVERIFY(!add->isVisible());
+   dialog->useClientFile(testSrc + "/testpdf.pdf");
+   QCOMPARE(pages->currentIndex(), int(Maildialog::page_client));
+   QVERIFY(!dialog->findChild<QLabel *>("clientError")->text().isEmpty());
+   dialog->useClientFile(clientFile(files));
+   QCOMPARE(pages->currentIndex(), int(Maildialog::page_sign_in));
+
+   // signing in can be given up, and tried again
+   browser.says.clear();
+   sign_in->click();
+   QCOMPARE(sign_in->text(), QString("Cancel"));
+   sign_in->click();
+   QVERIFY(!dialog->auth()->signingIn());
+   browser.says = "code=abc";
+   sign_in->click();
+
+   // then it looks without being asked
+   QTRY_COMPARE_WITH_TIMEOUT(pages->currentIndex(),
+                             int(Maildialog::page_papers), 20000);
+   QTRY_COMPARE_WITH_TIMEOUT(table->rowCount(), 3, 20000);
+   QCOMPARE(names(), QStringList({"Water", "Sham", "Power <b>March</b>"}));
+   QCOMPARE(dialog->findChild<QLabel *>("account")->text(),
+            "Signed in as " + address);
+   QCOMPARE(table->item(0, Maildialog::col_from)->text(),
+            QString("City Power"));
+   QVERIFY(table->item(2, Maildialog::col_subject)->toolTip()
+              .contains("&lt;b&gt;"));
+   QTRY_VERIFY(status->text().contains("3 of them new"));
+
+   // nothing is fetched until the user says so
+   QVERIFY(!add->isEnabled());
+   QVERIFY(google.asked.filter("attachments").isEmpty());
+   dialog->findChild<QPushButton *>("tickAll")->click();
+   QVERIFY(add->isEnabled());
+   QCOMPARE(add->text(), QString("Add 3 papers"));
+   add->click();
+
+   // what is a paper goes in the inbox, which is made and shown
+   QTRY_VERIFY_WITH_TIMEOUT(status->text().contains("2 papers added"),
+                            20000);
+   QVERIFY(status->text().contains("sham.pdf: it is not really a PDF"));
+
+   QDir inbox(path + "/inbox");
+   auto stacks = [&]() {
+      return inbox.entryList({"*.pdf"}, QDir::Files, QDir::Name);
+   };
+   QCOMPARE(stacks().size(), 2);
+   QVERIFY(stacks().contains("bill.pdf"));
+   QCOMPARE(QDir(model->getDirPath()), inbox);
+
+   QModelIndex parent = desktop->getView()->rootIndexSource();
+   QCOMPARE(model->rowCount(parent), 2);
+   QVERIFY(model->getFile(model->index(0, 0, parent))->pos()
+           != model->getFile(model->index(1, 0, parent))->pos());
+
+   // the record of activity says where they came from
+   QFile log(path + "/.paperlog");
+   QVERIFY(log.open(QIODevice::ReadOnly));
+   QVERIFY(log.readAll().contains("Gmail: "));
+
+   // they are done with, unless the user wants to see them
+   QCOMPARE(names(), QStringList("Sham"));
+   auto show = dialog->findChild<QCheckBox *>("showAdded");
+   show->setChecked(true);
+   QCOMPARE(names().size(), 3);
+   show->setChecked(false);
+
+   // this can be undone, and done again
+   QCOMPARE(model->getUndoStack()->undoText(), QString("Add files (2)"));
+   model->getUndoStack()->undo();
+   QVERIFY(stacks().isEmpty());
+   model->getUndoStack()->redo();
+   QCOMPARE(stacks().size(), 2);
+
+   // another look finds the one which was not added, which is not new
+   google.addMessage("Gas", "gas.pdf", testFile("testpdf.pdf"));
+   dialog->findChild<QLineEdit *>("words")->setFocus();
+   QTest::keyClick(dialog->findChild<QLineEdit *>("words"), Qt::Key_Return);
+   QTRY_COMPARE_WITH_TIMEOUT(names(), QStringList({"Gas", "Sham"}), 20000);
+   QTRY_VERIFY(status->text().contains("1 of them new"));
+   QVERIFY(status->text().contains("2 already added"));
+   QVERIFY(table->item(0, 0)->font().bold());
+
+   // it goes in the folder shown, if the user would rather
+   auto folder = dialog->findChild<QComboBox *>("folder");
+   folder->setCurrentIndex(folder->findData(""));
+   desktop->selectDir(desktop->getDirIndex(path + "/main"));
+   table->item(0, 0)->setCheckState(Qt::Checked);
+   add->click();
+   QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(path + "/main/gas.pdf"), 20000);
+   QTRY_COMPARE(names(), QStringList("Sham"));
+
+   // signing out leaves nothing of the mail to see
+   dialog->findChild<QPushButton *>("signOut")->click();
+   QCOMPARE(pages->currentIndex(), int(Maildialog::page_sign_in));
+   QCOMPARE(table->rowCount(), 0);
+   QTRY_VERIFY(google.asked.contains("/revoke"));
 }
