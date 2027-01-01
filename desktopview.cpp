@@ -1022,6 +1022,8 @@ void Desktopview::keyPressEvent (QKeyEvent *event)
    /* the arrow keys count as keypad keys on some systems, which says
       nothing about what else is held */
    Qt::KeyboardModifiers held = event->modifiers () & ~Qt::KeypadModifier;
+   QModelIndex was = currentIndex ();
+   bool moves = false;
    QPoint step;
 
    switch (event->key ())
@@ -1030,16 +1032,34 @@ void Desktopview::keyPressEvent (QKeyEvent *event)
       case Qt::Key_Right : step = QPoint (nudge_step, 0); break;
       case Qt::Key_Up :    step = QPoint (0, -nudge_step); break;
       case Qt::Key_Down :  step = QPoint (0, nudge_step); break;
+      case Qt::Key_Home :
+      case Qt::Key_End :
+      case Qt::Key_PageUp :
+      case Qt::Key_PageDown : moves = true; break;
       default : break;
       }
    if (held == Qt::AltModifier && !step.isNull ())
       {
       // a stack moved by a little, which is hard to do with the mouse
-      moveSelectedBy (step, true);
+      if (moveSelectedBy (step, true))
+         {
+         QModelIndexList list = selectedIndexes ();
+
+         if (list.contains (was))
+            scrollTo (was);
+         else if (!list.isEmpty ())
+            scrollTo (list.first ());
+         }
       event->accept ();
       return;
       }
    QListView::keyPressEvent (event);
+
+   /* the list view does not follow the current stack, since its own
+      scrolling is turned off. Bring the stack into view even when it is
+      the last one that way, as it may have been scrolled out of sight */
+   if (moves || !step.isNull () || currentIndex () != was)
+      scrollTo (currentIndex ());
    }
 
 
