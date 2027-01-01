@@ -69,6 +69,8 @@
      <addaction name="actionDownloads"/>
      <addaction name="actionDocuments"/>
      <addaction name="actionDirectory"/>
+     <addaction name="separator"/>
+     <addaction name="actionGmail"/>
     </widget>
     <addaction name="actionAddRepository"/>
     <addaction name="actionAddServer"/>
@@ -675,6 +677,14 @@
    </property>
    <property name="shortcut">
     <string>Alt+Shift+F</string>
+   </property>
+  </action>
+  <action name="actionGmail">
+   <property name="text">
+    <string>Gmail...</string>
+   </property>
+   <property name="toolTip">
+    <string>Look for bills and other papers in your Gmail and add those you choose</string>
    </property>
   </action>
  </widget>
