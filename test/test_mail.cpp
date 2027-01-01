@@ -1,10 +1,16 @@
 #include <QtTest/QtTest>
 #include <QCryptographicHash>
+#include <QDesktopServices>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
+#include <QSignalSpy>
 #include <QUrlQuery>
 
+#include "../gmail.h"
 #include "../googleauth.h"
+#include "../mailrecord.h"
 
 #include "fakegoogle.h"
 #include "test_mail.h"
@@ -95,10 +101,19 @@ static QString token(GoogleAuth &auth)
 }
 
 
+static QByteArray testFile(const QString &name)
+{
+   QFile file(Test::testSrc + "/" + name);
+
+   return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+}
+
+
 void TestMail::init()
 {
    QStandardPaths::setTestModeEnabled(true);
    QFile::remove(GoogleAuth::defaultPath());
+   QFile::remove(Mailrecord::defaultPath());
    QSettings().remove("mail");
 }
 
@@ -106,13 +121,117 @@ void TestMail::init()
 void TestMail::cleanup()
 {
    QFile::remove(GoogleAuth::defaultPath());
+   QFile::remove(Mailrecord::defaultPath());
    QSettings().remove("mail");
    QStandardPaths::setTestModeEnabled(false);
 }
 
 
+void TestMail::testQuery()
+{
+   Gmail::Look look;
+
+   look.kind = Gmail::k_any;
+   look.months = 0;
+   QCOMPARE(Gmail::query(look),
+            QString("has:attachment {filename:pdf filename:jpg "
+                    "filename:jpeg} -in:sent -in:drafts"));
+   look.months = 12;
+   look.words = "  from:bank OR  from:power ";
+   QVERIFY(Gmail::query(look).endsWith(
+         " newer_than:12m (from:bank OR from:power)"));
+   look.kind = Gmail::k_bills;
+   QVERIFY(Gmail::query(look).contains(" {invoice bill "));
+   QVERIFY(Gmail::query(look).startsWith("has:attachment filename:pdf -in"));
+}
 
 
+void TestMail::testSafeName_data()
+{
+   QTest::addColumn<QString>("name");
+   QTest::addColumn<QString>("type");
+   QTest::addColumn<QString>("safe");
+
+   QTest::newRow("plain") << "bill.pdf" << "" << "bill.pdf";
+   QTest::newRow("capitals") << "BILL.PDF" << "" << "BILL.pdf";
+   QTest::newRow("picture") << "scan 1.JPEG" << "" << "scan 1.jpeg";
+   QTest::newRow("accents") << QString::fromUtf8("re\u00e7u.pdf") << ""
+                            << QString::fromUtf8("re\u00e7u.pdf");
+   QTest::newRow("by type") << "bill" << "application/pdf" << "bill.pdf";
+   QTest::newRow("type of picture") << "scan" << "image/jpeg" << "scan.jpg";
+   QTest::newRow("up") << "../../etc/bill.pdf" << "" << "_.._etc_bill.pdf";
+   QTest::newRow("drive") << "c:\\bill.pdf" << "" << "c__bill.pdf";
+   QTest::newRow("hidden") << ".paperdesk.pdf" << "" << "paperdesk.pdf";
+   QTest::newRow("only extension") << ".pdf" << "" << "paper.pdf";
+   QTest::newRow("lines") << "a\r\nb\tc.pdf" << "" << "a b c.pdf";
+   QTest::newRow("backwards") << QString::fromUtf8("bill\u202Efdp.pdf")
+                              << "" << "billfdp.pdf";
+   QTest::newRow("device") << "con.pdf" << "" << "_con.pdf";
+   QTest::newRow("dots") << "bill...pdf" << "" << "bill.pdf";
+   QTest::newRow("long") << QString(300, 'x') + ".pdf" << ""
+                         << QString(120, 'x') + ".pdf";
+   QTest::newRow("program") << "bill.pdf.exe" << "" << "";
+   QTest::newRow("stack") << "bill.max" << "" << "";
+   QTest::newRow("none") << "" << "text/plain" << "";
+}
+
+
+void TestMail::testSafeName()
+{
+   QFETCH(QString, name);
+   QFETCH(QString, type);
+   QFETCH(QString, safe);
+
+   QCOMPARE(Gmail::safeName(name, type), safe);
+}
+
+
+void TestMail::testPapersIn()
+{
+   auto file = [](const QString &part, const QString &name, int size) {
+      return QJsonObject {{"partId", part}, {"filename", name},
+         {"body", QJsonObject {{"attachmentId", "a" + part},
+                               {"size", size}}}};
+   };
+   QJsonObject inner {{"partId", "0"}, {"filename", ""},
+      {"parts", QJsonArray {file("0.1", "first.pdf", 100),
+                            file("0.2", "logo.jpg", 2000)}}};
+   QJsonObject payload {{"filename", ""},
+      {"headers", QJsonArray {
+         QJsonObject {{"name", "from"}, {"value", "A <a@example.com>"}},
+         QJsonObject {{"name", "SUBJECT"}, {"value", "Your\r\n bill"}}}},
+      {"parts", QJsonArray {inner, file("1", "photo.jpg", 200000),
+                            file("2", "notes.doc", 200000)}}};
+   QList<Gmail::Paper> papers = Gmail::papersIn(QJsonObject {
+      {"id", "m1"}, {"internalDate", "1790000000000"},
+      {"payload", payload}});
+
+   // not the little picture, nor what cannot be a stack
+   QCOMPARE(papers.size(), 2);
+   QCOMPARE(papers[0].name, QString("first.pdf"));
+   QCOMPARE(papers[0].key(), QString("m1/0.1"));
+   QCOMPARE(papers[0].attachment, QString("a0.1"));
+   QCOMPARE(papers[0].from, QString("A <a@example.com>"));
+   QCOMPARE(papers[0].subject, QString("Your bill"));
+   QCOMPARE(papers[0].date.toMSecsSinceEpoch(), 1790000000000LL);
+   QCOMPARE(papers[0].size, 100);
+   QCOMPARE(papers[1].name, QString("photo.jpg"));
+
+   // a bill does not come as a photo, though there may be one with it
+   papers = Gmail::papersIn(QJsonObject {{"id", "m1"},
+                                         {"payload", payload}},
+                            Gmail::k_bills);
+   QCOMPARE(papers.size(), 1);
+   QCOMPARE(papers[0].name, QString("first.pdf"));
+
+   // a message can be nothing but the file, or nothing at all
+   QJsonObject alone = file("", "only.pdf", 5);
+
+   papers = Gmail::papersIn(QJsonObject {{"id", "m2"}, {"payload", alone}});
+   QCOMPARE(papers.size(), 1);
+   QCOMPARE(papers[0].key(), QString("m2/"));
+   QVERIFY(Gmail::papersIn(QJsonObject()).isEmpty());
+}
 
 
 void TestMail::testClientFile()
@@ -296,4 +415,217 @@ void TestMail::testToken()
    QVERIFY(auth.hasClient());
    QTRY_COMPARE(google.asked.last(), QString("/revoke"));
    QCOMPARE(google.form.queryItemValue("token"), QString("lasting"));
+}
+
+
+//! a client which is signed in, and what it finds
+struct Finder
+{
+   QTemporaryDir dir;
+   GoogleAuth auth;
+   Gmail mail;
+   Browser browser;
+   QStringList subjects;     //!< of each paper found
+   QList<Gmail::Paper> papers;
+   int finishes = 0;
+   bool more = false;
+   QString error;
+
+   Finder() : auth(dir.filePath("kept.json")), mail(&auth)
+   {
+      mail.setRetryWait(1);
+      auth.useClientFile(clientFile(dir));
+      error = signIn(auth, browser);
+      QObject::connect(&mail, &Gmail::found, &mail,
+                       [this](const QList<Gmail::Paper> &some) {
+         papers << some;
+         for (const Gmail::Paper &paper : some)
+            subjects << paper.subject;
+      });
+      QObject::connect(&mail, &Gmail::finished, &mail,
+                       [this](bool is_more, const QString &why) {
+         finishes++;
+         more = is_more;
+         error = why;
+      });
+   }
+
+   //! wait for it to finish, for the nth time
+   bool wait(int count)
+   {
+      return QTest::qWaitFor([&]() { return finishes == count; }, 20000);
+   }
+};
+
+
+void TestMail::testFind()
+{
+   FakeGoogle google;
+   Finder finder;
+   QStringList expect;
+
+   QCOMPARE(finder.error, QString());
+   for (int i = 1; i <= 17; i++) {
+      google.addMessage(QString("Bill %1").arg(i), "bill.pdf", "%PDF-1.4");
+      expect.prepend(QString("Bill %1").arg(i));
+   }
+   google.perPage = 10;
+
+   Gmail::Look look;
+
+   look.words = "power";
+   finder.mail.find(look);
+   QVERIFY(finder.mail.busy());
+   QVERIFY(finder.wait(1));
+   QVERIFY(!finder.mail.busy());
+   QCOMPARE(finder.error, QString());
+   QVERIFY(finder.more);
+   QCOMPARE(finder.subjects, expect.mid(0, 10));
+   QCOMPARE(google.search, Gmail::query(look));
+
+   // one which goes before it is looked at does no harm
+   google.messages.removeAt(12);
+   google.messages.insert(12, QJsonObject {{"id", "gone/away"}});
+   expect.removeAt(12);
+   finder.mail.findMore();
+   QVERIFY(finder.wait(2));
+   QCOMPARE(finder.error, QString());
+   QVERIFY(!finder.more);
+   QCOMPARE(finder.subjects, expect);
+
+   // nothing more comes once it is given up
+   finder.mail.find(look);
+   finder.mail.stop();
+   QTest::qWait(100);
+   QCOMPARE(finder.finishes, 2);
+   QCOMPARE(finder.subjects, expect);
+
+   // no mail at all
+   google.messages.clear();
+   finder.mail.find(look);
+   QVERIFY(finder.wait(3));
+   QVERIFY(!finder.more);
+   QCOMPARE(finder.subjects, expect);
+}
+
+
+void TestMail::testFindTrouble()
+{
+   FakeGoogle google;
+   Finder finder;
+
+   google.addMessage("Bill", "bill.pdf", "%PDF-1.4");
+
+   // too busy, twice, and then not
+   google.first << qMakePair(429, QByteArray("{}"))
+                << qMakePair(403, QByteArray("{\"error\": {\"errors\": "
+                       "[{\"reason\": \"userRateLimitExceeded\"}]}}"));
+   finder.mail.find(Gmail::Look());
+   QVERIFY(finder.wait(1));
+   QCOMPARE(finder.error, QString());
+   QCOMPARE(finder.subjects, QStringList("Bill"));
+
+   // the token has ended, so another is got
+   google.tokens++;
+   finder.mail.find(Gmail::Look());
+   QVERIFY(finder.wait(2));
+   QCOMPARE(finder.error, QString());
+   QCOMPARE(finder.subjects.size(), 2);
+
+   // something which the user has to put right is said as Google says it
+   google.first << qMakePair(403, QByteArray("{\"error\": {\"message\": "
+                       "\"Gmail API is not enabled\", \"errors\": "
+                       "[{\"reason\": \"accessNotConfigured\"}]}}"));
+   finder.mail.find(Gmail::Look());
+   QVERIFY(finder.wait(3));
+   QCOMPARE(finder.error, QString("Google says: Gmail API is not enabled"));
+   QCOMPARE(finder.subjects.size(), 2);
+
+   // it does not try for ever
+   for (int i = 0; i < 20; i++)
+      google.first << qMakePair(503, QByteArray("{}"));
+   finder.mail.find(Gmail::Look());
+   QVERIFY(finder.wait(4));
+   QVERIFY(!finder.error.isEmpty());
+   QVERIFY(google.first.size() > 10);
+}
+
+
+void TestMail::testFetch()
+{
+   FakeGoogle google;
+   Finder finder;
+   QByteArray pdf = testFile("testpdf.pdf");
+   QByteArray jpeg = testFile("colour_plasma.jpg");
+
+   QVERIFY(!pdf.isEmpty() && !jpeg.isEmpty());
+   google.addMessage("Two", "bill.pdf", pdf);
+   google.addMessage("Three", "bill.pdf", "<html>Not a bill</html>");
+   google.addMessage("Four", "scan.jpg", jpeg, 100000);
+   google.addMessage("Five", "bill.pdf", pdf);
+   Gmail::Look look;
+
+   look.kind = Gmail::k_any;
+   finder.mail.find(look);
+   QVERIFY(finder.wait(1));
+   QCOMPARE(finder.papers.size(), 4);
+
+   QTemporaryDir dir;
+   QList<Gmail::Fetched> got;
+   QList<int> steps;
+   bool done = false;
+
+   finder.mail.fetch(finder.papers, dir.path(),
+                     [&](int count) { steps << count; },
+                     [&](const QList<Gmail::Fetched> &list) {
+      got = list;
+      done = true;
+   });
+   QTRY_VERIFY_WITH_TIMEOUT(done, 20000);
+   QCOMPARE(steps, QList<int>({1, 2, 3, 4}));
+   QCOMPARE(got.size(), 4);
+
+   auto data = [](const QString &path) {
+      QFile file(path);
+
+      return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+   };
+
+   // two of the same name are kept apart
+   QCOMPARE(QFileInfo(got[0].path).fileName(), QString("bill.pdf"));
+   QCOMPARE(QFileInfo(got[3].path).fileName(), QString("bill.pdf"));
+   QVERIFY(got[0].path != got[3].path);
+   QCOMPARE(data(got[0].path), pdf);
+   QCOMPARE(QFileInfo(got[1].path).fileName(), QString("scan.jpg"));
+   QCOMPARE(data(got[1].path), jpeg);
+
+   // what is not a PDF is not kept
+   QCOMPARE(got[2].path, QString());
+   QVERIFY(got[2].error.contains("not really a PDF"));
+   QCOMPARE(finder.papers[2].subject, QString("Three"));
+}
+
+
+void TestMail::testRecord()
+{
+   QTemporaryDir dir;
+   QString path = dir.filePath("record.json");
+
+   {
+      Mailrecord record(path);
+
+      QCOMPARE(record.state("a", "1"), Mailrecord::s_new);
+      QVERIFY(record.set("a", {"1", "2"}, Mailrecord::s_shown));
+      QVERIFY(record.set("a", {"2"}, Mailrecord::s_added));
+
+      // it is still added when it is shown again
+      QVERIFY(record.set("a", {"1", "2"}, Mailrecord::s_shown));
+   }
+
+   Mailrecord record(path);
+
+   QCOMPARE(record.state("a", "1"), Mailrecord::s_shown);
+   QCOMPARE(record.state("a", "2"), Mailrecord::s_added);
+   QCOMPARE(record.state("a", "3"), Mailrecord::s_new);
+   QCOMPARE(record.state("b", "1"), Mailrecord::s_new);
 }

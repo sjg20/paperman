@@ -188,6 +188,8 @@ HEADERS += desktopwidget.h \
  splitdialog.h \
  mailer.h \
  googleauth.h \
+ gmail.h \
+ mailrecord.h \
  ocr.h \
  file.h \
  filemax.h \
@@ -294,6 +296,8 @@ SOURCES += desktopwidget.cpp \
  splitdialog.cpp \
  mailer.cpp \
  googleauth.cpp \
+ gmail.cpp \
+ mailrecord.cpp \
  ocr.cpp \
  dmop.cpp \
  dmuserop.cpp \
