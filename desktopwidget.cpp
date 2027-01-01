@@ -4318,6 +4318,125 @@ void Desktopwidget::showImports(const QString& path)
    _showing_imports = true;
 }
 
+void Desktopwidget::addPapers(const QStringList &paths,
+                              const QStringList &from, const QString &folder,
+                              QObject *context,
+                              std::function<void(int, const QString &)> done)
+{
+   QPointer<QObject> there(context);
+   auto fail = [there, done](const QString &error) {
+      if (there)
+         done(0, error);
+   };
+   QModelIndex root = _model->findRoot(_model->index(_path));
+
+   if (!root.isValid()) {
+      fail(tr("there is no folder open to add them to"));
+      return;
+   }
+
+   auto open = [this, there, paths, from, done,
+                fail](const QModelIndex &ind) {
+      if (!there)
+         return;
+      openFolder(ind);
+      whenListed([this, there, paths, from, done,
+                  fail](const QModelIndex &desk) {
+         if (!there)
+            return;
+         if (!desk.isValid()) {
+            fail(tr("the folder was closed before they were added"));
+            return;
+         }
+         _contents->addFilesFrom(paths, from, desk,
+                                 [there, done](const QStringList &names,
+                                               const QString &error) {
+            if (there)
+               done(names.size(), error);
+         });
+      });
+   };
+
+   if (folder.isEmpty()) {
+      open(getDirIndex(_path));
+      return;
+   }
+
+   QString top = _model->data(root, Dirmodel::FilePathRole).toString();
+   QString path = top + "/" + folder;
+   QModelIndex ind = getDirIndex(path);
+
+   if (ind.isValid()) {
+      open(ind);
+      return;
+   }
+   if (!Dirmodel::isServerPath(top)) {
+      // this says what is wrong, if anything is
+      if (newDir(path, ind))
+         open(ind);
+      else
+         fail(tr("the folder '%1' cannot be made").arg(folder));
+      return;
+   }
+
+   /* the folder may be there, but not in the tree yet, in which case it
+      cannot be made; so see whether it turns up */
+   makeFolderLater(path, this, [this, path, folder, open,
+                                fail](const QString &error) {
+      dirIndexLater(path, this, [folder, open, fail,
+                                 error](const QModelIndex &found) {
+         if (found.isValid())
+            open(found);
+         else
+            fail(tr("the folder '%1' cannot be opened: %2").arg(folder,
+                 error.isEmpty() ? tr("the server does not list it")
+                                 : error));
+      });
+   });
+}
+
+void Desktopwidget::openFolder(const QModelIndex &ind)
+{
+   QString path = _model->data(_dir_proxy->mapToSource(ind),
+                               Dirmodel::FilePathRole).toString();
+
+   // the results of a search, or files to import, are not a folder
+   if (_path != path || _toolbar->searchEnabled()) {
+      normalView();
+      selectDir(ind, true);
+   }
+}
+
+void Desktopwidget::whenListed(
+      std::function<void(const QModelIndex &desk)> done)
+{
+   QPersistentModelIndex desk(_view->rootIndexSource());
+
+   if (!_contents->isListing(desk)) {
+      done(desk);
+      return;
+   }
+
+   auto called = std::make_shared<bool>(false);
+   auto listed = std::make_shared<QMetaObject::Connection>();
+   auto once = [called, listed, done](const QModelIndex &ind) {
+      if (*called)
+         return;
+      *called = true;
+      QObject::disconnect(*listed);
+      done(ind);
+   };
+
+   *listed = connect(_contents, &Desktopmodel::deskListed, this,
+                     [this, desk, once](const QModelIndex &) {
+      if (!desk.isValid() || !_contents->isListing(desk))
+         once(desk);
+   });
+
+   // it may never come
+   QTimer::singleShot(kFindDirMs, this, [once]() { once(QModelIndex()); });
+}
+
 const QString Desktopwidget::getRootDirectory()
 {
    // Get the top-level dirname of the the root

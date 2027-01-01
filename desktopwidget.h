@@ -439,6 +439,21 @@ public:
    void showImports(const QString& path);
 
    /**
+    * @brief Add papers which came from somewhere else, such as the user's
+    * mail, as stacks, and show the folder they go in
+    * @param paths    The files, which are copied. They must stay there, as
+    *                 this can be undone and done again
+    * @param from     Where each came from, for the record of activity
+    * @param folder   Folder below the top of the repository shown, which is
+    *                 made if it is not there; empty for the folder shown
+    * @param context  What the reply is tied to
+    * @param done     Called with how many were added, and why if not all
+    */
+   void addPapers(const QStringList &paths, const QStringList &from,
+                  const QString &folder, QObject *context,
+                  std::function<void(int count, const QString &error)> done);
+
+   /**
     * @brief Refresh the dirmode cache
     * @param dirPath Full path to the directory to update
     */
@@ -782,6 +797,19 @@ private:
     * @param match   Match string to use
     */
    void startSearch(const QString& path, const QString& match);
+
+   /** Show a folder, unless it is the one shown, leaving the results of a
+    *  search or the files to import
+    *
+    *  @param ind  the folder */
+   void openFolder(const QModelIndex &ind);
+
+   /** Wait for the folder shown to be listed, if it is on a server
+    *
+    *  @param done  called once it is, with the source model index of its
+    *               desk, or with an invalid one if it was closed first or
+    *               the server does not list it */
+   void whenListed(std::function<void(const QModelIndex &desk)> done);
 
    /**
     * @brief search for a stack by name, as startSearch() does, but

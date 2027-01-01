@@ -149,6 +149,10 @@ private slots:
    void testDuplicate ();
    void testAddFiles ();
    void testStackConverts ();
+
+   /** Papers from elsewhere go in a folder on a server, which is made if it
+       is not there */
+   void testAddPapers ();
    void testStackUndo ();
 
    //! converting a stack to PDF, and undoing that
