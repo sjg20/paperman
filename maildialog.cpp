@@ -38,6 +38,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include <QVBoxLayout>
 
 #include "googleauth.h"
+#include "help.h"
 #include "maildialog.h"
 
 const char *Maildialog::inbox = "inbox";
@@ -68,6 +69,7 @@ Maildialog::Maildialog (Adder adder, QWidget *parent)
 
    _add = box->addButton (QString (), QDialogButtonBox::ActionRole);
    _add->setObjectName ("add");
+   Help::addButton (box, Help::Mail);
    layout->addWidget (box);
 
    // so that Enter among the papers looks, and adds or closes nothing
@@ -113,7 +115,7 @@ QWidget *Maildialog::makeClientPage ()
       "papers, and add those you choose.\n\n"
       "Google needs to know which program is asking, so this takes some "
       "setting up, just once: make a project of your own in Google's "
-      "console,then choose the file it gives you."),
+      "console, then choose the file it gives you. Press Help for the steps."),
       page));
 
    QPushButton *choose = new QPushButton (tr ("Choose the file..."), page);
