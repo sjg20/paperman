@@ -9,6 +9,7 @@
 
 #include "test.h"
 
+#include "appearance.h"
 #include "desktopmodel.h"
 #include "docfacts.h"
 #include "desktopundo.h"
@@ -539,6 +540,37 @@ void TestPagewidget::testScrollRangeResize()
    me.resize(800, 600);
    QTRY_VERIFY(area->viewport()->width() < before);
    QTRY_VERIFY(reachesEdges());
+}
+
+void TestPagewidget::testAroundPage()
+{
+   auto restore = qScopeGuard([] {
+      Appearance::setMode(Appearance::Mode_system); });
+   Desktopmodel *model;
+   Pagewidget *page;
+   Mainwindow me;
+
+   openTestStack(&me, model, page);
+
+   // the whole page fits with room to spare, whatever shape the view is
+   MyScrollArea *area = page->_area;
+   page->findChild<QToolButton *>("zoomFit")->click();
+   for (int i = 0; i < 3; i++)
+      page->findChild<QToolButton *>("zoomOut")->click();
+   QTRY_VERIFY(!area->_pixmap.isNull());
+   QTRY_VERIFY(area->_pixmap.width() < area->viewport()->width() - 10);
+   QTRY_VERIFY(area->_pixmap.height() < area->viewport()->height() - 10);
+
+   auto corner = [area] () {
+      QImage image = area->viewport()->grab().toImage();
+
+      return image.pixelColor(image.width() - 3, image.height() - 3);
+   };
+
+   Appearance::setMode(Appearance::Mode_light);
+   QCOMPARE(corner(), QColor(Qt::lightGray));
+   Appearance::setMode(Appearance::Mode_dark);
+   QCOMPARE(corner(), QColor(Qt::black));
 }
 
 void TestPagewidget::testCropDrag()

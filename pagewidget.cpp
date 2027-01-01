@@ -2353,8 +2353,12 @@ void MyScrollArea::paintEvent (QPaintEvent *event)
       rrect.setTop (-verticalScrollBar()->value ());
       brect.setTop (_pixmap.height ());
       brect.setRight (_pixmap.width ());
-      painter.fillRect (rrect, QBrush (Qt::lightGray));
-      painter.fillRect (brect, QBrush (Qt::lightGray));
+
+      // light grey would glare among panes which are dark
+      QColor around = utilIsDarkMode () ? Qt::black : Qt::lightGray;
+
+      painter.fillRect (rrect, around);
+      painter.fillRect (brect, around);
       }
    if (_cropping)
       paintCrop (painter);
