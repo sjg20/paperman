@@ -184,7 +184,15 @@ void Folderlist::searchForFolders(const QString& match)
    }
 
    if (folders.size()) {
-      selectRow(0);
+      /* a folder is suggested to go with one which matches, such as this
+         year's to go with last year's, so it may not match itself. What
+         was typed is then the name of one which is there */
+      int first = 0;
+
+      while (first < _missing.size()
+             && !_missing[first].contains(match, Qt::CaseInsensitive))
+         first++;
+      selectRow(first);
    } else {
       _model->insertRows(0, 1, QModelIndex());
       _model->setData(_model->index(0, 0, QModelIndex()),

@@ -703,8 +703,12 @@ void TestAsync::testDirIndexLater ()
 
 void TestAsync::testChooseFolderPath ()
    {
+   /* last year's, as this year's is then suggested, which is not to be
+      taken for the one which was typed */
+   QString year = QString::number (QDate::currentDate ().year () - 1);
+
    connectServer ();
-   makeFolder ("archive/2026");
+   makeFolder ("archive/" + year);
    QTRY_VERIFY (_desktop->getDirIndex (repoPath ()).isValid ());
    _desktop->selectDir (_desktop->getDirIndex (repoPath ()));
 
@@ -716,13 +720,13 @@ void TestAsync::testChooseFolderPath ()
    Folderlist *list = new Folderlist (name, &parent);
 
    list->setMainwidget (Mainwidget::singleton ());
-   name->setText ("2026");
+   name->setText (year);
 
    QModelIndex ind;
    QString path;
 
    QTRY_VERIFY (list->getSelected (ind, true, &path) && !path.isEmpty ());
-   QCOMPARE (path, repoPath () + "/archive/2026");
+   QCOMPARE (path, repoPath () + "/archive/" + year);
    QVERIFY (!ind.isValid ());
    }
 
@@ -1655,12 +1659,13 @@ static bool moveByKey (QWidget *me, const QString &folder, bool copy)
          return;
          }
 
-      // a folder is listed, rather than a note that they are on their way
+      /* a folder is chosen, rather than a note that they are on their way.
+         It may come after an offer to make this year's */
       QTableView *list = diag->findChild<QTableView *> ();
-      QString first = list ? list->model ()->index (0, 0).data ().toString ()
-                           : QString ();
+      QString chosen = list ? list->currentIndex ().data ().toString ()
+                            : QString ();
 
-      if (first.isEmpty () || first.startsWith ('<'))
+      if (chosen.isEmpty () || chosen.startsWith ('<'))
          return;
       filler.stop ();
       QMetaObject::invokeMethod (diag, "accept");
