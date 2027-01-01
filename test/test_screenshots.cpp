@@ -20,6 +20,8 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMenuBar>
+#include <QNetworkAccessManager>
+#include <QTableWidget>
 #include <QStatusBar>
 #include <QBuffer>
 #include <QPainter>
@@ -43,6 +45,8 @@
 #include "desktopwidget.h"
 #include "dirmodel.h"
 #include "dirview.h"
+#include "maildialog.h"
+#include "mailrecord.h"
 #include "mainwidget.h"
 #include "mainwindow.h"
 #include "pagedelegate.h"
@@ -55,6 +59,7 @@
 #include "fakescan/fakescan.h"
 #include "test_fakescan.h"
 #include "backendstats.h"
+#include "fakegoogle.h"
 #include "remoteharness.h"
 #include "test_screenshots.h"
 #include "scanformat.h"
@@ -966,6 +971,68 @@ void TestScreenshots::testActivity ()
    QCOMPARE (int (dialog.putBackMoves ().size ()), 1);
    settle ();
    save (&dialog, "activity");
+   }
+
+void TestScreenshots::testMail ()
+   {
+   // some mail made up for the picture
+   FakeGoogle google;
+   auto add = [&google] (const QString &from, const QString &subject,
+                         const QString &name, int kbytes, const QDate &date) {
+      google.addMessage (subject, name, "%PDF-1.4", kbytes * 1000, from,
+                         QDateTime (date, QTime (9, 30)));
+   };
+
+   google.account = "danielreyes.paperman@gmail.com";
+   add ("Cascade Mutual <service@example.com>", "Your policy renewal",
+        "renewal 2026.pdf", 412, QDate (2026, 8, 14));
+   add ("Riverbend Power <billing@example.com>",
+        "Your September bill is ready", "statement_0926.pdf", 96,
+        QDate (2026, 9, 21));
+   add ("Cedar Ridge Dental <office@example.com>",
+        "Receipt for your visit", "receipt.pdf", 58, QDate (2026, 10, 6));
+   add ("Ridgeline Fuel <accounts@example.com>", "Invoice 20418",
+        "INV-20418.pdf", 74, QDate (2026, 10, 12));
+   add ("Cedar Ridge Water <noreply@example.com>",
+        "Your water bill", "bill.pdf", 133, QDate (2026, 10, 19));
+
+   QTemporaryDir dir;
+   QString client = dir.filePath ("client.json");
+   QFile file (client);
+
+   QVERIFY (file.open (QIODevice::WriteOnly));
+   file.write ("{\"installed\": {\"client_id\": \"client\"}}");
+   file.close ();
+
+   auto forget = qScopeGuard ([] () {
+      QFile::remove (GoogleAuth::defaultPath ());
+      QFile::remove (Mailrecord::defaultPath ());
+   });
+   Maildialog dialog (nullptr);
+   QNetworkAccessManager net;
+
+   // the user signs in
+   dialog.auth ()->setOpener ([&net] (const QUrl &url) {
+      QUrlQuery page (url);
+
+      net.get (QNetworkRequest (QUrl (
+            page.queryItemValue ("redirect_uri", QUrl::FullyDecoded)
+            + "/?code=abc&state=" + page.queryItemValue ("state"))));
+      return true;
+   });
+   dialog.useClientFile (client);
+   dialog.signIn ();
+   dialog.resize (820, 380);
+   dialog.show ();
+   QVERIFY (QTest::qWaitForWindowExposed (&dialog));
+
+   QTableWidget *table = dialog.findChild<QTableWidget *> ("papers");
+
+   QTRY_COMPARE (table->rowCount (), 5);
+   for (int row : {0, 1, 3})
+      table->item (row, Maildialog::col_paper)->setCheckState (Qt::Checked);
+   settle ();
+   save (&dialog, "mail");
    }
 
 void TestScreenshots::testRemovePage ()

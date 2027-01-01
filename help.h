@@ -73,6 +73,7 @@ namespace Help
       Crash,            //!< when Paperman crashes
       Login,            //!< logging in to a server
       StackNames,       //!< how new stacks are named
+      Mail,             //!< finding papers in Gmail
 
       Count
       };

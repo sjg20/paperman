@@ -13,6 +13,7 @@ Paperman User Manual
    getting-started
    desktop
    filing
+   mail
    file-types
    finding
    mcp

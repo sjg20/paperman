@@ -53,6 +53,9 @@ private slots:
    //! The same with names and folders which it suggests for some scans
    void testAskChanges();
 
+   //! Papers found in Gmail, some of them ticked
+   void testMail();
+
    //! The scan panel, and the folders it suggests scanning into
    void testScanPanel();
 
