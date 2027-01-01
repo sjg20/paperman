@@ -810,6 +810,7 @@ UCAddFiles::UCAddFiles (Desktopmodel *model, const QStringList &paths,
 QList<Activity> UCAddFiles::activity () const
    {
    QList<Activity> acts;
+   const QStringList &from = _from.isEmpty () ? _paths : _from;
 
    // into a stack which is there, or each as a stack of its own
    if (!_destname.isEmpty ())
@@ -817,7 +818,7 @@ QList<Activity> UCAddFiles::activity () const
       Activity act = entry (Activity::A_import, _dir, _destname);
 
       act.count = _count;
-      act.more ["from"] = QJsonArray::fromStringList (_paths);
+      act.more ["from"] = QJsonArray::fromStringList (from);
       acts << act;
       }
    else for (int i = 0; i < _newnames->size (); i++)
@@ -826,7 +827,7 @@ QList<Activity> UCAddFiles::activity () const
 
       // each file makes a stack, so each stack has the file it came from
       if (_newnames->size () == _paths.size ())
-         act.more ["from"] = QJsonArray::fromStringList ({_paths [i]});
+         act.more ["from"] = QJsonArray::fromStringList ({from.value (i)});
       acts << act;
       }
    return acts;
@@ -866,6 +867,7 @@ void UCAddFiles::redo (void)
    auto newnames = _newnames;
    auto pagenum = _pagenum;
    auto pagepos = _pagepos;
+   auto added = _added;
 
    queue (dir, [=] (Desktopmodel::OpDone done) {
       QModelIndex parent = model->deskFromDirname (dir);
@@ -875,7 +877,12 @@ void UCAddFiles::redo (void)
       model->aboutToAdd (parent);
       if (destname.isEmpty ())
          {
-         model->opAddFiles (paths, parent, pos, newnames, done);
+         model->opAddFiles (paths, parent, pos, newnames,
+                            [newnames, added, done] (err_info *err) {
+            if (added)
+               added (*newnames, err);
+            done (err);
+         });
          return;
          }
 

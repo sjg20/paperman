@@ -106,6 +106,30 @@ void Desktopmodel::addFiles (const QStringList &paths, QModelIndex parent,
    }
 
 
+void Desktopmodel::addFilesFrom (const QStringList &paths,
+                                 const QStringList &from, QModelIndex parent,
+                                 FilesAdded added)
+   {
+   QModelIndexList none;
+
+   _modelconv->assertIsSource (0, &parent, 0);
+   if (!getDesk (parent) || !checkScanStack (none, parent))
+      {
+      added (QStringList (), tr ("nothing can be added to this folder now"));
+      return;
+      }
+
+   UCAddFiles *op = new UCAddFiles (this, paths, parent, next_free,
+                                    QModelIndex ());
+
+   op->setFrom (from);
+   op->setAdded ([added] (const QStringList &names, err_info *err) {
+      added (names, err ? QString::fromUtf8 (err->errstr) : QString ());
+   });
+   _undo->push (op);
+   }
+
+
 void Desktopmodel::duplicateMax (QModelIndexList &list, QModelIndex parent, int odd_even)
    {
    _modelconv->assertIsSource (0, &parent, &list);

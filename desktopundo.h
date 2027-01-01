@@ -33,6 +33,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include "err.h"
 #include "serverchanges.h"
 
+#include <functional>
 #include <memory>
 
 
@@ -416,9 +417,25 @@ public:
    void redo() override;
    void undo() override;
    QList<Activity> activity () const override;
+
+   /** say where the files came from, if they were only put where they are
+       so as to be added
+
+      \param from  for each, what the record of activity is to say */
+   void setFrom (const QStringList &from) { _from = from; }
+
+   /** have something called each time the files have been added
+
+      \param added  called with the names of the stacks made, in order, and
+                    the error if it was not all of them, or NULL */
+   void setAdded (std::function<void (const QStringList &names,
+                                      err_info *err)> added)
+      { _added = std::move (added); }
 private:
    QString _dir;           //!< desk directory
    QStringList _paths;     //!< the files to add
+   QStringList _from;      //!< where they came from, if not there
+   std::function<void (const QStringList &names, err_info *err)> _added;
    QPoint _pos;            //!< where the first goes on the desk
    QString _destname;      //!< the stack they go into; empty if none
    int _count;             //!< how many pages the files come to
