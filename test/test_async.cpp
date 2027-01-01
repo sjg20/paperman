@@ -1432,6 +1432,68 @@ void TestAsync::testAddFiles ()
    }
 
 
+void TestAsync::testAddPapers ()
+   {
+   connectServer ();
+   openFolder ();
+
+   AsyncCheck check;
+   Desktopmodel *model = _desktop->getModel ();
+   QTemporaryDir other;
+   QStringList files;
+   int count = -1;
+   QString error;
+   auto add = [&] (const QString &folder) {
+      count = -1;
+      _desktop->addPapers (files, {"one", "two"}, folder, this,
+                           [&] (int num, const QString &why) {
+         count = num;
+         error = why;
+      });
+   };
+
+   for (const char *name : {"1", "2"})
+      {
+      QVERIFY (QDir (other.path ()).mkdir (name));
+      files << other.path () + "/" + name + "/bill.jpg";
+      QVERIFY (QFile::copy (testSrc + "/colour_plasma.jpg", files.last ()));
+      }
+
+   // the folder is made on the server and shown, with both in it
+   add ("inbox");
+   QTRY_COMPARE_WITH_TIMEOUT (count, 2, kDelayMs * 40);
+   QCOMPARE (error, QString ());
+
+   QDir inbox (_repo->path () + "/inbox");
+
+   QCOMPARE (inbox.entryList ({"*.jpg"}, QDir::Files).size (), 2);
+   QCOMPARE (model->getDirPath (), repoPath () + "/inbox");
+   QTRY_COMPARE (model->rowCount (_desktop->getView ()->rootIndexSource ()),
+                 2);
+
+   // the next go in the same one, which is there now
+   add ("inbox");
+   QTRY_COMPARE_WITH_TIMEOUT (count, 2, kDelayMs * 40);
+   QCOMPARE (error, QString ());
+   QCOMPARE (inbox.entryList ({"*.jpg"}, QDir::Files).size (), 4);
+   QTRY_VERIFY_WITH_TIMEOUT (!model->opsPending (), kDelayMs * 20);
+   QTRY_COMPARE (model->rowCount (_desktop->getView ()->rootIndexSource ()),
+                 4);
+
+   // and can be taken out again
+   model->getUndoStack ()->undo ();
+   QTRY_VERIFY_WITH_TIMEOUT (!model->opsPending (), kDelayMs * 20);
+   QCOMPARE (inbox.entryList ({"*.jpg"}, QDir::Files).size (), 2);
+
+   // one which cannot be read is told of, with those before it added
+   QVERIFY (QFile::remove (files [1]));
+   add (QString ());
+   QTRY_COMPARE_WITH_TIMEOUT (count, 1, kDelayMs * 40);
+   QVERIFY (error.contains ("cannot read"));
+   CHECK_ASYNC (check, nullptr);
+   }
+
+
 void TestAsync::testStackConverts ()
    {
    connectServer ();
