@@ -187,6 +187,7 @@ HEADERS += desktopwidget.h \
  assistant.h \
  splitdialog.h \
  mailer.h \
+ googleauth.h \
  ocr.h \
  file.h \
  filemax.h \
@@ -292,6 +293,7 @@ SOURCES += desktopwidget.cpp \
  assistant.cpp \
  splitdialog.cpp \
  mailer.cpp \
+ googleauth.cpp \
  ocr.cpp \
  dmop.cpp \
  dmuserop.cpp \
@@ -425,6 +427,7 @@ test {
       test/test_localbackend.cpp \
       test/test_clientconf.cpp \
       test/test_updatecheck.cpp \
+      test/test_mail.cpp \
       test/test_crashreport.cpp \
       test/test_help.cpp \
       test/test_assistant.cpp \
@@ -479,6 +482,8 @@ test {
       test/test_localbackend.h \
       test/test_clientconf.h \
       test/test_updatecheck.h \
+      test/test_mail.h \
+      test/fakegoogle.h \
       test/test_crashreport.h \
       test/test_help.h \
       test/test_assistant.h \
