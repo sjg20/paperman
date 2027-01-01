@@ -4274,6 +4274,17 @@ void Desktopmodel::opAddFiles (const QStringList &paths,
          desk->flush ();
    };
 
+   /* showing them can meet errors of its own, which take the place of the
+      one to report, so hold on to that */
+   auto finish = [show, done] (const QStringList &made, err_info *err) {
+      err_info kept;
+
+      if (err)
+         kept = *err;
+      show (made);
+      done (err ? err_copy (&kept) : NULL);
+   };
+
    // a local desk takes a copy of each at once
    if (!remote)
       {
@@ -4305,8 +4316,7 @@ void Desktopmodel::opAddFiles (const QStringList &paths,
          utilSetGroup (to);
          made << name;
          }
-      show (made);
-      done (err);
+      finish (made, err);
       return;
       }
 
@@ -4345,9 +4355,8 @@ void Desktopmodel::opAddFiles (const QStringList &paths,
    steps->each = [made] (int, const RemoteBackend::Result &result) {
       *made << result.json ().value ("name").toString ();
    };
-   steps->finish = [show, made, done] (int, err_info *err) {
-      show (*made);
-      done (err);
+   steps->finish = [finish, made] (int, err_info *err) {
+      finish (*made, err);
    };
    runSteps (steps);
    }
