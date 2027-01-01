@@ -557,6 +557,28 @@ public:
    void addFiles (const QStringList &paths, QModelIndex parent, QPoint pos,
                   QModelIndex dest = QModelIndex (), int pagenum = -1);
 
+   //! a position which stands for the next free place on a desk
+   static constexpr QPoint next_free = QPoint (-1, -1);
+
+   /** called once files have been added as stacks
+
+      \param names  the names of the stacks made, in the order of the files
+      \param error  why not all of them were added, or an empty string */
+   typedef std::function<void (const QStringList &names,
+                               const QString &error)> FilesAdded;
+
+   /** add copies of files to a desk, as stacks, as addFiles() does, each in
+       the next free place, and say when it is done
+
+      \param paths   the files to add, which must stay there for as long as
+                     this can be undone and done again
+      \param from    where each came from, for the record of activity
+      \param parent  desk to add them to
+      \param added   called when they have been added, which is later on a
+                     server, and again if it is done again after an undo */
+   void addFilesFrom (const QStringList &paths, const QStringList &from,
+                      QModelIndex parent, FilesAdded added);
+
    /** check whether files added to a desk can go into a stack as pages
 
       \param dest    the stack
@@ -1357,7 +1379,8 @@ public:
 
       \param paths      the files to add
       \param parent     desk to add them to
-      \param pos        where the first goes on the desk
+      \param pos        where the first goes on the desk, or next_free for
+                        each to go in the next free place
       \param namelist   returns the name of each stack made
       \param done       called with any error once all are added, or one
                         fails */

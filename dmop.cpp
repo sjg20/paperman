@@ -4256,8 +4256,10 @@ void Desktopmodel::opAddFiles (const QStringList &paths,
          {
          File *fnew = desk->createFile (desk->dir (), name);
 
+         desk->advance ();
          desk->newFile (fnew);
-         fnew->setPos (pos + step * int (flist.size ()));
+         if (pos != next_free)
+            fnew->setPos (pos + step * int (flist.size ()));
          if (remote)
             refreshRemoteThumbnail (desk, remote, fnew);
          flist << fnew;
