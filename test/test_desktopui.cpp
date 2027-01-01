@@ -4125,6 +4125,83 @@ void TestDesktopUi::testNudge()
    QCOMPARE(me.actionRright->shortcut(), QKeySequence("Alt+Shift+Right"));
 }
 
+/* Moving from stack to stack with the keys scrolls the desk as needed, so
+   that the stack moved to can be seen, and so does nudging one */
+void TestDesktopUi::testKeysScroll()
+{
+   QModelIndex repo_ind;
+   Desktopmodel *model;
+   Mainwindow me;
+
+   setupShown(&me, model, repo_ind);
+
+   Desktopview *view = me.getDesktop()->getView();
+   QScrollBar *bar = view->verticalScrollBar();
+   QModelIndex top = itemIndex(view, 0), low = itemIndex(view, 1);
+   auto place = [&](const QModelIndex &ind) {
+      return view->model()->data(ind, Desktopmodel::Role_position).toPoint();
+   };
+   auto seen = [&](const QModelIndex &ind) {
+      return view->viewport()->rect().contains(view->visualRect(ind));
+   };
+
+   // only these two stacks, one far below the other
+   for (int row = 2; row < view->model()->rowCount(view->rootIndex()); row++)
+      view->setRowHidden(row, true);
+   clickItem(view, 0);
+   QVERIFY(view->moveSelectedBy(QPoint(20, 20) - place(top)));
+   clickItem(view, 1);
+   QVERIFY(view->moveSelectedBy(QPoint(20, 3000) - place(low)));
+   QTRY_VERIFY(bar->maximum() > 2000);
+   view->setCurrentIndex(top);
+   bar->setValue(0);
+   QVERIFY(seen(top));
+   QVERIFY(!seen(low));
+
+   // down to the lower one and back
+   QTest::keyClick(view, Qt::Key_Down);
+   QCOMPARE(view->currentIndex(), low);
+   QVERIFY(seen(low));
+   QVERIFY(!seen(top));
+   QTest::keyClick(view, Qt::Key_Up);
+   QCOMPARE(view->currentIndex(), top);
+   QVERIFY(seen(top));
+
+   // to the next row, and with the outline alone
+   QTest::keyClick(view, Qt::Key_Right);
+   QCOMPARE(view->currentIndex(), low);
+   QVERIFY(seen(low));
+   QTest::keyClick(view, Qt::Key_Left, Qt::ControlModifier);
+   QCOMPARE(view->currentIndex(), top);
+   QVERIFY(seen(top));
+
+   // with nowhere to go, the stack comes back into view all the same
+   bar->setValue(bar->maximum());
+   QVERIFY(!seen(top));
+   QTest::keyClick(view, Qt::Key_Up);
+   QCOMPARE(view->currentIndex(), top);
+   QVERIFY(seen(top));
+
+   // a stack which can be seen already stays where it is
+   int at = bar->value();
+   QTest::keyClick(view, Qt::Key_Up);
+   QCOMPARE(bar->value(), at);
+
+   // a stack nudged past the edge is followed
+   QTest::keyClick(view, Qt::Key_Down);
+   QCOMPARE(view->currentIndex(), low);
+   for (int i = 0; i < 20; i++)
+      {
+      QTest::keyClick(view, Qt::Key_Down, Qt::AltModifier);
+      QVERIFY(seen(low));
+      }
+   for (int i = 0; i < 80; i++)
+      {
+      QTest::keyClick(view, Qt::Key_Up, Qt::AltModifier);
+      QVERIFY(seen(low));
+      }
+}
+
 void TestDesktopUi::testMoveStackOnDesk()
 {
    QModelIndex repo_ind;

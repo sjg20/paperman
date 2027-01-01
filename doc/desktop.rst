@@ -216,7 +216,7 @@ book (see `Cropping`_).
 
 - Click a stack to select it, Ctrl-click to add more, and **Edit > Select
   all** (Ctrl+A) to select every one. The arrow keys move from stack to
-  stack.
+  stack, scrolling the desk as needed to show the one selected.
 - Drag a stack to put it where you want it on the desk. To move the
   stacks selected by a little, hold Alt and press an arrow key: each
   press nudges them a short way, and a run of presses is undone

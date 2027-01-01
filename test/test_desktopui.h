@@ -216,6 +216,7 @@ private slots:
 
    //! Alt with an arrow key nudges the stacks selected
    void testNudge();
+   void testKeysScroll();
 
    void testMoveStackOnDesk();
 
