@@ -5584,6 +5584,9 @@ void TestSearchServer::testRemoteAskSource()
        long as it is asked for */
     QTRY_COMPARE_WITH_TIMEOUT(source.warning(), QString(), 20000);
     QVERIFY(backend.hasAsk());
+
+    // the warning goes by the status, which can come before the lists do
+    QCOMPARE(refresh(), QString());
     QCOMPARE(source.stacks(), QStringList({november, march, school}));
     QCOMPARE(source.folders(), QStringList({"bills", "letters",
                                             "letters/empty"}));

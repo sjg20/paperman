@@ -3112,6 +3112,18 @@ static void monthSuggestionPaths(QString& prev_subpath,
                                               .arg(monthDirName(today));
 }
 
+// Returns what is suggested while there is only the year folder of the
+// previous month: nothing, except in January, when that is last year's and
+// this year's is suggested to go with it
+static QStringList yearSuggestions()
+{
+   QDate today = QDate::currentDate();
+
+   if (today.month() != 1)
+      return QStringList();
+   return QStringList(QString("bills/%1").arg(today.year()));
+}
+
 void TestOps::testFindFoldersSuggestsMonth()
 {
    Mainwindow me;
@@ -3140,7 +3152,7 @@ void TestOps::testFindFoldersSuggestsMonth()
    QStringList missing;
    QStringList folders = dirmodel->findFolders("bills", path, root, missing,
                                                nullptr);
-   QCOMPARE(missing.size(), 0);
+   QCOMPARE(missing, yearSuggestions());
 
    // Create the previous-month directory through the app, as the user did
    QString prev_full = path + "/" + prev_subpath;
@@ -3190,7 +3202,7 @@ void TestOps::testFindFoldersSuggestsMonthViaDesktop()
    QString dirPath;
    QStringList folders = desktop->findFolders("bills", dirPath, missing);
    QCOMPARE(dirPath, path);
-   QCOMPARE(missing.size(), 0);
+   QCOMPARE(missing, yearSuggestions());
 
    // Simulate the UI workflow: user navigates to bills/YYYY in the
    // Dirview tree, then right-clicks to create directories. The UI
@@ -3252,7 +3264,7 @@ void TestOps::testFindFoldersSuggestsMonthAfterRefresh()
    QString dirPath;
    QStringList folders = desktop->findFolders("bills", dirPath, missing);
    QCOMPARE(dirPath, path);
-   QCOMPARE(missing.size(), 0);
+   QCOMPARE(missing, yearSuggestions());
 
    // Set the Dirview context to bills/YYYY, as if the user right-clicked
    QModelIndex year_src = dirmodel->index(path + "/" + year_subpath);
