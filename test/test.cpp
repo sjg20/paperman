@@ -43,6 +43,7 @@
 #include "test_vault.h"
 #endif
 #include "test_updatecheck.h"
+#include "test_mail.h"
 #include "test_crashreport.h"
 #include "test_help.h"
 #include "test_assistant.h"
@@ -87,6 +88,7 @@ static TestOcrSearch TEST_OCRSEARCH("ocrsearch");
 static TestLocalBackend TEST_LOCALBACKEND("localbackend");
 static TestClientConf TEST_CLIENTCONF("clientconf");
 static TestUpdateCheck TEST_UPDATECHECK("updatecheck");
+static TestMail TEST_MAIL("mail");
 static TestCrashReport TEST_CRASHREPORT("crashreport");
 static TestHelp TEST_HELP("help");
 static TestAssistant TEST_ASSISTANT("assistant");
