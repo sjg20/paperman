@@ -14,7 +14,8 @@
 # Intel Mac, Qt comes from qt.io through aqtinstall. Homebrew builds
 # anything else from source too, updating whatever it depends on, which
 # for PoDoFo and OpenJPEG takes over an hour, so those two are built here
-# into MAC_DEPS, from the libraries the runner has. The workflows keep
+# into MAC_DEPS, from the libraries the runner has, and QtKeychain with
+# them, which has to be built with the same Qt. The workflows keep
 # MAC_DEPS in their cache, so they are built once for each version of
 # this script. Poppler's tools are then those of the Poppler built for
 # its Qt bindings, and there is no pdftocairo or Ghostscript: the tests
@@ -25,6 +26,7 @@ set -e
 qt_version=6.12.1
 podofo_version=1.1.3
 openjpeg_version=2.5.4
+qtkeychain_version=0.18.0
 deps=$HOME/macdeps
 tools=
 [ "$1" = --tools ] && tools=1
@@ -39,7 +41,7 @@ libs="podofo libtiff jpeg-turbo libusb pkgconf cmake ninja openjpeg
       autoconf-archive"
 
 if [ "$(uname -m)" = arm64 ]; then
-   brew install qt $libs ${tools:+poppler ghostscript}
+   brew install qt qtkeychain $libs ${tools:+poppler ghostscript}
    prefix=$(brew --prefix qt)
 else
    # the runner has the rest, and these two need nothing it lacks
@@ -77,6 +79,9 @@ else
       -DBUILD_CODEC=OFF -DBUILD_STATIC_LIBS=OFF
    build podofo https://github.com/podofo/podofo/archive/refs/tags/$podofo_version.tar.gz \
       -DPODOFO_BUILD_LIB_ONLY=TRUE
+   build qtkeychain https://github.com/frankosterfeld/qtkeychain/archive/refs/tags/$qtkeychain_version.tar.gz \
+      -DBUILD_WITH_QT6=ON -DBUILD_TRANSLATIONS=OFF \
+      -DCMAKE_PREFIX_PATH="$prefix"
 fi
 
 echo "QT_PREFIX=$prefix" >> "$GITHUB_ENV"

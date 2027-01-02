@@ -8,6 +8,7 @@
 #include "../camera.h"
 #include "../mainwindow.h"
 #include "../ocrreader.h"
+#include "../secrets.h"
 #include "../scanformat.h"
 
 #include "test_desktopui.h"
@@ -44,6 +45,7 @@
 #endif
 #include "test_updatecheck.h"
 #include "test_mail.h"
+#include "test_secrets.h"
 #include "test_crashreport.h"
 #include "test_help.h"
 #include "test_assistant.h"
@@ -89,6 +91,7 @@ static TestLocalBackend TEST_LOCALBACKEND("localbackend");
 static TestClientConf TEST_CLIENTCONF("clientconf");
 static TestUpdateCheck TEST_UPDATECHECK("updatecheck");
 static TestMail TEST_MAIL("mail");
+static TestSecrets TEST_SECRETS("secrets");
 static TestCrashReport TEST_CRASHREPORT("crashreport");
 static TestHelp TEST_HELP("help");
 static TestAssistant TEST_ASSISTANT("assistant");
@@ -128,6 +131,9 @@ int test_run(int, char **in_argv, QApplication *,
    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope,
                       settings_dir.path());
 #endif
+
+   // nor are they to touch the user's password store
+   Secrets::setForTest(settings_dir.path() + "/secrets.json");
 
    /* Likewise keep them away from the user's scanners: libsane is told
     * about the fake one in test/fakescan and nothing else. This has to

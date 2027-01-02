@@ -19,7 +19,7 @@ jobs:
           sudo apt-get install -y \
             build-essential \
             qt5-qmake qtbase5-dev qtbase5-dev-tools libqt5sql5-sqlite libqt5svg5-dev \
-            libpoppler-qt5-dev libpodofo-dev \
+            qtkeychain-qt5-dev libpoppler-qt5-dev libpodofo-dev \
             libtiff-dev libsane-dev libjpeg-dev zlib1g-dev \
             libsodium-dev gocryptfs \
             imagemagick tesseract-ocr tesseract-ocr-eng libimage-exiftool-perl \
@@ -70,7 +70,7 @@ jobs:
             build-essential \
             qmake6 qt6-base-dev qt6-base-dev-tools libqt6sql6-sqlite \
             libpoppler-qt6-dev libpodofo-dev \
-            qt6-scxml-dev libqt6statemachine6 qt6-svg-dev \
+            qt6-scxml-dev libqt6statemachine6 qt6-svg-dev qtkeychain-qt6-dev \
             libtiff-dev libsane-dev libjpeg-dev zlib1g-dev \
             libsodium-dev gocryptfs \
             imagemagick tesseract-ocr tesseract-ocr-eng libimage-exiftool-perl \
@@ -124,7 +124,7 @@ jobs:
             build-essential gcovr \
             qmake6 qt6-base-dev qt6-base-dev-tools libqt6sql6-sqlite \
             libpoppler-qt6-dev libpodofo-dev \
-            qt6-scxml-dev libqt6statemachine6 qt6-svg-dev \
+            qt6-scxml-dev libqt6statemachine6 qt6-svg-dev qtkeychain-qt6-dev \
             libtiff-dev libsane-dev libjpeg-dev zlib1g-dev \
             libsodium-dev gocryptfs \
             imagemagick tesseract-ocr tesseract-ocr-eng libimage-exiftool-perl \
@@ -184,6 +184,7 @@ jobs:
             mingw-w64-ucrt-x86_64-qt6-base
             mingw-w64-ucrt-x86_64-qt6-scxml
             mingw-w64-ucrt-x86_64-qt6-svg
+            mingw-w64-ucrt-x86_64-qtkeychain
             mingw-w64-ucrt-x86_64-poppler-qt6
             mingw-w64-ucrt-x86_64-podofo
             mingw-w64-ucrt-x86_64-libtiff
@@ -270,6 +271,7 @@ jobs:
             mingw-w64-clang-aarch64-qt6-base
             mingw-w64-clang-aarch64-qt6-scxml
             mingw-w64-clang-aarch64-qt6-svg
+            mingw-w64-clang-aarch64-qtkeychain
             mingw-w64-clang-aarch64-poppler-qt6
             mingw-w64-clang-aarch64-podofo
             mingw-w64-clang-aarch64-libtiff
@@ -444,7 +446,7 @@ jobs:
           apt-get update -qq
           DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
             build-essential qmake6 qt6-base-dev qt6-base-dev-tools \
-            libqt6sql6-sqlite qt6-scxml-dev libqt6statemachine6 qt6-svg-dev \
+            libqt6sql6-sqlite qt6-scxml-dev libqt6statemachine6 qt6-svg-dev qtkeychain-qt6-dev \
             qt6-gtk-platformtheme libpoppler-qt6-dev libpodofo-dev libtiff-dev libsane-dev \
             libjpeg-dev zlib1g-dev pkg-config file curl
 

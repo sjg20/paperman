@@ -156,7 +156,7 @@ it on Debian 12, in a container:
    docker run --rm -v $PWD:/src -w /src debian:12 bash -c '
       apt-get update && apt-get install -y build-essential qmake6 \
          qt6-base-dev qt6-base-dev-tools libqt6sql6-sqlite qt6-scxml-dev qt6-svg-dev \
-         libqt6statemachine6 qt6-gtk-platformtheme libpoppler-qt6-dev libpodofo-dev libtiff-dev \
+         qtkeychain-qt6-dev libqt6statemachine6 qt6-gtk-platformtheme libpoppler-qt6-dev libpodofo-dev libtiff-dev \
          libsane-dev libjpeg-dev zlib1g-dev pkg-config file curl
       scripts/appimage.sh'
 
@@ -192,7 +192,7 @@ CI uses. In a UCRT64 shell (CLANGARM64 on Windows on Arm):
 
    pacman -S make mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-pkgconf \
        mingw-w64-ucrt-x86_64-qt6-base mingw-w64-ucrt-x86_64-qt6-scxml \
-       mingw-w64-ucrt-x86_64-qt6-svg \
+       mingw-w64-ucrt-x86_64-qt6-svg mingw-w64-ucrt-x86_64-qtkeychain \
        mingw-w64-ucrt-x86_64-poppler-qt6 mingw-w64-ucrt-x86_64-podofo \
        mingw-w64-ucrt-x86_64-libtiff mingw-w64-ucrt-x86_64-libjpeg-turbo \
        mingw-w64-ucrt-x86_64-tesseract-ocr mingw-w64-ucrt-x86_64-tesseract-data-eng
@@ -213,7 +213,7 @@ no Qt bindings, so Poppler is built separately:
 
 .. code:: bash
 
-   brew install pkgconf podofo libtiff jpeg-turbo sane-backends cmake \
+   brew install qtkeychain pkgconf podofo libtiff jpeg-turbo sane-backends cmake \
        ninja openjpeg little-cms2 fontconfig
    # Qt 6 from qt.io, or with aqtinstall:
    #    aqt install-qt mac desktop 6.11.3 clang_64 -m qtscxml -O ~/Qt

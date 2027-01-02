@@ -27,7 +27,7 @@ jobs:
           sudo apt-get install -y \
             build-essential cmake debhelper devscripts fakeroot \
             qmake6 qt6-base-dev qt6-base-dev-tools qt6-scxml-dev qt6-svg-dev \
-            libqt6sql6-sqlite libpoppler-qt6-dev libpodofo-dev \
+            qtkeychain-qt6-dev libqt6sql6-sqlite libpoppler-qt6-dev libpodofo-dev \
             libtiff-dev libsane-dev libjpeg-dev zlib1g-dev \
             imagemagick tesseract-ocr tesseract-ocr-eng
 
@@ -92,6 +92,7 @@ jobs:
             ${{ matrix.pkg }}-qt6-base
             ${{ matrix.pkg }}-qt6-scxml
             ${{ matrix.pkg }}-qt6-svg
+            ${{ matrix.pkg }}-qtkeychain
             ${{ matrix.pkg }}-poppler-qt6
             ${{ matrix.pkg }}-podofo
             ${{ matrix.pkg }}-libtiff
@@ -342,6 +343,7 @@ jobs:
           DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
             build-essential qmake6 qt6-base-dev qt6-base-dev-tools \
             libqt6sql6-sqlite qt6-scxml-dev libqt6statemachine6 qt6-svg-dev \
+            qtkeychain-qt6-dev \
             qt6-gtk-platformtheme libpoppler-qt6-dev libpodofo-dev libtiff-dev libsane-dev \
             libjpeg-dev zlib1g-dev pkg-config file curl gh
 
