@@ -63,8 +63,20 @@ protected slots:
 private:
     virtual void init();
 
+    //! keep or forget the key for the assistant, as the user has chosen
+    void saveKey ();
+
+    bool _forget_key = false;   //!< the key kept is to go
+
 private slots:
     virtual void updateThreshold( int );
+
+    //! shows which ways of reaching the assistant can be filled in, and
+    //! whether there is a key
+    void updateAssistant ();
+
+    //! asks the assistant something, with the settings as shown
+    void checkAssistant ();
 
     //! shows the name a new stack would take with the pattern being typed
     void updateStackExample ();

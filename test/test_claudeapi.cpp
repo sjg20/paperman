@@ -5,7 +5,9 @@
 
 #include "../backgroundwork.h"
 #include "../claudeapi.h"
+#include "../options.h"
 #include "../secrets.h"
+#include "../xmlconfig.h"
 #include "fakeclaude.h"
 #include "test_claudeapi.h"
 
@@ -236,6 +238,156 @@ void TestClaudeApi::testStopped()
    QTest::qWait(200);
    QCOMPARE(gone.calls, 0);
    QCOMPARE(asked.calls, 1);
+}
+
+void TestClaudeApi::testVia()
+{
+   // with a command which is not there, a key is what to offer
+   Assistant::setCommand("/nonexistent/paperman-no-such-command");
+   QCOMPARE(Assistant::via(), Assistant::V_key);
+
+   // those who turned it on before there was a choice keep what they have
+   Assistant::setEnabled(true);
+   QCOMPARE(Assistant::via(), Assistant::V_command);
+   QVERIFY(dynamic_cast<ClaudeCommandBackend *>(
+         Assistant::makeBackend().get()));
+
+   // except in a snap, which cannot run it
+   {
+      QByteArray was = qgetenv("SNAP");
+      auto restore = qScopeGuard([&] {
+         if (was.isEmpty())
+            qunsetenv("SNAP");
+         else
+            qputenv("SNAP", was);
+      });
+
+      qputenv("SNAP", "/snap/paperman/1");
+      QCOMPARE(Assistant::via(), Assistant::V_key);
+      Assistant::setVia(Assistant::V_command);
+      QCOMPARE(Assistant::via(), Assistant::V_command);
+   }
+
+   Assistant::setVia(Assistant::V_key);
+   QCOMPARE(Assistant::via(), Assistant::V_key);
+   QVERIFY(dynamic_cast<ClaudeApiBackend *>(Assistant::makeBackend().get()));
+
+   // and it is the one which a suggestion comes from
+   FakeClaude claude;
+   Assistant assistant;
+   QString name;
+
+   QCOMPARE(keepKey("right", this), QString());
+   assistant.suggestName("Tax invoice", {}, this,
+                         [&](const QString &n, const Docfacts &,
+                             const QString &) { name = n; });
+   QTRY_COMPARE(name, QString("A bill"));
+}
+
+void TestClaudeApi::testOptions()
+{
+   if (!xmlConfig)
+      new XmlConfig();
+   Assistant::setVia(Assistant::V_command);
+
+   FakeClaude claude;
+   Options opt(nullptr, nullptr);
+
+   claude.says = "{\"ready\": true}";
+   opt.show();
+   opt.showAssistant();
+
+   // only what is chosen can be filled in
+   QVERIFY(opt.assistantByCommand->isChecked());
+   QCOMPARE(opt.assistantModel->currentText(), QString("claude-opus-5-5"));
+   QVERIFY(opt.assistantCommand->isEnabled());
+   QVERIFY(!opt.assistantKey->isEnabled());
+   opt.assistantByKey->click();
+
+   // a model which is not the usual one stays as it is
+   QCOMPARE(opt.assistantModel->currentText(), QString("claude-sonnet-5-5"));
+   opt.assistantModel->setEditText("some-model");
+   opt.assistantByCommand->click();
+   QCOMPARE(opt.assistantModel->currentText(), QString("some-model"));
+   opt.assistantModel->setEditText("claude-opus-5-5");
+   opt.assistantByKey->click();
+   QCOMPARE(opt.assistantModel->currentText(), QString("claude-sonnet-5-5"));
+   QVERIFY(!opt.assistantCommand->isEnabled());
+   QVERIFY(opt.assistantKey->isEnabled());
+   QVERIFY(!opt.assistantForget->isEnabled());
+   QCOMPARE(opt.assistantKey->echoMode(), QLineEdit::Password);
+
+   // the key is tried as it is typed, before it is kept
+   opt.assistantCheck->click();
+   QVERIFY(opt.assistantChecked->text().contains("key first"));
+   QCOMPARE(claude.asked, 0);
+   opt.assistantKey->setText("wrong");
+   opt.assistantCheck->click();
+   QVERIFY(!opt.assistantCheck->isEnabled());
+   QTRY_VERIFY(opt.assistantCheck->isEnabled());
+   QVERIFY(opt.assistantChecked->text().contains("does not accept"));
+   opt.assistantKey->setText("right");
+   QCOMPARE(opt.assistantChecked->text(), QString());
+   opt.assistantCheck->click();
+   QTRY_VERIFY(opt.assistantChecked->text().contains("this works"));
+   QVERIFY(!ClaudeApiBackend::hasKey());
+
+   // Cancel keeps nothing, not even what was typed
+   opt.cancel_clicked();
+   QVERIFY(!ClaudeApiBackend::hasKey());
+   QCOMPARE(opt.assistantKey->text(), QString());
+   QCOMPARE(Assistant::via(), Assistant::V_command);
+
+   // OK keeps it, and it is not shown again
+   opt.show();
+   opt.assistantKey->setText("right");
+   opt.ok_clicked();
+   QVERIFY(ClaudeApiBackend::hasKey());
+   QCOMPARE(Assistant::via(), Assistant::V_key);
+   QCOMPARE(opt.assistantKey->text(), QString());
+
+   Options again(nullptr, nullptr);
+
+   again.show();
+   QVERIFY(again.assistantByKey->isChecked());
+   QCOMPARE(again.assistantKey->text(), QString());
+   QVERIFY(again.assistantKey->placeholderText().contains("There is a key"));
+   claude.asked = 0;
+   again.assistantCheck->click();
+   QTRY_VERIFY(again.assistantChecked->text().contains("this works"));
+   QCOMPARE(claude.asked, 1);
+
+   // a model can be picked, or typed, and is the one which is tried
+   QCOMPARE(again.assistantModel->currentText(),
+            Assistant::defaultModel(Assistant::V_key));
+   for (auto via : {Assistant::V_key, Assistant::V_command})
+      QVERIFY(Assistant::models().contains(Assistant::defaultModel(via)));
+   again.assistantModel->setCurrentIndex(2);
+   QCOMPARE(again.assistantChecked->text(), QString());
+   again.assistantCheck->click();
+   QTRY_VERIFY(again.assistantChecked->text().contains("this works"));
+   QCOMPARE(claude.question.value("model").toString(),
+            Assistant::models().at(2));
+   again.assistantModel->setEditText("some-model");
+
+   // OK with nothing typed for the key leaves it alone
+   again.ok_clicked();
+   QVERIFY(ClaudeApiBackend::hasKey());
+   QCOMPARE(Assistant::model(), QString("some-model"));
+
+   // it is not forgotten until OK
+   again.show();
+   again.assistantForget->click();
+   QVERIFY(!again.assistantForget->isEnabled());
+   again.assistantCheck->click();
+   QVERIFY(again.assistantChecked->text().contains("key first"));
+   again.cancel_clicked();
+   QVERIFY(ClaudeApiBackend::hasKey());
+   QVERIFY(again.assistantForget->isEnabled());
+   again.show();
+   again.assistantForget->click();
+   again.ok_clicked();
+   QVERIFY(!ClaudeApiBackend::hasKey());
 }
 
 void TestClaudeApi::testNoNetwork()

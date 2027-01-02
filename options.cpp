@@ -22,6 +22,7 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 */
 
 #include <QSettings>
+#include <QMessageBox>
 #include <QThread>
 
 #include "activitylog.h"
@@ -33,8 +34,10 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 #include "stackname.h"
 #include "asker.h"
 #include "assistant.h"
+#include "claudeapi.h"
 #include "crashdialog.h"
 #include "scanformat.h"
+#include "secrets.h"
 #include "updatecheck.h"
 
 #include <qvariant.h>
@@ -171,8 +174,50 @@ void Options::init()
 #endif
 
    assistantEnable->setChecked (Assistant::enabled ());
+   // which of the two it is, and then what each needs
+   bool by_key = Assistant::via () == Assistant::V_key;
+
+   assistantByKey->setChecked (by_key);
+   assistantByCommand->setChecked (!by_key);
+   assistantGetKey->setText (tr (
+      "<a href=\"%1\">Make a key</a> on Anthropic's website. They charge "
+      "your account there for each question.")
+         .arg (ClaudeApiBackend::key_page));
    assistantCommand->setText (Assistant::command ());
-   assistantModel->setText (Assistant::model ());
+   connect (assistantByKey, &QRadioButton::toggled, this, [this] (bool by_key)
+      {
+      QString was = Assistant::defaultModel (by_key ? Assistant::V_command
+                                                    : Assistant::V_key);
+
+      // each way has its own model, unless the user has chosen another
+      if (assistantModel->currentText () == was)
+         assistantModel->setEditText (Assistant::defaultModel (
+               by_key ? Assistant::V_key : Assistant::V_command));
+      updateAssistant ();
+      });
+   connect (assistantKey, &QLineEdit::textChanged, this,
+            &Options::updateAssistant);
+   connect (assistantForget, &QPushButton::clicked, this, [this]
+      {
+      _forget_key = true;
+      assistantKey->clear ();
+      updateAssistant ();
+      });
+   connect (assistantCheck, &QPushButton::clicked, this,
+            &Options::checkAssistant);
+
+   // however it closes, a key which was not wanted is not to lie about
+   connect (this, &QDialog::finished, this, [this]
+      {
+      assistantKey->clear ();
+      _forget_key = false;
+      updateAssistant ();
+      });
+   updateAssistant ();
+   assistantModel->addItems (Assistant::models ());
+   assistantModel->setEditText (Assistant::model ());
+   connect (assistantModel, &QComboBox::editTextChanged, this,
+            &Options::updateAssistant);
    assistantKeepFacts->setChecked (Asker::keepFactsSetting ());
    assistantExcluded->setPlainText (Asker::excludedSetting ().join ('\n'));
 
@@ -204,6 +249,86 @@ Help::Topic Options::helpTopic() const
 
    return Help::topic (id);
 }
+
+void Options::updateAssistant ()
+{
+   bool by_key = assistantByKey->isChecked ();
+   bool kept = ClaudeApiBackend::hasKey () && !_forget_key;
+
+   assistantKey->setEnabled (by_key);
+   assistantForget->setEnabled (by_key && kept);
+   assistantCommand->setEnabled (!by_key);
+   assistantCommandLabel->setEnabled (!by_key);
+   if (!kept)
+      assistantKey->setPlaceholderText (tr ("Paste the key here"));
+   else if (Secrets::inFile (ClaudeApiBackend::secret_name))
+      assistantKey->setPlaceholderText (
+         tr ("There is a key, in a file which only you can read"));
+   else
+      assistantKey->setPlaceholderText (
+         tr ("There is a key, in your password store"));
+
+   // what was tried is not what is shown any more
+   assistantChecked->clear ();
+}
+
+
+void Options::checkAssistant ()
+{
+   std::unique_ptr<AssistantBackend> backend;
+   QString model = assistantModel->currentText ().trimmed ();
+   QString command = assistantCommand->text ().trimmed ();
+
+   if (model.isEmpty ())
+      model = Assistant::defaultModel (assistantByKey->isChecked ()
+                                       ? Assistant::V_key
+                                       : Assistant::V_command);
+   if (command.isEmpty ())
+      command = Assistant::default_command;
+   if (assistantByKey->isChecked ())
+      {
+      if (assistantKey->text ().trimmed ().isEmpty ()
+          && (_forget_key || !ClaudeApiBackend::hasKey ()))
+         {
+         assistantChecked->setText (tr ("Paste a key first"));
+         return;
+         }
+      backend = std::make_unique<ClaudeApiBackend> (model,
+                                                    assistantKey->text ());
+      }
+   else
+      backend = std::make_unique<ClaudeCommandBackend> (command, model);
+
+   assistantCheck->setEnabled (false);
+   assistantChecked->setText (tr ("Asking Claude..."));
+   Assistant::check (*backend, this, [this] (const QString &error)
+      {
+      assistantCheck->setEnabled (true);
+      assistantChecked->setText (error.isEmpty ()
+         ? tr ("Claude answered, so this works") : error);
+      });
+}
+
+
+void Options::saveKey ()
+{
+   QString key = assistantKey->text ().trimmed ();
+
+   if (key.isEmpty () && !_forget_key)
+      return;
+   _forget_key = false;
+   assistantKey->clear ();
+
+   // the password store may ask to be unlocked, long after this has closed
+   ClaudeApiBackend::setKey (key, this, [this] (const QString &error)
+      {
+      updateAssistant ();
+      if (!error.isEmpty ())
+         QMessageBox::warning (_main, tr ("Paperman"),
+            tr ("The API key for Claude is not kept. %1").arg (error));
+      });
+}
+
 
 void Options::showAssistant ()
 {
@@ -243,8 +368,11 @@ void Options::ok_clicked()
    CrashDialog::setSendDump (crashDump->isChecked ());
 
    Assistant::setEnabled (assistantEnable->isChecked ());
+   Assistant::setVia (assistantByKey->isChecked () ? Assistant::V_key
+                                                   : Assistant::V_command);
+   saveKey ();
    Assistant::setCommand (assistantCommand->text ());
-   Assistant::setModel (assistantModel->text ());
+   Assistant::setModel (assistantModel->currentText ());
    Asker::setKeepFactsSetting (assistantKeepFacts->isChecked ());
    Asker::setExcludedSetting (assistantExcluded->toPlainText ()
                                  .split ('\n', Qt::SkipEmptyParts));

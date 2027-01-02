@@ -36,6 +36,12 @@ private slots:
    //! It can be stopped, and is given up when what asked has gone
    void testStopped();
 
+   //! The assistant is reached in the way which is chosen
+   void testVia();
+
+   //! The options take a key, try it, and can forget it
+   void testOptions();
+
    //! It says when Anthropic cannot be reached
    void testNoNetwork();
 };

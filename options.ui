@@ -506,7 +506,7 @@ file to attach, or with Gmail in your web browser, pasting the file in</string>
        <item>
         <widget class="QLabel" name="assistantNote">
          <property name="text">
-          <string>When you ask for a name, Paperman sends the text of the stack's first pages to the AI model, through the command below. When you ask to split a stack into documents, it sends the start of the text of every page. Either way it also sends the names of other stacks in the folder. When you ask for a folder, it sends the text of the stack's first pages, the stack's name and the names of the folders it could go in. When you ask a question about your papers, it sends the question, the names of folders and of stacks which may help, and the text of pages in them, from anywhere in the repository except the folders below. The model is not on this computer. Nothing is sent unless you ask.</string>
+          <string>When you ask for a name, Paperman sends the text of the stack's first pages to the AI model. When you ask to split a stack into documents, it sends the start of the text of every page. Either way it also sends the names of other stacks in the folder. When you ask for a folder, it sends the text of the stack's first pages, the stack's name and the names of the folders it could go in. When you ask a question about your papers, it sends the question, the names of folders and of stacks which may help, and the text of pages in them, from anywhere in the repository except the folders below. The model is not on this computer. Nothing is sent unless you ask.</string>
          </property>
          <property name="wordWrap">
           <bool>true</bool>
@@ -514,7 +514,67 @@ file to attach, or with Gmail in your web browser, pasting the file in</string>
         </widget>
        </item>
        <item>
-        <layout class="QFormLayout" name="formLayout_assistant">
+        <widget class="QRadioButton" name="assistantByKey">
+         <property name="text">
+          <string>Ask Claude with an API &amp;key from Anthropic</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <layout class="QHBoxLayout" name="layout_assistantKey">
+         <property name="leftMargin">
+          <number>24</number>
+         </property>
+         <item>
+          <widget class="QLineEdit" name="assistantKey">
+           <property name="toolTip">
+            <string>The key, which starts with sk-ant. It is kept in your computer's password store, if there is one, and only ever sent to Anthropic</string>
+           </property>
+           <property name="echoMode">
+            <enum>QLineEdit::Password</enum>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QPushButton" name="assistantForget">
+           <property name="toolTip">
+            <string>Remove the key from this computer. It is still good until you delete it at Anthropic</string>
+           </property>
+           <property name="text">
+            <string>&amp;Forget</string>
+           </property>
+           <property name="autoDefault">
+            <bool>false</bool>
+           </property>
+          </widget>
+         </item>
+        </layout>
+       </item>
+       <item>
+        <widget class="QLabel" name="assistantGetKey">
+         <property name="openExternalLinks">
+          <bool>true</bool>
+         </property>
+         <property name="wordWrap">
+          <bool>true</bool>
+         </property>
+         <property name="indent">
+          <number>24</number>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QRadioButton" name="assistantByCommand">
+         <property name="text">
+          <string>Use &amp;Claude Code, if it is installed and signed in here</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <layout class="QFormLayout" name="formLayout_assistantCommand">
+         <property name="leftMargin">
+          <number>24</number>
+         </property>
          <item row="0" column="0">
           <widget class="QLabel" name="assistantCommandLabel">
            <property name="text">
@@ -525,6 +585,43 @@ file to attach, or with Gmail in your web browser, pasting the file in</string>
          <item row="0" column="1">
           <widget class="QLineEdit" name="assistantCommand"/>
          </item>
+        </layout>
+       </item>
+       <item>
+        <layout class="QHBoxLayout" name="layout_assistantCheck">
+         <item>
+          <widget class="QPushButton" name="assistantCheck">
+           <property name="toolTip">
+            <string>Ask Claude something short, to see whether an answer comes</string>
+           </property>
+           <property name="text">
+            <string>&amp;Try it</string>
+           </property>
+           <property name="autoDefault">
+            <bool>false</bool>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QLabel" name="assistantChecked">
+           <property name="sizePolicy">
+            <sizepolicy hsizetype="Expanding" vsizetype="Preferred">
+             <horstretch>1</horstretch>
+             <verstretch>0</verstretch>
+            </sizepolicy>
+           </property>
+           <property name="wordWrap">
+            <bool>true</bool>
+           </property>
+           <property name="textInteractionFlags">
+            <set>Qt::TextSelectableByMouse</set>
+           </property>
+          </widget>
+         </item>
+        </layout>
+       </item>
+       <item>
+        <layout class="QFormLayout" name="formLayout_assistant">
          <item row="1" column="0">
           <widget class="QLabel" name="assistantModelLabel">
            <property name="text">
@@ -533,7 +630,14 @@ file to attach, or with Gmail in your web browser, pasting the file in</string>
           </widget>
          </item>
          <item row="1" column="1">
-          <widget class="QLineEdit" name="assistantModel"/>
+          <widget class="QComboBox" name="assistantModel">
+           <property name="toolTip">
+            <string>Opus is the most able. Sonnet costs about half as much and is good enough for most questions, and Haiku costs less again</string>
+           </property>
+           <property name="editable">
+            <bool>true</bool>
+           </property>
+          </widget>
          </item>
          <item row="2" column="0">
           <widget class="QLabel" name="assistantExcludedLabel">

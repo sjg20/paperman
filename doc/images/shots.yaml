@@ -145,6 +145,10 @@ shots:
     made: test
     test: testEmailMenu
     shows: [desktopwidget.cpp]
+  options-assistant.png:
+    made: test
+    test: testAssistantOptions
+    shows: [options.ui, options.cpp]
   print-options.png:
     made: test
     test: testPrintOptions

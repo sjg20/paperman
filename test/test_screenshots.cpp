@@ -59,6 +59,7 @@
 #include "fakescan/fakescan.h"
 #include "test_fakescan.h"
 #include "backendstats.h"
+#include "fakeclaude.h"
 #include "fakegoogle.h"
 #include "remoteharness.h"
 #include "test_screenshots.h"
@@ -1121,6 +1122,29 @@ void TestScreenshots::testEmailMenu ()
    saveMenu (view->viewport (),
              view->visualRect (view->currentIndex ()).center (),
              "email-menu", "Email...");
+   }
+
+void TestScreenshots::testAssistantOptions ()
+   {
+   if (!xmlConfig)
+      new XmlConfig ();
+
+   auto restore = qScopeGuard ([] { QSettings ().remove ("assistant"); });
+   FakeClaude claude;
+   Options opt (nullptr, nullptr);
+
+   claude.says = "{\"ready\": true}";
+   opt.assistantEnable->setChecked (true);
+   opt.assistantByKey->setChecked (true);
+   opt.assistantKey->setText (claude.key);
+   opt.showAssistant ();
+   opt.resize (opt.sizeHint ());
+   opt.show ();
+   QVERIFY (QTest::qWaitForWindowExposed (&opt));
+   opt.assistantCheck->click ();
+   QTRY_VERIFY (opt.assistantCheck->isEnabled ());
+   settle ();
+   save (&opt, "options-assistant");
    }
 
 void TestScreenshots::testPrintOptions ()

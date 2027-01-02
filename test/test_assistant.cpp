@@ -18,7 +18,7 @@ void TestAssistant::testSettings()
    // it sends the user's papers away, so is off unless asked for
    QVERIFY(!Assistant::enabled());
    QCOMPARE(Assistant::command(), QString("claude"));
-   QCOMPARE(Assistant::model(), QString(Assistant::default_model));
+   QCOMPARE(Assistant::model(), Assistant::defaultModel(Assistant::via()));
 
    Assistant::setEnabled(true);
    Assistant::setCommand(" /opt/bin/claude ");
@@ -31,7 +31,11 @@ void TestAssistant::testSettings()
    Assistant::setCommand("");
    Assistant::setModel("");
    QCOMPARE(Assistant::command(), QString("claude"));
-   QCOMPARE(Assistant::model(), QString(Assistant::default_model));
+   QCOMPARE(Assistant::model(), QString("claude-opus-5-5"));
+
+   // a key is charged for each question, so it has a cheaper model
+   Assistant::setVia(Assistant::V_key);
+   QCOMPARE(Assistant::model(), QString("claude-sonnet-5-5"));
    QSettings().remove("assistant");
 }
 

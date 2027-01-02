@@ -34,9 +34,9 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
 
 #include "assistant.h"
 #include "backgroundwork.h"
+#include "claudeapi.h"
 
 const char *Assistant::default_command = "claude";
-const char *Assistant::default_model = "claude-opus-5-5";
 
 
 ClaudeCommandBackend::ClaudeCommandBackend (const QString &command,
@@ -206,8 +206,10 @@ void ClaudeCommandBackend::ask (const QString &system, const QString &prompt,
 Assistant::Assistant (AssistantBackend *backend, QObject *parent)
       : QObject (parent)
    {
-   _backend.reset (backend ? backend
-                           : new ClaudeCommandBackend (command (), model ()));
+   if (backend)
+      _backend.reset (backend);
+   else
+      _backend = makeBackend ();
    }
 
 
@@ -228,6 +230,55 @@ void Assistant::setEnabled (bool enable)
    }
 
 
+Assistant::e_via Assistant::via ()
+   {
+   QString value = QSettings ().value ("assistant/via").toString ();
+
+   if (value == "key")
+      return V_key;
+   if (value == "command")
+      return V_command;
+
+   // a snap cannot run the command, so those who turned it on there gained
+   // nothing by it
+   if (ClaudeCommandBackend::confined ())
+      return V_key;
+   return enabled () || !ClaudeCommandBackend::find (command ()).isEmpty ()
+      ? V_command : V_key;
+   }
+
+
+void Assistant::setVia (e_via via)
+   {
+   QSettings ().setValue ("assistant/via", via == V_key ? "key" : "command");
+   }
+
+
+std::unique_ptr<AssistantBackend> Assistant::makeBackend ()
+   {
+   if (via () == V_key)
+      return std::make_unique<ClaudeApiBackend> (model ());
+   return std::make_unique<ClaudeCommandBackend> (command (), model ());
+   }
+
+
+void Assistant::check (AssistantBackend &backend, QObject *context,
+                       std::function<void (const QString &error)> done)
+   {
+   QJsonObject schema {{"type", "object"},
+                       {"properties", QJsonObject {
+                          {"ready", QJsonObject {{"type", "boolean"}}}}},
+                       {"required", QJsonArray {"ready"}},
+                       {"additionalProperties", false}};
+
+   backend.ask ("You are being tried out, to see that you can be reached.",
+                "Say that you are ready.", schema, context,
+                [done] (const QJsonObject &, const QString &error) {
+      done (error);
+   });
+   }
+
+
 QString Assistant::command ()
    {
    QString cmd = QSettings ().value ("assistant/command").toString ();
@@ -242,11 +293,23 @@ void Assistant::setCommand (const QString &command)
    }
 
 
+QString Assistant::defaultModel (e_via via)
+   {
+   return via == V_key ? "claude-sonnet-5-5" : "claude-opus-5-5";
+   }
+
+
 QString Assistant::model ()
    {
    QString name = QSettings ().value ("assistant/model").toString ();
 
-   return name.isEmpty () ? QString (default_model) : name;
+   return name.isEmpty () ? defaultModel (via ()) : name;
+   }
+
+
+QStringList Assistant::models ()
+   {
+   return {"claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"};
    }
 
 
