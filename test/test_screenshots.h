@@ -95,6 +95,9 @@ private slots:
    //! Paperman's own options for printing, a tab of the print dialog
    void testPrintOptions();
 
+   //! The tab which says how the assistant is reached
+   void testAssistantOptions();
+
    //! The desktop showing a repository on a server
    void testServer();
 

@@ -88,7 +88,8 @@ Asking about your papers
 answers questions about those in the repository, or finds papers from a
 description of them, with an AI model. It is part of the assistant, which
 is off at first: tick **Use an AI assistant to help with filing** in the
-**Assistant** tab of the options.
+**Assistant** tab of the options, and see :doc:`claude` for how to reach the
+model.
 
 Type a question, such as *when was the boiler last serviced, and what did
 it cost?* The answer comes with the pages it is taken from. Click one to

@@ -102,6 +102,9 @@ private slots:
    void testCommandStopped();
 
    void testCommandMissing();
+
+   //! The command is found where it is usually installed
+   void testFindCommand();
 };
 
 #endif // TEST_ASSISTANT_H

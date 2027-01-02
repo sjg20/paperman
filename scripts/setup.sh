@@ -36,6 +36,7 @@ if $qt5_only; then
     sudo apt-get install -y \
         build-essential \
         qt5-qmake qtbase5-dev qtbase5-dev-tools libqt5sql5-sqlite libqt5svg5-dev \
+        qtkeychain-qt5-dev \
         libpoppler-qt5-dev libpodofo-dev \
         libtiff-dev libsane-dev libjpeg-dev zlib1g-dev \
         libsodium-dev gocryptfs \
@@ -51,6 +52,7 @@ fi
 sudo apt-get install -y \
     build-essential \
     qmake6 qt6-base-dev qt6-base-dev-tools libqt6sql6-sqlite qt6-svg-dev \
+    qtkeychain-qt6-dev \
     libpoppler-qt6-dev libpodofo-dev \
     qt6-scxml-dev libqt6statemachine6 \
     libtiff-dev libsane-dev libjpeg-dev zlib1g-dev \

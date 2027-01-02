@@ -21,19 +21,22 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
  Public License can be found in the /usr/share/common-licenses/GPL file.
 */
 
+#include <QDir>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QMap>
 #include "wasm/noprocess.h"
 #include <QRegularExpression>
 #include <QSettings>
+#include <QStandardPaths>
 #include <QTimer>
 
 #include "assistant.h"
 #include "backgroundwork.h"
+#include "claudeapi.h"
 
 const char *Assistant::default_command = "claude";
-const char *Assistant::default_model = "claude-opus-5-5";
 
 
 ClaudeCommandBackend::ClaudeCommandBackend (const QString &command,
@@ -41,6 +44,38 @@ ClaudeCommandBackend::ClaudeCommandBackend (const QString &command,
    {
    _command = command;
    _model = model;
+   }
+
+
+QStringList ClaudeCommandBackend::usualPlaces ()
+   {
+   QString home = QDir::homePath ();
+   QStringList places {home + "/.local/bin", home + "/.claude/local"};
+
+#ifdef Q_OS_WIN
+   places << qEnvironmentVariable ("LOCALAPPDATA")
+             + "/Microsoft/WinGet/Links";
+#else
+   places << "/opt/homebrew/bin" << "/usr/local/bin"
+          << home + "/.npm-global/bin";
+#endif
+   return places;
+   }
+
+
+QString ClaudeCommandBackend::find (const QString &command,
+                                    const QStringList &places)
+   {
+   QString path = QStandardPaths::findExecutable (command);
+
+   return path.isEmpty () ? QStandardPaths::findExecutable (command, places)
+                          : path;
+   }
+
+
+bool ClaudeCommandBackend::confined ()
+   {
+   return qEnvironmentVariableIsSet ("SNAP");
    }
 
 
@@ -90,6 +125,7 @@ void ClaudeCommandBackend::ask (const QString &system, const QString &prompt,
    QTimer *timer = new QTimer (proc);
    auto finished = std::make_shared<bool> (false);
    QString command = _command;
+   QString path = find (command);
 
    // whichever comes first reports, and only once
    auto report = [proc, finished, done] (const QJsonObject &answer,
@@ -103,7 +139,13 @@ void ClaudeCommandBackend::ask (const QString &system, const QString &prompt,
 
    QObject::connect (proc, &QProcess::errorOccurred, proc,
                      [report, command] (QProcess::ProcessError error) {
-      if (error == QProcess::FailedToStart)
+      if (error != QProcess::FailedToStart)
+         return;
+      if (confined ())
+         report (QJsonObject (),
+                 QObject::tr ("The Paperman snap may not run other programs, "
+                              "such as '%1'").arg (command));
+      else
          report (QJsonObject (),
                  QObject::tr ("Cannot run '%1': is it installed?")
                     .arg (command));
@@ -143,7 +185,18 @@ void ClaudeCommandBackend::ask (const QString &system, const QString &prompt,
       report (QJsonObject (), QObject::tr ("Stopped asking the assistant"));
    });
 
-   proc->start (_command, arguments (system, schema));
+
+   // what it runs in turn is often kept beside it
+   if (!path.isEmpty ())
+      {
+      QProcessEnvironment env = QProcessEnvironment::systemEnvironment ();
+
+      env.insert ("PATH", env.value ("PATH") + QDir::listSeparator ()
+                  + QDir::toNativeSeparators (QFileInfo (path).path ()));
+      proc->setProcessEnvironment (env);
+      }
+   proc->start (path.isEmpty () ? _command : path,
+                arguments (system, schema));
    proc->write (prompt.toUtf8 ());
    proc->closeWriteChannel ();
    timer->start (timeout_ms);
@@ -153,8 +206,10 @@ void ClaudeCommandBackend::ask (const QString &system, const QString &prompt,
 Assistant::Assistant (AssistantBackend *backend, QObject *parent)
       : QObject (parent)
    {
-   _backend.reset (backend ? backend
-                           : new ClaudeCommandBackend (command (), model ()));
+   if (backend)
+      _backend.reset (backend);
+   else
+      _backend = makeBackend ();
    }
 
 
@@ -175,6 +230,55 @@ void Assistant::setEnabled (bool enable)
    }
 
 
+Assistant::e_via Assistant::via ()
+   {
+   QString value = QSettings ().value ("assistant/via").toString ();
+
+   if (value == "key")
+      return V_key;
+   if (value == "command")
+      return V_command;
+
+   // a snap cannot run the command, so those who turned it on there gained
+   // nothing by it
+   if (ClaudeCommandBackend::confined ())
+      return V_key;
+   return enabled () || !ClaudeCommandBackend::find (command ()).isEmpty ()
+      ? V_command : V_key;
+   }
+
+
+void Assistant::setVia (e_via via)
+   {
+   QSettings ().setValue ("assistant/via", via == V_key ? "key" : "command");
+   }
+
+
+std::unique_ptr<AssistantBackend> Assistant::makeBackend ()
+   {
+   if (via () == V_key)
+      return std::make_unique<ClaudeApiBackend> (model ());
+   return std::make_unique<ClaudeCommandBackend> (command (), model ());
+   }
+
+
+void Assistant::check (AssistantBackend &backend, QObject *context,
+                       std::function<void (const QString &error)> done)
+   {
+   QJsonObject schema {{"type", "object"},
+                       {"properties", QJsonObject {
+                          {"ready", QJsonObject {{"type", "boolean"}}}}},
+                       {"required", QJsonArray {"ready"}},
+                       {"additionalProperties", false}};
+
+   backend.ask ("You are being tried out, to see that you can be reached.",
+                "Say that you are ready.", schema, context,
+                [done] (const QJsonObject &, const QString &error) {
+      done (error);
+   });
+   }
+
+
 QString Assistant::command ()
    {
    QString cmd = QSettings ().value ("assistant/command").toString ();
@@ -189,11 +293,23 @@ void Assistant::setCommand (const QString &command)
    }
 
 
+QString Assistant::defaultModel (e_via via)
+   {
+   return via == V_key ? "claude-sonnet-5-5" : "claude-opus-5-5";
+   }
+
+
 QString Assistant::model ()
    {
    QString name = QSettings ().value ("assistant/model").toString ();
 
-   return name.isEmpty () ? QString (default_model) : name;
+   return name.isEmpty () ? defaultModel (via ()) : name;
+   }
+
+
+QStringList Assistant::models ()
+   {
+   return {"claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"};
    }
 
 

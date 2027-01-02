@@ -16,6 +16,7 @@ Paperman User Manual
    mail
    file-types
    finding
+   claude
    mcp
    sharing
    network

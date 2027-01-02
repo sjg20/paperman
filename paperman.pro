@@ -121,6 +121,31 @@ win32 {
     LIBS += -lsane -ldl
 }
 
+# keys which the user gives go in the system's password store, through
+# QtKeychain. Without it they go in a file which only the user can read
+#
+# It is a module of Qt on most systems. On a Mac it is not, so look where
+# scripts/mac-deps.sh puts it, nor is it with MSYS2, which has it beside Qt.
+# KEYCHAIN_DIRS can give other places
+KEYCHAIN = qt$${QT_MAJOR_VERSION}keychain
+macx: KEYCHAIN_DIRS += $$(MAC_DEPS) $$system(brew --prefix)
+win32: KEYCHAIN_DIRS += $$[QT_INSTALL_PREFIX]
+qtHaveModule(Qt$${QT_MAJOR_VERSION}Keychain) {
+    QT += Qt$${QT_MAJOR_VERSION}Keychain
+    DEFINES += CONFIG_keychain
+} else {
+    for(dir, KEYCHAIN_DIRS): \
+        exists($$dir/include/$$KEYCHAIN/keychain.h): KEYCHAIN_DIR = $$dir
+    !isEmpty(KEYCHAIN_DIR) {
+        INCLUDEPATH += $$KEYCHAIN_DIR/include
+        LIBS += -L$$KEYCHAIN_DIR/lib -l$$KEYCHAIN
+        DEFINES += CONFIG_keychain
+    } else:werror:!wasm {
+        # CI installs it, so something is wrong if it cannot be found
+        error("QtKeychain is not here")
+    } else: message("QtKeychain is not here, so keys are kept in a file")
+}
+
 INCLUDEPATH += /usr/local/lib
 INCLUDEPATH += $$OCRINCPATH
 
@@ -185,9 +210,11 @@ HEADERS += desktopwidget.h \
  help.h \
  crashdialog.h \
  assistant.h \
+ claudeapi.h \
  splitdialog.h \
  mailer.h \
  googleauth.h \
+ secrets.h \
  gmail.h \
  mailrecord.h \
  maildialog.h \
@@ -294,9 +321,11 @@ SOURCES += desktopwidget.cpp \
  help.cpp \
  crashdialog.cpp \
  assistant.cpp \
+ claudeapi.cpp \
  splitdialog.cpp \
  mailer.cpp \
  googleauth.cpp \
+ secrets.cpp \
  gmail.cpp \
  mailrecord.cpp \
  maildialog.cpp \
@@ -434,9 +463,11 @@ test {
       test/test_clientconf.cpp \
       test/test_updatecheck.cpp \
       test/test_mail.cpp \
+      test/test_secrets.cpp \
       test/test_crashreport.cpp \
       test/test_help.cpp \
       test/test_assistant.cpp \
+      test/test_claudeapi.cpp \
       test/test_asker.cpp \
       test/test_mcp.cpp \
       test/test_sliderbox.cpp \
@@ -489,10 +520,14 @@ test {
       test/test_clientconf.h \
       test/test_updatecheck.h \
       test/test_mail.h \
+      test/test_secrets.h \
       test/fakegoogle.h \
+      test/fakehttp.h \
       test/test_crashreport.h \
       test/test_help.h \
       test/test_assistant.h \
+      test/test_claudeapi.h \
+      test/fakeclaude.h \
       test/test_asker.h \
       test/test_mcp.h \
       test/test_sliderbox.h \

@@ -28,6 +28,8 @@ Paperman is built with Qt 6 and qmake. It needs:
 - Qt 6: qmake6, qt6-base-dev, qt6-base-dev-tools, qt6-scxml-dev,
   qt6-svg-dev (for the icons) and libqt6sql6-sqlite (SQLite is used for
   the search index)
+- qtkeychain-qt6-dev, for keeping keys in the system's password store.
+  This one can be left out: keys then go in a file
 - libpoppler-qt6-dev, for showing PDFs
 - libpodofo-dev, for writing PDFs (0.9, 0.10 and 1.x all work)
 - libsane-dev, for scanning
@@ -46,7 +48,7 @@ To install all of these:
    sudo apt install build-essential qmake6 qt6-base-dev qt6-base-dev-tools \
       qt6-scxml-dev qt6-svg-dev libqt6sql6-sqlite libpoppler-qt6-dev \
       libpodofo-dev libsane-dev libtiff-dev libjpeg-dev zlib1g-dev \
-      tesseract-ocr tesseract-ocr-eng libimage-exiftool-perl
+      qtkeychain-qt6-dev tesseract-ocr tesseract-ocr-eng libimage-exiftool-perl
 
 or run 'scripts/setup.sh --qt', which also installs what the tests use.
 Qt 5 still works on older distributions: 'scripts/setup.sh --qt5' lists

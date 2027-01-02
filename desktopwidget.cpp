@@ -2731,8 +2731,7 @@ AskPane *Desktopwidget::askPane (QString &why)
 
    QPersistentModelIndex persist (root_ind);
    auto maker = [this, persist, root, remote, server] () {
-      auto backend = std::make_unique<ClaudeCommandBackend> (
-            Assistant::command (), Assistant::model ());
+      auto backend = Assistant::makeBackend ();
 
       if (remote)
          return new Asker (std::move (backend),
@@ -2774,8 +2773,7 @@ AskPane *Desktopwidget::askPane (QString &why)
 
    // the settings and the view may have changed since the last question
    pane->setPrepare ([this, root, remote] (Asker *asker) {
-      asker->setBackend (std::make_unique<ClaudeCommandBackend> (
-            Assistant::command (), Assistant::model ()));
+      asker->setBackend (Assistant::makeBackend ());
       asker->setExcluded (Asker::excludedSetting ());
       asker->setKeepFacts (!remote && Asker::keepFactsSetting ());
       asker->setView (lookingAt (root));

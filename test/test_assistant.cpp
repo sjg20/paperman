@@ -18,7 +18,7 @@ void TestAssistant::testSettings()
    // it sends the user's papers away, so is off unless asked for
    QVERIFY(!Assistant::enabled());
    QCOMPARE(Assistant::command(), QString("claude"));
-   QCOMPARE(Assistant::model(), QString(Assistant::default_model));
+   QCOMPARE(Assistant::model(), Assistant::defaultModel(Assistant::via()));
 
    Assistant::setEnabled(true);
    Assistant::setCommand(" /opt/bin/claude ");
@@ -31,7 +31,11 @@ void TestAssistant::testSettings()
    Assistant::setCommand("");
    Assistant::setModel("");
    QCOMPARE(Assistant::command(), QString("claude"));
-   QCOMPARE(Assistant::model(), QString(Assistant::default_model));
+   QCOMPARE(Assistant::model(), QString("claude-opus-5-5"));
+
+   // a key is charged for each question, so it has a cheaper model
+   Assistant::setVia(Assistant::V_key);
+   QCOMPARE(Assistant::model(), QString("claude-sonnet-5-5"));
    QSettings().remove("assistant");
 }
 
@@ -511,4 +515,53 @@ void TestAssistant::testCommandMissing()
    });
    QTRY_VERIFY(called);
    QVERIFY(error.contains("paperman-no-such-command"));
+}
+
+void TestAssistant::testFindCommand()
+{
+   QTemporaryDir tmp;
+   QVERIFY(tmp.isValid());
+   QString name = "paperman-test-command";
+#ifdef Q_OS_WIN
+   QString path = tmp.path() + "/" + name + ".exe";
+#else
+   QString path = tmp.path() + "/" + name;
+#endif
+   QFile file(path);
+
+   QVERIFY(ClaudeCommandBackend::usualPlaces()
+              .contains(QDir::homePath() + "/.local/bin"));
+
+   // something which cannot be run is no good
+#ifndef Q_OS_WIN
+   QVERIFY(file.open(QIODevice::WriteOnly));
+   file.close();
+   QCOMPARE(ClaudeCommandBackend::find(name, {tmp.path()}), QString());
+#endif
+   QVERIFY(file.open(QIODevice::WriteOnly));
+   file.write("#!/bin/sh\n"
+              "echo \"{\\\"is_error\\\":true,\\\"result\\\":\\\"$PATH\\\"}\"\n");
+   file.close();
+   QVERIFY(file.setPermissions(QFile::ReadOwner | QFile::WriteOwner
+                               | QFile::ExeOwner));
+
+   // it is not where a program looks, but is in one of the places given
+   QCOMPARE(ClaudeCommandBackend::find(name), QString());
+   QCOMPARE(QFileInfo(ClaudeCommandBackend::find(name, {"/none", tmp.path()}))
+               .canonicalFilePath(), QFileInfo(path).canonicalFilePath());
+
+   // a whole path is taken as it is
+   QCOMPARE(QFileInfo(ClaudeCommandBackend::find(path)).canonicalFilePath(),
+            QFileInfo(path).canonicalFilePath());
+
+#ifndef Q_OS_WIN
+   // it can run what is beside it: this one says where it can look
+   ClaudeCommandBackend backend(path, QString());
+   QString error;
+
+   backend.ask("Name it", "Text", QJsonObject(), this,
+               [&](const QJsonObject &, const QString &e) { error = e; });
+   QTRY_VERIFY(!error.isEmpty());
+   QVERIFY2(error.contains(QFileInfo(path).path()), qPrintable(error));
+#endif
 }

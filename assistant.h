@@ -90,6 +90,24 @@ public:
       \returns empty if ok, else why there is no answer */
    static QString parse (const QByteArray &output, QJsonObject &answer);
 
+   /** find the command
+
+      A program started from the desktop often has a shorter list of places
+      to look for commands than a terminal does, above all on a Mac, so the
+      places where Claude Code is usually installed are tried as well
+
+      \param command  its name, or its path
+      \param places   where else to look, by default usualPlaces()
+      \returns its path, or an empty string if it is not there */
+   static QString find (const QString &command,
+                        const QStringList &places = usualPlaces ());
+
+   //! the directories which Claude Code is usually installed in
+   static QStringList usualPlaces ();
+
+   //! whether this program is kept from running others, as a snap is
+   static bool confined ();
+
    //! how long to wait for an answer, in milliseconds
    static constexpr int timeout_ms = 120 * 1000;
 
@@ -122,6 +140,31 @@ public:
    static bool enabled ();
    static void setEnabled (bool enable);
 
+   //! how the model is reached
+   enum e_via
+      {
+      V_key,         //!< over the network, with an API key
+      V_command,     //!< by running Claude Code
+      };
+
+   /** how the model is reached, from the settings. Until it is chosen,
+       this is by the command if that is there, or if the assistant was
+       turned on before there was a choice, and otherwise by key */
+   static e_via via ();
+   static void setVia (e_via via);
+
+   //! what answers, from the settings
+   static std::unique_ptr<AssistantBackend> makeBackend ();
+
+   /** ask something which costs next to nothing, to see whether an answer
+       comes
+
+      \param backend  what to ask
+      \param context  nothing is called once this has gone
+      \param done     called with what is wrong, or an empty string */
+   static void check (AssistantBackend &backend, QObject *context,
+                      std::function<void (const QString &error)> done);
+
    //! the command to run, from the settings
    static QString command ();
    static void setCommand (const QString &command);
@@ -130,8 +173,14 @@ public:
    static QString model ();
    static void setModel (const QString &model);
 
+   //! models to offer, the most able first; others can be asked for too
+   static QStringList models ();
+
    static const char *default_command;
-   static const char *default_model;
+
+   /** the model to ask unless another is chosen. With a key the user pays for
+       each question, so this is one which costs less */
+   static QString defaultModel (e_via via);
 
    //! a document found within a stack
    struct Doc
