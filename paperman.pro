@@ -490,6 +490,7 @@ test {
       test/test_updatecheck.h \
       test/test_mail.h \
       test/fakegoogle.h \
+      test/fakehttp.h \
       test/test_crashreport.h \
       test/test_help.h \
       test/test_assistant.h \

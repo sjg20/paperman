@@ -1,32 +1,24 @@
 #ifndef FAKEGOOGLE_H
 #define FAKEGOOGLE_H
 
-#include <functional>
-#include <memory>
-
 #include <QDateTime>
 #include <QHash>
 #include <QJsonArray>
-#include <QJsonDocument>
 #include <QJsonObject>
-#include <QTcpServer>
-#include <QTcpSocket>
 #include <QUrl>
 #include <QUrlQuery>
 
 #include "../googleauth.h"
+#include "fakehttp.h"
 
 /** Google, as far as Paperman uses it: it gives tokens and answers
     questions about the mail it has been given */
-class FakeGoogle : public QTcpServer
+class FakeGoogle : public FakeHttp
 {
 public:
    FakeGoogle()
    {
-      listen(QHostAddress::LocalHost);
-      connect(this, &QTcpServer::newConnection, this, &FakeGoogle::take);
-
-      QString at = QString("http://127.0.0.1:%1").arg(serverPort());
+      QString at = address();
 
       GoogleAuth::setUrls({QUrl(at + "/signin"), QUrl(at + "/token"),
                            QUrl(at + "/revoke"), QUrl(at + "/mail/")});
@@ -89,57 +81,9 @@ public:
    //! the same, for requests for a token
    QList<QPair<int, QByteArray> > firstToken;
 
-private:
-   void take()
-   {
-      QTcpSocket *sock = nextPendingConnection();
-      auto got = std::make_shared<QByteArray>();
-
-      connect(sock, &QTcpSocket::disconnected, sock, &QObject::deleteLater);
-      connect(sock, &QTcpSocket::readyRead, sock, [this, sock, got]() {
-         *got += sock->readAll();
-
-         int end = got->indexOf("\r\n\r\n");
-
-         if (end < 0)
-            return;
-
-         int length = 0;
-         QByteArray bearer;
-         QList<QByteArray> lines = got->left(end).split('\n');
-
-         for (const QByteArray &line : lines) {
-            QByteArray value = line.mid(line.indexOf(':') + 1).trimmed();
-
-            if (line.toLower().startsWith("content-length:"))
-               length = value.toInt();
-            if (line.toLower().startsWith("authorization:"))
-               bearer = value;
-         }
-         if (got->size() < end + 4 + length)
-            return;
-
-         QPair<int, QByteArray> reply = answer(
-               QUrl::fromEncoded(lines[0].split(' ').value(1)),
-               got->mid(end + 4), bearer);
-
-         got->clear();
-         sock->write("HTTP/1.1 " + QByteArray::number(reply.first)
-                     + " Reply\r\nContent-Type: application/json\r\n"
-                       "Content-Length: "
-                     + QByteArray::number(reply.second.size())
-                     + "\r\nConnection: close\r\n\r\n" + reply.second);
-         sock->disconnectFromHost();
-      });
-   }
-
-   static QPair<int, QByteArray> json(const QJsonObject &obj)
-   {
-      return {200, QJsonDocument(obj).toJson()};
-   }
-
-   QPair<int, QByteArray> answer(const QUrl &url, const QByteArray &body,
-                                 const QByteArray &bearer)
+protected:
+   Reply answer(const QUrl &url, const QByteArray &body,
+                const Headers &headers) override
    {
       QString path = url.path();
       QUrlQuery query(url);
@@ -163,7 +107,8 @@ private:
       }
 
       // the rest needs the latest token
-      if (bearer != QString("Bearer t%1").arg(tokens).toLatin1())
+      if (headers["authorization"]
+          != QString("Bearer t%1").arg(tokens).toLatin1())
          return {401, "{\"error\": {\"message\": \"bad token\"}}"};
       if (!first.isEmpty())
          return first.takeFirst();
