@@ -210,6 +210,7 @@ HEADERS += desktopwidget.h \
  help.h \
  crashdialog.h \
  assistant.h \
+ claudeapi.h \
  splitdialog.h \
  mailer.h \
  googleauth.h \
@@ -320,6 +321,7 @@ SOURCES += desktopwidget.cpp \
  help.cpp \
  crashdialog.cpp \
  assistant.cpp \
+ claudeapi.cpp \
  splitdialog.cpp \
  mailer.cpp \
  googleauth.cpp \
@@ -465,6 +467,7 @@ test {
       test/test_crashreport.cpp \
       test/test_help.cpp \
       test/test_assistant.cpp \
+      test/test_claudeapi.cpp \
       test/test_asker.cpp \
       test/test_mcp.cpp \
       test/test_sliderbox.cpp \
@@ -523,6 +526,8 @@ test {
       test/test_crashreport.h \
       test/test_help.h \
       test/test_assistant.h \
+      test/test_claudeapi.h \
+      test/fakeclaude.h \
       test/test_asker.h \
       test/test_mcp.h \
       test/test_sliderbox.h \

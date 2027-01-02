@@ -49,6 +49,7 @@
 #include "test_crashreport.h"
 #include "test_help.h"
 #include "test_assistant.h"
+#include "test_claudeapi.h"
 #include "test_asker.h"
 #include "test_mcp.h"
 #include "test_sliderbox.h"
@@ -95,6 +96,7 @@ static TestSecrets TEST_SECRETS("secrets");
 static TestCrashReport TEST_CRASHREPORT("crashreport");
 static TestHelp TEST_HELP("help");
 static TestAssistant TEST_ASSISTANT("assistant");
+static TestClaudeApi TEST_CLAUDEAPI("claudeapi");
 static TestAsker TEST_ASKER("asker");
 static TestMcp TEST_MCP("mcp");
 static TestAsync TEST_ASYNC("async");
