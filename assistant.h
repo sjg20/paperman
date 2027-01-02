@@ -90,6 +90,24 @@ public:
       \returns empty if ok, else why there is no answer */
    static QString parse (const QByteArray &output, QJsonObject &answer);
 
+   /** find the command
+
+      A program started from the desktop often has a shorter list of places
+      to look for commands than a terminal does, above all on a Mac, so the
+      places where Claude Code is usually installed are tried as well
+
+      \param command  its name, or its path
+      \param places   where else to look, by default usualPlaces()
+      \returns its path, or an empty string if it is not there */
+   static QString find (const QString &command,
+                        const QStringList &places = usualPlaces ());
+
+   //! the directories which Claude Code is usually installed in
+   static QStringList usualPlaces ();
+
+   //! whether this program is kept from running others, as a snap is
+   static bool confined ();
+
    //! how long to wait for an answer, in milliseconds
    static constexpr int timeout_ms = 120 * 1000;
 

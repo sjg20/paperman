@@ -21,12 +21,15 @@ X-Comment: On Debian GNU/Linux systems, the complete text of the GNU General
  Public License can be found in the /usr/share/common-licenses/GPL file.
 */
 
+#include <QDir>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QMap>
 #include "wasm/noprocess.h"
 #include <QRegularExpression>
 #include <QSettings>
+#include <QStandardPaths>
 #include <QTimer>
 
 #include "assistant.h"
@@ -41,6 +44,38 @@ ClaudeCommandBackend::ClaudeCommandBackend (const QString &command,
    {
    _command = command;
    _model = model;
+   }
+
+
+QStringList ClaudeCommandBackend::usualPlaces ()
+   {
+   QString home = QDir::homePath ();
+   QStringList places {home + "/.local/bin", home + "/.claude/local"};
+
+#ifdef Q_OS_WIN
+   places << qEnvironmentVariable ("LOCALAPPDATA")
+             + "/Microsoft/WinGet/Links";
+#else
+   places << "/opt/homebrew/bin" << "/usr/local/bin"
+          << home + "/.npm-global/bin";
+#endif
+   return places;
+   }
+
+
+QString ClaudeCommandBackend::find (const QString &command,
+                                    const QStringList &places)
+   {
+   QString path = QStandardPaths::findExecutable (command);
+
+   return path.isEmpty () ? QStandardPaths::findExecutable (command, places)
+                          : path;
+   }
+
+
+bool ClaudeCommandBackend::confined ()
+   {
+   return qEnvironmentVariableIsSet ("SNAP");
    }
 
 
@@ -90,6 +125,7 @@ void ClaudeCommandBackend::ask (const QString &system, const QString &prompt,
    QTimer *timer = new QTimer (proc);
    auto finished = std::make_shared<bool> (false);
    QString command = _command;
+   QString path = find (command);
 
    // whichever comes first reports, and only once
    auto report = [proc, finished, done] (const QJsonObject &answer,
@@ -103,7 +139,13 @@ void ClaudeCommandBackend::ask (const QString &system, const QString &prompt,
 
    QObject::connect (proc, &QProcess::errorOccurred, proc,
                      [report, command] (QProcess::ProcessError error) {
-      if (error == QProcess::FailedToStart)
+      if (error != QProcess::FailedToStart)
+         return;
+      if (confined ())
+         report (QJsonObject (),
+                 QObject::tr ("The Paperman snap may not run other programs, "
+                              "such as '%1'").arg (command));
+      else
          report (QJsonObject (),
                  QObject::tr ("Cannot run '%1': is it installed?")
                     .arg (command));
@@ -143,7 +185,18 @@ void ClaudeCommandBackend::ask (const QString &system, const QString &prompt,
       report (QJsonObject (), QObject::tr ("Stopped asking the assistant"));
    });
 
-   proc->start (_command, arguments (system, schema));
+
+   // what it runs in turn is often kept beside it
+   if (!path.isEmpty ())
+      {
+      QProcessEnvironment env = QProcessEnvironment::systemEnvironment ();
+
+      env.insert ("PATH", env.value ("PATH") + QDir::listSeparator ()
+                  + QDir::toNativeSeparators (QFileInfo (path).path ()));
+      proc->setProcessEnvironment (env);
+      }
+   proc->start (path.isEmpty () ? _command : path,
+                arguments (system, schema));
    proc->write (prompt.toUtf8 ());
    proc->closeWriteChannel ();
    timer->start (timeout_ms);
