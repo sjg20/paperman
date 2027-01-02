@@ -7,7 +7,7 @@ charged us last year and draft a letter to ask why it has gone up*. This
 does not use Paperman's window, which need not be open.
 
 To ask only about the papers, use **Edit > Ask about papers** instead (see
-:doc:`finding`). That needs nothing set up beyond the assistant.
+:doc:`finding`). :doc:`claude` compares the two and says how to set that up.
 
 The app does this with the Model Context Protocol (MCP), which many AI apps
 have for reaching other programs. It runs ``paperman --mcp`` when it starts

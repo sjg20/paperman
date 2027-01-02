@@ -217,7 +217,8 @@ Suggesting a name
 Paperman can ask an AI model for a name, from what the stack's pages say.
 This is off at first, since it sends text from your papers to the model.
 To turn it on, tick **Use an AI assistant to help with filing** in the
-**Assistant** tab of the options.
+**Assistant** tab of the options, and see :doc:`claude` for how to reach
+the model.
 
 Then right-click a stack and choose **Process... > Suggest name**, or
 press Ctrl+F2. The name appears in the name box: press **Enter** to
@@ -292,11 +293,8 @@ which say anything, and the names of up to twenty other stacks in its
 folder, which show how you name things. Nothing is sent unless you choose
 **Suggest name**.
 
-The model is reached through the ``claude`` command of Claude Code, which
-must be installed and signed in; Paperman holds no key or password. It
-runs with no tools, so it can only read what it is given and answer. The
-**Command** and **Model** boxes in the same tab change which command is
-run and which model it asks.
+The model can only read what it is given and answer. The **Model** box in
+the same tab changes which one is asked.
 
 Splitting a pile into documents
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

@@ -25,6 +25,7 @@ The manual is also available as a `PDF
    mail
    file-types
    finding
+   claude
    mcp
    viewer
    sharing
@@ -66,4 +67,3 @@ The manual is also available as a `PDF
    testing
    corpus
    claude-setup-nginx
-   install-claude

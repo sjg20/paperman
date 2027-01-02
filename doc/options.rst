@@ -107,12 +107,24 @@ Use an AI assistant to help with filing
    is not on this computer. The note in the tab says what is sent for
    each. Nothing is sent unless you ask.
 
-Command
-   The command which reaches the model: ``claude`` (Claude Code) unless
-   you set another.
+Ask Claude with an API key from Anthropic
+   Reach the model over the network, with a key of your own, which goes in
+   the box below. :doc:`claude` says how to get one and what it costs.
+   **Forget** removes the key from this computer.
+
+Use Claude Code, if it is installed and signed in here
+   Reach the model by running Claude Code. **Command** is how it is run:
+   ``claude`` unless you set another.
+
+Try it
+   Ask the model something short with the settings as they are shown, to see
+   whether an answer comes. If not, this says what is wrong.
 
 Model
-   Which model the command asks.
+   Which model to ask. Opus is the most able, and Sonnet and Haiku cost
+   less. Unless you choose one, this is Sonnet with an API key, where you pay
+   for each question, and Opus with Claude Code. You can type the name of
+   another.
 
 Never look in
    Folders to keep from the model, one on each line, by their paths below
